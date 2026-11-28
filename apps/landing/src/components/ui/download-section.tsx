@@ -7,19 +7,19 @@ const ALL_RELEASES = "https://github.com/NiltonCarlosdawg/Identifierdocuments/re
 
 export const DOWNLOADS = {
   installer: {
-    href: "/downloads/DocID_1.2.9_x64-setup.exe",
-    size: "6 MB",
-    sha256: "4da986b3c83168567ad47bf99ac7d40c9142d6aa7780be5ccd62f9feceb44e61",
+    href: "/downloads/DocID_1.2.10_x64-setup.exe",
+    size: "7 MB",
+    sha256: "22ceca721ca99740410b6b342f6bf7c81a4893b745325df99ca7c4304296265f",
   },
   installerOffline: {
-    href: "/downloads/DocID_1.2.9_x64-setup-offline.exe",
-    size: "304 MB",
-    sha256: "43404e2b7a98b00aa265287d14e0bbb13381fe53c4accd70cdacf674d4ea4444",
+    href: "/downloads/DocID_1.2.10_x64-setup-offline.exe",
+    size: "305 MB",
+    sha256: "2997c4931e66741d21704ef7a09b68c531ebdd01d535a52381a4de8d8346d594",
   },
   linux: {
-    href: "/downloads/DocID_1.2.9_amd64.deb",
-    size: "10 MB",
-    sha256: "38dc3165c1d8ec0a84bbcd9edcd81e70ca246f85576e69ede56795912b18b78a",
+    href: "/downloads/DocID_1.2.10_amd64.deb",
+    size: "11 MB",
+    sha256: "ece60b7a693968b648783e213851ef70b95493c8e72e56a0f8cb22f444a04ccc",
   },
 } as const;
 
@@ -127,7 +127,7 @@ export function DownloadSection() {
               mark={<LinuxMark className="h-4 w-4" />}
               name="Linux"
               meta="Pacote para Linux · 64 bits"
-              detail="Pacote .deb para Ubuntu 22.04 e compatíveis. Para instalar, execute sudo apt install ./DocID_1.2.9_amd64.deb."
+              detail="Pacote .deb para Ubuntu 22.04 e compatíveis. Para instalar, execute sudo apt install ./DocID_1.2.10_amd64.deb."
               action={
                 <a className="btn-primary w-full sm:w-auto" href={DOWNLOADS.linux.href}>
                   <Download className="h-4 w-4" />
