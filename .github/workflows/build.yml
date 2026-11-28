@@ -238,7 +238,10 @@ jobs:
           SUMS=$(cd /tmp/dl && sha256sum "$EXE" "$OFFLINE" "$DEB")
           $SSH "set -e
             cd $DL/.upload-$VERSION
-            [ \$(stat -c %s $EXE) = $EXE_SIZE ] && [ \$(stat -c %s $OFFLINE) = $OFF_SIZE ] && [ \$(stat -c %s $DEB) = $DEB_SIZE ]
+            for f in $EXE:$EXE_SIZE $OFFLINE:$OFF_SIZE $DEB:$DEB_SIZE; do
+              n=\${f%%:*}; want=\${f##*:}; got=\$(stat -c %s \$n 2>/dev/null || echo em-falta)
+              [ \"\$got\" = \"\$want\" ] || { echo \"ERRO: \$n no servidor: \$got (esperado \$want bytes)\"; ls -la; exit 1; }
+            done
             mv -f $EXE $OFFLINE $DEB $DL/
             cd $DL && rmdir .upload-$VERSION
             printf '%s\n' \"$SUMS\" > SHA256SUMS.tmp && mv -f SHA256SUMS.tmp SHA256SUMS
