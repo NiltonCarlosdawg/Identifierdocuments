@@ -121,10 +121,46 @@ jobs:
         working-directory: apps/desktop
         run: bun run build
 
+      # Assinatura Authenticode (docs/ASSINATURA_INSTALADORES.md). Só entra em acção com o segredo
+      # WINDOWS_SIGN_SCRIPT: um script PowerShell que assina o ficheiro recebido em $args[0]. Sem
+      # ele, o instalador sai sem assinatura, como até agora.
+      - name: Prepare Windows code signing
+        id: winsign
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          WINDOWS_SIGN_SCRIPT: ${{ secrets.WINDOWS_SIGN_SCRIPT }}
+        run: |
+          if (-not $env:WINDOWS_SIGN_SCRIPT) { Write-Host "Sem WINDOWS_SIGN_SCRIPT: instalador sem assinatura Authenticode."; exit 0 }
+          $script = Join-Path $env:RUNNER_TEMP "docid-sign.ps1"
+          Set-Content -Path $script -Value $env:WINDOWS_SIGN_SCRIPT -Encoding utf8
+          $conf = @{ bundle = @{ windows = @{ signCommand = @{ cmd = "pwsh"; args = @("-NoProfile", "-NonInteractive", "-File", $script, "%1") } } } }
+          $conf | ConvertTo-Json -Depth 6 | Set-Content -Path "apps/desktop/src-tauri/tauri.signing.json" -Encoding utf8
+          "args=--config src-tauri/tauri.signing.json" >> $env:GITHUB_OUTPUT
+          "signed=true" >> $env:GITHUB_OUTPUT
+
+      # Assinatura e notarização Apple: o Tauri usa estas variáveis se existirem. Só são definidas
+      # quando o segredo APPLE_CERTIFICATE existe; sem ele o .dmg sai sem assinatura.
+      - name: Prepare Apple signing
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$APPLE_CERTIFICATE" ]; then echo "Sem APPLE_CERTIFICATE: .dmg sem assinatura."; exit 0; fi
+          for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            if [ -n "${!v}" ]; then { echo "$v<<EOF_DOCID_$v"; echo "${!v}"; echo "EOF_DOCID_$v"; } >> "$GITHUB_ENV"; fi
+          done
+
       - name: Build Tauri bundle
         uses: tauri-apps/tauri-action@v1
         with:
           projectPath: apps/desktop
+          args: ${{ steps.winsign.outputs.args }}
           # Sem tag (só compilar), o tauri-action gera os instaladores sem os enviar.
           tagName: ${{ needs.prepare.outputs.release == 'true' && needs.prepare.outputs.tag || '' }}
           releaseName: DocID ${{ needs.prepare.outputs.tag }}
@@ -133,6 +169,19 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+
+      # Com a assinatura ligada, um instalador sem assinatura válida não pode seguir para o site.
+      - name: Check Authenticode signature
+        if: runner.os == 'Windows' && steps.winsign.outputs.signed == 'true'
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
+          if (-not $files) { throw "Nenhum instalador gerado." }
+          foreach ($f in $files) {
+            $sig = Get-AuthenticodeSignature $f.FullName
+            Write-Host "$($f.Name): $($sig.Status) — $($sig.SignerCertificate.Subject)"
+            if ($sig.Status -ne "Valid") { throw "$($f.Name) sem assinatura válida ($($sig.Status))." }
+          }
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -159,11 +208,41 @@ jobs:
       - name: Install deps (desktop)
         working-directory: apps/desktop
         run: bun install
+      # Assinatura Authenticode (docs/ASSINATURA_INSTALADORES.md). Só entra em acção com o segredo
+      # WINDOWS_SIGN_SCRIPT: um script PowerShell que assina o ficheiro recebido em $args[0]. Sem
+      # ele, o instalador sai sem assinatura, como até agora.
+      - name: Prepare Windows code signing
+        id: winsign
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          WINDOWS_SIGN_SCRIPT: ${{ secrets.WINDOWS_SIGN_SCRIPT }}
+        run: |
+          if (-not $env:WINDOWS_SIGN_SCRIPT) { Write-Host "Sem WINDOWS_SIGN_SCRIPT: instalador sem assinatura Authenticode."; exit 0 }
+          $script = Join-Path $env:RUNNER_TEMP "docid-sign.ps1"
+          Set-Content -Path $script -Value $env:WINDOWS_SIGN_SCRIPT -Encoding utf8
+          $conf = @{ bundle = @{ windows = @{ signCommand = @{ cmd = "pwsh"; args = @("-NoProfile", "-NonInteractive", "-File", $script, "%1") } } } }
+          $conf | ConvertTo-Json -Depth 6 | Set-Content -Path "apps/desktop/src-tauri/tauri.signing.json" -Encoding utf8
+          "args=--config src-tauri/tauri.signing.json" >> $env:GITHUB_OUTPUT
+          "signed=true" >> $env:GITHUB_OUTPUT
       - name: Build offline installer
         working-directory: apps/desktop
         run: |
           bunx tauri build --bundles nsis --config \
-            '{"bundle":{"createUpdaterArtifacts":false,"windows":{"webviewInstallMode":{"type":"offlineInstaller","silent":true}}}}'
+            '{"bundle":{"createUpdaterArtifacts":false,"windows":{"webviewInstallMode":{"type":"offlineInstaller","silent":true}}}}' \
+            ${{ steps.winsign.outputs.args }}
+      # Com a assinatura ligada, um instalador sem assinatura válida não pode seguir para o site.
+      - name: Check Authenticode signature
+        if: runner.os == 'Windows' && steps.winsign.outputs.signed == 'true'
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
+          if (-not $files) { throw "Nenhum instalador gerado." }
+          foreach ($f in $files) {
+            $sig = Get-AuthenticodeSignature $f.FullName
+            Write-Host "$($f.Name): $($sig.Status) — $($sig.SignerCertificate.Subject)"
+            if ($sig.Status -ne "Valid") { throw "$($f.Name) sem assinatura válida ($($sig.Status))." }
+          }
       - name: Rename
         run: |
           V="${{ needs.prepare.outputs.version }}"

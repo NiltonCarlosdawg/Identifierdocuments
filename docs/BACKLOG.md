@@ -845,8 +845,11 @@ aplicadas posteriormente a itens aqui marcados como completos)*
 - [x] **P1** Dois instaladores Windows: leve (~6 MB, WebView2 descarregado só se faltar; usado pelo
   auto-update, que antes descarregava ~300 MB) e completo (~300 MB) para instalar sem internet
 - [x] **P1** E2E no CI contra uma API real (desktop e painel da provedora)
-- [ ] **P1** Assinatura Authenticode do instalador Windows (o SmartScreen avisa)
-- [ ] **P2** Assinatura e notarização Apple para distribuir o `.dmg`
+- [ ] **P1** Assinatura Authenticode do instalador Windows (o SmartScreen avisa). CI preparado
+  (segredo `WINDOWS_SIGN_SCRIPT`, verificação da assinatura antes de publicar); falta comprar o
+  certificado. Ver `docs/ASSINATURA_INSTALADORES.md`
+- [ ] **P2** Assinatura e notarização Apple para distribuir o `.dmg`. CI preparado (segredos
+  `APPLE_*`); falta a conta Apple Developer e publicar o `.dmg` no site
 
 ---
 
