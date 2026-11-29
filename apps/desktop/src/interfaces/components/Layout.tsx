@@ -2,12 +2,15 @@ import { useState, useRef, useEffect } from "react";
 import { Outlet, NavLink, useNavigate, useLocation } from "react-router-dom";
 import { useAuthStore } from "../stores/authStore";
 import { useAppConfigStore } from "../stores/configStore";
-import { LayoutDashboard, FileText, Fingerprint, CheckSquare, Users, UserPlus, Cog, History, Scan, CloudOff, Search, Menu, LogOut, User, Shield, RefreshCw, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
+import { LayoutDashboard, FileText, Fingerprint, CheckSquare, Users, UserPlus, Cog, History, Scan, CloudOff, Search, Menu, LogOut, User, Shield, RefreshCw, Loader2, CheckCircle2, AlertCircle, Sparkles } from "lucide-react";
 import OfflineQueuePanel, { OfflineQueueBadge } from "./OfflineQueuePanel";
 import WriteQueuePanel, { WriteQueueBadge } from "./WriteQueuePanel";
 import NotificationBell from "./NotificationBell";
 import NativeNotificationsBridge from "./NativeNotificationsBridge";
 import LicenseBanner from "./LicenseBanner";
+import WhatsNewDialog from "./WhatsNewDialog";
+import { markSeen, notesToShow, readLastSeen } from "../../shared/whatsNew";
+import { CHANGELOG, type ReleaseNotes } from "../../content/changelog";
 import { useSyncStatus, syncStatusLabel } from "../hooks/useSyncStatus";
 import { useQueueStore } from "../stores/queueStore";
 
@@ -35,6 +38,11 @@ export default function Layout() {
   const navigate = useNavigate();
   const visibleNav = navItems.filter(item => !item.roles || item.roles.some(r => user?.roles.includes(r)));
   const [menuOpen, setMenuOpen] = useState(false);
+  // Novidades: abre sozinha na primeira vez depois de uma actualização (shared/whatsNew.ts).
+  const [whatsNew, setWhatsNew] = useState<ReleaseNotes[] | null>(() => {
+    const notes = notesToShow(readLastSeen(), __APP_VERSION__);
+    return notes.length ? notes : null;
+  });
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -113,6 +121,7 @@ export default function Layout() {
               {menuOpen && (
                 <div className="absolute right-0 top-full mt-1 w-48 rounded-lg border border-docid-border bg-docid-surface shadow-xl z-50 py-1">
                   <button onClick={() => { setMenuOpen(false); navigate("/perfil"); }} className="flex w-full items-center gap-2 px-4 py-2.5 text-sm text-docid-text hover:bg-docid-surface-high transition-colors"><User className="h-4 w-4" /> Perfil</button>
+                  <button onClick={() => { setMenuOpen(false); setWhatsNew(CHANGELOG.slice(0, 3)); }} className="flex w-full items-center gap-2 px-4 py-2.5 text-sm text-docid-text hover:bg-docid-surface-high transition-colors" data-testid="menu-whats-new"><Sparkles className="h-4 w-4" /> Novidades</button>
                   <div className="border-t border-docid-border" />
                   <button onClick={() => { setMenuOpen(false); logout(); navigate("/login"); }} className="flex w-full items-center gap-2 px-4 py-2.5 text-sm text-docid-error hover:bg-docid-surface-high transition-colors"><LogOut className="h-4 w-4" /> Sair</button>
                 </div>
@@ -121,6 +130,7 @@ export default function Layout() {
           </div>
         </header>
         <LicenseBanner />
+        {whatsNew && whatsNew.length > 0 && <WhatsNewDialog notes={whatsNew} onClose={() => { markSeen(__APP_VERSION__); setWhatsNew(null); }} />}
         {/* Ecrãs de trabalho (lista + painel) usam a largura toda; os restantes ficam centrados. */}
         <main className="flex-1 overflow-y-auto bg-docid-background"><div className={fullWidth ? "px-6 py-7" : "mx-auto max-w-7xl px-6 py-7"}><Outlet /></div></main>
       </div>

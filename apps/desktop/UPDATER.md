@@ -44,7 +44,10 @@ Publique `latest.json` (e os artefactos `.sig`) no GitHub Release, no formato do
 ## Publicar uma versão nova
 
 1. `bash scripts/bump-desktop-version.sh X.Y.Z` (muda `package.json`, `tauri.conf.json`,
-   `Cargo.toml` e `Cargo.lock` de uma vez) e faça merge para `main`.
+   `Cargo.toml` e `Cargo.lock` de uma vez), escreva as notas da versão em
+   `apps/desktop/src/content/changelog.ts` (novidades e correcções, em linguagem de quem usa a
+   app) e faça merge para `main`. As notas aparecem na janela "Novidades" na primeira vez que
+   cada pessoa abre a versão nova; o teste `whats-new.test.ts` falha sem elas.
 2. O workflow **Build & Release** faz o resto sozinho:
    - cria o release `desktop-vX.Y.Z` como pré-release e gera os instaladores: Windows leve
      (`DocID_X.Y.Z_x64-setup.exe`, ~6 MB, descarrega o WebView2 só se faltar; é o que o

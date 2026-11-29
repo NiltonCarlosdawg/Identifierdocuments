@@ -8,6 +8,9 @@ test.describe("Ecrãs da aplicação", () => {
   test.beforeEach(async ({ page }) => {
     const apiBaseUrl = process.env.E2E_API_URL || "http://127.0.0.1:3002";
     await page.addInitScript((base) => {
+      // A janela "Novidades" abria depois do login e tapava os cliques: estes testes começam
+      // como quem já viu a versão actual (whats-new.spec.ts testa a janela).
+      localStorage.setItem("docid.whatsNew.lastSeenVersion", "999.0.0");
       localStorage.setItem("docid-config", JSON.stringify({
         state: {
           apiBaseUrl: base,

@@ -53,6 +53,7 @@ test.describe("Documentos", () => {
 
   test.beforeEach(async ({ page }) => {
     await page.addInitScript((base) => {
+      localStorage.setItem("docid.whatsNew.lastSeenVersion", "999.0.0"); // sem a janela "Novidades"
       localStorage.setItem("docid-config", JSON.stringify({
         state: { apiBaseUrl: base, theme: "dark", avatar: null, defaultScanner: null, defaultPrinter: null, notificationPrefs: {} },
         version: 0,
