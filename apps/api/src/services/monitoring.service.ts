@@ -1,4 +1,4 @@
-import { readdir, readFile, rename, unlink } from "node:fs/promises";
+import { mkdir, open, readdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { and, desc, gte, inArray, lt, sql } from "drizzle-orm";
 import { db, type DB } from "../db";
@@ -120,6 +120,65 @@ export async function recordStart(reason: string, now = new Date()) {
   await platformTx((tx) => tx.insert(serviceEvents).values({ ts: now, kind: "start", reason }).onConflictDoNothing());
 }
 
+/* ───────────── Acções no painel da plataforma (BACKLOG, Fase 15.3) ─────────────
+ * Ficam em service_events com kind = 'action'. A API não se reinicia a si própria: deixa
+ * MONITOR_DIR/restart-requested e o watchdog (run.sh) reinicia-a no minuto seguinte. A
+ * manutenção usa o mesmo ficheiro que `scripts/monitor.sh maintenance`. */
+export const logFile = () => process.env.MONITOR_LOG_FILE || join(process.cwd(), "docid-api.log");
+
+export async function recordAction(reason: string, now = new Date()) {
+  await platformTx((tx) => tx.insert(serviceEvents).values({ ts: now, kind: "action", reason: reason.slice(0, 500) }).onConflictDoNothing());
+}
+
+export async function requestRestart(by: string, dir = monitorDir()) {
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, "restart-requested"), `${new Date().toISOString()} ${by}\n`);
+  await recordAction(`reinício pedido no painel (${by})`);
+}
+
+async function exists(path: string) {
+  try { await readFile(path); return true; } catch { return false; }
+}
+
+/** Fim da manutenção em curso, ou null. */
+export async function getMaintenanceUntil(dir = monitorDir(), now = new Date()): Promise<string | null> {
+  try {
+    const until = Number((await readFile(join(dir, "maintenance"), "utf8")).trim()) * 1000;
+    return Number.isFinite(until) && until > now.getTime() ? new Date(until).toISOString() : null;
+  } catch { return null; }
+}
+
+/** minutes > 0 liga a manutenção (alertas silenciados); 0 desliga. */
+export async function setMaintenance(minutes: number, by: string, dir = monitorDir(), now = new Date()) {
+  await mkdir(dir, { recursive: true });
+  const path = join(dir, "maintenance");
+  if (minutes > 0) await writeFile(path, `${Math.floor(now.getTime() / 1000) + Math.round(minutes * 60)}\n`);
+  else await unlink(path).catch(() => {});
+  await recordAction(minutes > 0 ? `manutenção ligada por ${minutes} min (${by})` : `manutenção desligada (${by})`);
+  return getMaintenanceUntil(dir, now);
+}
+
+/**
+ * Últimas linhas do log da API. Lê no máximo 256 KB do fim do ficheiro: ler o log inteiro
+ * esbarra no limite de I/O do alojamento (ver run.sh).
+ */
+export async function readLogTail(maxLines = 200, file = logFile()): Promise<{ lines: string[]; sizeBytes: number }> {
+  const MAX = 256 * 1024;
+  const fh = await open(file, "r");
+  try {
+    const { size } = await fh.stat();
+    const length = Math.min(size, MAX);
+    const buf = Buffer.alloc(length);
+    await fh.read(buf, 0, length, size - length);
+    let lines = buf.toString("utf8").split("\n");
+    if (size > length) lines = lines.slice(1); // a primeira linha vem cortada a meio
+    lines = lines.filter((l) => l.trim());
+    return { lines: lines.slice(-Math.max(1, Math.min(maxLines, 1000))), sizeBytes: size };
+  } finally {
+    await fh.close();
+  }
+}
+
 let timer: ReturnType<typeof setInterval> | null = null;
 
 /** Arranca com a API. Desligado nos testes e com MONITOR_ENABLED=false. */
@@ -183,6 +242,9 @@ export async function getServiceStatus(now = new Date()) {
     const restarts = await tx.select().from(serviceEvents)
       .where(inArray(serviceEvents.kind, ["restart", "start"]))
       .orderBy(desc(serviceEvents.ts)).limit(10);
+    const actions = await tx.select().from(serviceEvents)
+      .where(inArray(serviceEvents.kind, ["action"]))
+      .orderBy(desc(serviceEvents.ts)).limit(10);
     const metrics = await tx.select().from(serviceMetrics).orderBy(desc(serviceMetrics.ts)).limit(60);
     const [errs] = await tx.select({
       errors5xx: sql<number>`coalesce(sum(${serviceMetrics.errors5xx}), 0)::int`,
@@ -203,6 +265,9 @@ export async function getServiceStatus(now = new Date()) {
       last24h: errs,
       incidents: incidents.slice(0, 20),
       restarts: restarts.map((r) => ({ ts: r.ts.toISOString(), kind: r.kind, reason: r.reason })),
+      actions: actions.map((a) => ({ ts: a.ts.toISOString(), reason: a.reason })),
+      maintenanceUntil: await getMaintenanceUntil(monitorDir(), now),
+      restartPending: await exists(join(monitorDir(), "restart-requested")),
       metrics: metrics.reverse().map((m) => ({
         ts: m.ts.toISOString(), rssMb: m.rssMb, cpuPct: m.cpuPct, requests: m.requests,
         errors5xx: m.errors5xx, logErrors: m.logErrors, queueWaiting: m.queueWaiting, errorRoutes: m.errorRoutes,

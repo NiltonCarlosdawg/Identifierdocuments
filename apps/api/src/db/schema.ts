@@ -572,7 +572,7 @@ export const serviceProbes = pgTable("service_probes", {
 export const serviceEvents = pgTable("service_events", {
   id: bigserial("id", { mode: "number" }).primaryKey(),
   ts: timestamp("ts", { withTimezone: true }).notNull(),
-  kind: text("kind", { enum: ["down", "up", "restart", "start", "alert"] }).notNull(),
+  kind: text("kind", { enum: ["down", "up", "restart", "start", "alert", "action"] }).notNull(),
   reason: text("reason"),
   durationS: integer("duration_s"),
   maintenance: boolean("maintenance").notNull().default(false),

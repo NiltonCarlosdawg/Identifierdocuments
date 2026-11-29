@@ -180,6 +180,9 @@ const pct = (v: number | null) => v == null ? "—" : `${v.toLocaleString("pt-AO
 function ServiceStatusPanel({ token }: { token: string }) {
   const [s, setS] = useState<ServiceStatus | null>(null);
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState("");
+  const [log, setLog] = useState<string[] | null>(null);
+  const [tick, setTick] = useState(0);
   useEffect(() => {
     let alive = true;
     const load = () => api.serviceStatus(token)
@@ -188,7 +191,17 @@ function ServiceStatusPanel({ token }: { token: string }) {
     load();
     const id = setInterval(load, 60_000);
     return () => { alive = false; clearInterval(id); };
-  }, [token]);
+  }, [token, tick]);
+
+  const act = async (name: string, fn: () => Promise<unknown>, confirmText?: string) => {
+    if (confirmText && !confirm(confirmText)) return;
+    setBusy(name); setError("");
+    try { await fn(); setTick((t) => t + 1); }
+    catch (e) { setError(friendlyError(e)); }
+    finally { setBusy(""); }
+  };
+  const toggleLog = () => log ? setLog(null)
+    : act("log", async () => setLog((await api.serviceLog(token, 200)).data.lines));
 
   if (error) return <p className="error">{error}</p>;
   if (!s) return <p className="hint">A carregar o estado do serviço…</p>;
@@ -208,6 +221,18 @@ function ServiceStatusPanel({ token }: { token: string }) {
         <div className="kpi"><small>Erros 24 h</small><strong>{s.last24h.errors5xx}</strong><small>5xx em {s.last24h.requests.toLocaleString("pt-AO")} pedidos · {s.last24h.logErrors} no log</small></div>
         <div className="kpi"><small>Agora</small><strong>{last ? `${last.rssMb} MB` : "—"}</strong><small>{last ? `CPU ${last.cpuPct}% · fila ${last.queueWaiting ?? "sem Redis"}` : "sem métricas"}</small></div>
       </div>
+      <div className="row-actions" data-testid="service-actions">
+        <button data-testid="service-restart" disabled={!!busy || s.restartPending}
+          onClick={() => act("restart", () => api.restartService(token), "Reiniciar a API? Os pedidos em curso falham e a app fica alguns segundos sem resposta.")}>
+          {s.restartPending ? "Reinício pedido (próximo minuto)" : "Reiniciar API"}
+        </button>
+        {s.maintenanceUntil
+          ? <button data-testid="service-maintenance-off" disabled={!!busy} onClick={() => act("maint", () => api.setMaintenance(token, 0))}>Terminar manutenção</button>
+          : <button data-testid="service-maintenance-on" disabled={!!busy} onClick={() => act("maint", () => api.setMaintenance(token, 60))}>Manutenção 1 hora</button>}
+        <button data-testid="service-log" disabled={busy === "log"} onClick={toggleLog}>{log ? "Esconder log" : "Ver log"}</button>
+        {s.maintenanceUntil && <span className="badge">em manutenção até {fmtTime(s.maintenanceUntil)}: sem alertas</span>}
+      </div>
+      {log && <pre className="log" data-testid="service-log-lines">{log.join("\n")}</pre>}
       {s.state === "unknown" && <p className="hint">Há mais de 3 minutos sem medições: o watchdog (cron do run.sh) ou o próprio servidor também parou. O UptimeRobot continua a ser o plano B para este caso.</p>}
 
       <h3>Incidentes (30 dias)</h3>
@@ -226,6 +251,12 @@ function ServiceStatusPanel({ token }: { token: string }) {
             <tr key={r.ts + r.kind}><td>{fmtTime(r.ts)}</td><td>{r.kind === "restart" ? "Reposta pelo watchdog" : "Arranque da API"}</td><td>{r.reason || "—"}</td></tr>
           ))}</tbody></table>
       )}
+
+      {s.actions.length > 0 && (<>
+        <h3>Acções no painel</h3>
+        <table><thead><tr><th>Quando</th><th>Acção</th></tr></thead>
+          <tbody>{s.actions.map((a) => <tr key={a.ts}><td>{fmtTime(a.ts)}</td><td>{a.reason}</td></tr>)}</tbody></table>
+      </>)}
 
       {Object.keys(lastHour).length > 0 && (<>
         <h3>Rotas com erros 5xx (última hora)</h3>

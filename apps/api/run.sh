@@ -36,9 +36,16 @@ fi
 # senão a verificação diária das subscrições (BullMQ) deixava de correr sem ninguém notar.
 [ -f scripts/redis.sh ] && bash scripts/redis.sh ensure >/dev/null 2>&1
 
-if alive && probe; then observe ok "$PROBE_MS" none; exit 0; fi
-
-if alive; then
+# Reinício pedido no painel da provedora (POST /platform/service/restart): a API não se consegue
+# reiniciar a si própria de forma limpa, por isso deixa este ficheiro e é o watchdog que reinicia.
+RESTART_REQ=monitor/restart-requested
+if [ -f "$RESTART_REQ" ]; then
+  REASON="pedido no painel da plataforma"
+  rm -f "$RESTART_REQ"
+  log "reinício pedido no painel — a reiniciar"
+  if alive; then kill "$(cat "$PIDFILE")" 2>/dev/null; sleep 3; kill -9 "$(cat "$PIDFILE")" 2>/dev/null; fi
+elif alive && probe; then observe ok "$PROBE_MS" none; exit 0
+elif alive; then
   sleep 10  # um health lento não chega para matar: segunda leitura antes de decidir
   if probe; then log "health recuperou sozinho"; observe ok "$PROBE_MS" none; exit 0; fi
   REASON="pendurada (sem resposta ao /health em 2 tentativas)"

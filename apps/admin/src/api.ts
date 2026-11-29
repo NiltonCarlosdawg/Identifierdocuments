@@ -55,6 +55,9 @@ export type ServiceStatus = {
   last24h: { requests: number; errors5xx: number; logErrors: number };
   incidents: Array<{ start: string; end: string | null; durationS: number | null; reason: string | null; maintenance: boolean }>;
   restarts: Array<{ ts: string; kind: "restart" | "start"; reason: string | null }>;
+  actions: Array<{ ts: string; reason: string | null }>;
+  maintenanceUntil: string | null;
+  restartPending: boolean;
   metrics: Array<{ ts: string; rssMb: number; cpuPct: number; requests: number; errors5xx: number; logErrors: number; queueWaiting: number | null; errorRoutes: Record<string, number> }>;
 };
 
@@ -121,6 +124,10 @@ export const api = {
   platformLicense: (token: string, number: string) =>
     platformRequest<{ data: PlatformLicense }>(`/platform/licenses/${encodeURIComponent(number)}`, token),
   serviceStatus: (token: string) => platformRequest<{ data: ServiceStatus }>("/platform/status", token),
+  restartService: (token: string) => platformRequest<{ data: { requested: boolean } }>("/platform/service/restart", token, { method: "POST" }),
+  setMaintenance: (token: string, minutes: number) =>
+    platformRequest<{ data: { maintenanceUntil: string | null } }>("/platform/service/maintenance", token, { method: "POST", body: JSON.stringify({ minutes }) }),
+  serviceLog: (token: string, lines = 200) => platformRequest<{ data: { lines: string[]; sizeBytes: number } }>(`/platform/service/log?lines=${lines}`, token),
   updatePlatformLicense: (token: string, number: string, patch: PlatformLicensePatch) =>
     platformRequest<{ data: PlatformLicense }>(`/platform/licenses/${encodeURIComponent(number)}`, token, { method: "PATCH", body: JSON.stringify(patch) }),
 };

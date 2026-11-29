@@ -71,7 +71,8 @@ Em produção: API em `https://didall.milvendas.ao`, site, downloads e painel da
   chama `scripts/monitor.sh`, que mede o `/health` e avisa por ntfy, Telegram e e-mail quando a API cai,
   enquanto continuar em baixo (a cada 30 min) e quando volta. O histórico (disponibilidade a 30
   dias, incidentes, arranques, métricas por minuto) está no painel da provedora → Plataforma →
-  Estado do serviço. Antes de uma intervenção manual: `bash scripts/monitor.sh maintenance on 60`
+  Estado do serviço, onde também se reinicia a API, se liga a manutenção e se vê o fim do log
+  (cada acção fica registada). Antes de uma intervenção manual: `bash scripts/monitor.sh maintenance on 60`
   (silencia os alertas durante 60 min; `off` para terminar). Configuração: `MONITOR_*` no
   `.env` (ver `apps/api/.env.example`).
 
