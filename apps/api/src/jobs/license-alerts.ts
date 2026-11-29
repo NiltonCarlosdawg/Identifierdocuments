@@ -3,7 +3,7 @@ import { lookupDb } from "../db";
 import { withTenant } from "../db/withTenant";
 import { organizations } from "../db/schema";
 import { logger } from "../lib/logger";
-import { computeLicenseState, licenseConfig } from "../services/license-enforcement.service";
+import { computeLicenseState, licenseConfig } from "../services/license.service";
 import { onLicenseAlert } from "../services/email/tenant-email.service";
 
 /**

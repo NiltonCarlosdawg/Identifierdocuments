@@ -778,10 +778,12 @@ aplicadas posteriormente a itens aqui marcados como completos)*
 - [x] **P1** API da plataforma (`/platform/licenses`, cabeçalho `x-platform-admin-token`)
 - [x] **P1** Lembretes de renovação a 30, 14 e 2 dias; desktop com faixa de aviso e estado da
   licença em Configurações → Organização
-- [ ] **P2** Unificar as três peças de licenciamento (`license.service`, `license-enforcement`,
-  `subscription.service`) e as suas regras de expiração (só consulta vs. 1 upload/dia)
-- [ ] **P2** `PATCH` da plataforma não actualiza `organizations.subscription_expires_at`
-  (os lembretes de renovação podem continuar a disparar)
+- [x] **P2** Licença unificada (29/11/2026, migração 0033): uma só fonte (`organizations.license_*`),
+  alterada só por `updateLicense`; uma só regra de expiração (só consulta depois da tolerância; a
+  regra de 1 upload/dia saiu). Corrige: suspender no painel da provedora não bloqueava nada, e
+  cada organização tinha dois números de licença diferentes
+- [x] **P2** `PATCH` da plataforma não actualizava `organizations.subscription_expires_at`: deixou
+  de ser lido; os lembretes antigos (30/14/2 dias) deram lugar aos avisos de licença
 - [x] **P0** Pedidos de clientes novos (sem conta) a partir do site: ficam no painel como
   "Cliente novo" (migração 0030); antes o formulário recusava-os todos. O botão "Falar com a
   equipa" do Empresarial passou a usar o mesmo formulário (era um `mailto`), e a tabela de preços

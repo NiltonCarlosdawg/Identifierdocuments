@@ -1,20 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { licenseInputFromOrder } from "../services/order.service";
+import { licenseChangesFromOrder } from "../services/order.service";
 
-describe("licenseInputFromOrder", () => {
-  test("aprovação emite licença anual com limite do plano", () => {
-    const decidedAt = new Date("2026-11-23T12:00:00Z");
-    const input = licenseInputFromOrder(
-      { tenantId: "t1", planId: "p1" } as any,
-      { maxUsers: 20 } as any,
-      decidedAt,
-      "provider-1",
-    );
-    expect(input.tenantId).toBe("t1");
-    expect(input.planId).toBe("p1");
-    expect(input.maxUsers).toBe(20);
-    expect(input.status).toBe("active");
-    expect(input.validUntil?.toISOString()).toBe("2027-11-23T12:00:00.000Z");
-    expect(input.providerUserId).toBe("provider-1");
+const decidedAt = new Date("2026-11-23T12:00:00Z");
+
+describe("licenseChangesFromOrder", () => {
+  test("saída do teste gratuito: 1 ano a partir da aprovação, com o limite do plano", () => {
+    expect(licenseChangesFromOrder({ planId: "p1" }, { maxUsers: 20 }, { onFreePlan: true }, decidedAt)).toEqual({
+      planId: "p1", maxUsers: 20, status: "active", validUntil: new Date("2027-11-23T12:00:00Z"),
+    });
+  });
+
+  test("renovação de quem já paga: +365 dias a partir do fim actual", () => {
+    expect(licenseChangesFromOrder({ planId: "p1" }, { maxUsers: 20 }, { onFreePlan: false }, decidedAt)).toEqual({
+      planId: "p1", maxUsers: 20, status: "active", extendDays: 365,
+    });
   });
 });

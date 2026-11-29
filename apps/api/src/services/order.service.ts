@@ -6,8 +6,8 @@ import { auditLogs, organizations, orders, plans, users } from "../db/schema";
 import { withTenant } from "../db/withTenant";
 import { logger } from "../lib/logger";
 import { sendOrderReceivedEmail, sendOrderRejectedEmail, sendSubscriptionActiveEmail } from "./mailer.service";
-import { getSubscriptionContext, getTenantContactEmail } from "./subscription.service";
-import { issueLicense } from "./license.service";
+import { getTenantContactEmail } from "./subscription.service";
+import { updateLicense, type LicenseChanges } from "./license.service";
 
 const rawSecret = process.env.JWT_SECRET;
 if (!rawSecret) throw new Error("JWT_SECRET environment variable is required");
@@ -158,20 +158,21 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const SUBSCRIPTION_DAYS = 365;
 
 /** A aprovação do pedido emite uma licença anual com os limites do plano aprovado. */
-export function licenseInputFromOrder(
-  order: { tenantId: string; planId: string },
+/**
+ * Pedido aprovado: plano do pedido, limite do plano e activa. Quem já paga renova a partir do
+ * fim actual (não perde os dias que faltavam); quem sai do teste gratuito conta 1 ano a partir
+ * da aprovação.
+ */
+export function licenseChangesFromOrder(
+  order: { planId: string },
   plan: { maxUsers: number },
+  current: { onFreePlan: boolean },
   decidedAt: Date,
-  providerUserId: string,
-) {
-  return {
-    tenantId: order.tenantId,
-    planId: order.planId,
-    maxUsers: plan.maxUsers,
-    status: "active" as const,
-    validUntil: new Date(decidedAt.getTime() + SUBSCRIPTION_DAYS * DAY_MS),
-    providerUserId,
-  };
+): LicenseChanges {
+  const base = { planId: order.planId, maxUsers: plan.maxUsers, status: "active" as const };
+  return current.onFreePlan
+    ? { ...base, validUntil: new Date(decidedAt.getTime() + SUBSCRIPTION_DAYS * DAY_MS) }
+    : { ...base, extendDays: SUBSCRIPTION_DAYS };
 }
 
 async function pendingOrderWithNames(orderId: string) {
@@ -207,7 +208,7 @@ export async function approveOrder(
   }
   const order = { ...pending.order, tenantId: pending.order.tenantId };
   const decidedAt = new Date();
-  const expiresAt = new Date(decidedAt.getTime() + SUBSCRIPTION_DAYS * DAY_MS);
+  let expiresAt = new Date(decidedAt.getTime() + SUBSCRIPTION_DAYS * DAY_MS);
 
   await withTenant(order.tenantId, async (tx) => {
     const [updated] = await tx.update(orders).set({
@@ -218,23 +219,22 @@ export async function approveOrder(
     const [approvedPlan] = await tx.select().from(plans).where(eq(plans.id, order.planId)).limit(1);
     if (!approvedPlan) throw new OrderError("PLAN_NOT_FOUND", "Plano do pedido não encontrado.", 404);
 
-    const license = await issueLicense(tx, licenseInputFromOrder(order, approvedPlan, decidedAt, providerUserId));
-
-    await tx.update(organizations).set({
-      planId: order.planId,
-      subscriptionStatus: "paid",
-      subscriptionExpiresAt: license.validUntil ?? expiresAt,
-    }).where(eq(organizations.id, order.tenantId));
-
+    const [current] = await tx.select({ onFreePlan: plans.isFree }).from(organizations)
+      .innerJoin(plans, eq(organizations.planId, plans.id))
+      .where(eq(organizations.id, order.tenantId)).limit(1);
+    const { after } = await updateLicense(
+      tx, order.tenantId, licenseChangesFromOrder(order, approvedPlan, { onFreePlan: current?.onFreePlan ?? true }, decidedAt),
+      { by: { providerUserId, orderId }, ip }, decidedAt,
+    );
     // Verificação runtime: confirma a ativação antes de notificar o cliente.
-    const ctx = await getSubscriptionContext(order.tenantId, tx);
-    if (ctx.org.subscriptionStatus !== "paid" || ctx.org.planId !== order.planId) {
+    if (after.planId !== order.planId || after.licenseStatus !== "active" || !after.licenseValidUntil) {
       throw new OrderError(
         "ACTIVATION_VERIFICATION_FAILED",
         "Não foi possível confirmar a ativação da subscrição.",
         500,
       );
     }
+    expiresAt = after.licenseValidUntil;
 
     await tx.insert(auditLogs).values({
       tenantId: order.tenantId,

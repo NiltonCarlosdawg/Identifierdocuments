@@ -12,10 +12,17 @@ import { decodeJwt, SignJWT } from "jose";
 
 import { db } from "../db";
 import { withTenant } from "../db/withTenant";
-import { auditLogs, documents, emailLogs, identifiers, orders, organizations, plans, providerUsers, roles, sectors, userRoles, users , licenses } from "../db/schema";
+import { auditLogs, documents, emailLogs, identifiers, orders, organizations, plans, providerUsers, roles, sectors, userRoles, users } from "../db/schema";
 import { hashPassword } from "../lib/password";
 import { signProviderToken } from "../middleware/auth";
-import { checkUploadLimit } from "../services/subscription.service";
+
+/** Campos de licença só mudam com app.license_admin (trigger LIC02), como na plataforma. */
+function setOrg(tenantId: string, fields: Record<string, unknown>) {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT set_config('app.license_admin', 'on', true)`);
+    await tx.update(organizations).set(fields).where(eq(organizations.id, tenantId));
+  });
+}
 
 const API_ROOT = join(import.meta.dir, "..", "..");
 const TEST_PORT = process.env.ORDERS_TEST_PORT || "3110";
@@ -179,7 +186,6 @@ beforeAll(async () => {
   });
   expect(created.status).toBe(200);
   tenantId = created.body.data.id;
-  await db.delete(licenses).where(eq(licenses.tenantId, tenantId));
 
   const login = await api<any>("/auth/login", {
     method: "POST",
@@ -462,7 +468,7 @@ describe("aprovação e rejeição de pedidos (painel)", () => {
     return row;
   }
 
-  test("aprovar: pedido approved e organization paid com plano e expiresAt ≈ now+365d", async () => {
+  test("aprovar (saída do teste): pedido approved, plano novo e licença ≈ now+365d", async () => {
     const orderId = await newPendingOrder();
     const antes = Date.now();
     const res = await approve(orderId);
@@ -474,9 +480,10 @@ describe("aprovação e rejeição de pedidos (painel)", () => {
     expect(order.decidedAt).toBeTruthy();
 
     const org = await currentOrg();
-    expect(org.subscriptionStatus).toBe("paid");
+    expect(org.licenseStatus).toBe("active");
     expect(org.planId).toBe(paidPlanId);
-    const dias = (org.subscriptionExpiresAt!.getTime() - antes) / DAY_MS;
+    expect(org.licenseMaxUsers).toBe(10); // limite do plano pago
+    const dias = (org.licenseValidUntil!.getTime() - antes) / DAY_MS;
     expect(dias).toBeGreaterThan(364.9);
     expect(dias).toBeLessThan(365.1);
     firstApprovedOrderId = orderId;
@@ -509,9 +516,9 @@ describe("aprovação e rejeição de pedidos (painel)", () => {
       decidedBy: providerUserId,
     });
     const depois = await currentOrg();
-    expect(depois.subscriptionStatus).toBe(antes.subscriptionStatus);
+    expect(depois.licenseStatus).toBe(antes.licenseStatus);
     expect(depois.planId).toBe(antes.planId);
-    expect(depois.subscriptionExpiresAt?.getTime()).toBe(antes.subscriptionExpiresAt?.getTime());
+    expect(depois.licenseValidUntil?.getTime()).toBe(antes.licenseValidUntil?.getTime());
   });
 
   test("VERIFICAÇÃO DEV: após aprovar, ORG_ADMIN gera identificador sem bloqueio", async () => {
@@ -534,12 +541,8 @@ describe("aprovação e rejeição de pedidos (painel)", () => {
     expect(JSON.parse(row.metadata!).providerUserId).toBe(providerUserId);
   });
 
-  test("renovação: tenant já paid com expiresAt antigo recalcula da aprovação", async () => {
-    await db.update(organizations).set({
-      subscriptionStatus: "paid",
-      planId: upgradePlanId,
-      subscriptionExpiresAt: new Date("2020-01-01T00:00:00Z"),
-    }).where(eq(organizations.id, tenantId));
+  test("renovação: licença paga já terminada conta 1 ano a partir da aprovação", async () => {
+    await setOrg(tenantId, { planId: upgradePlanId, licenseValidUntil: new Date("2020-01-01T00:00:00Z") });
 
     const orderId = await newPendingOrder();
     const antes = Date.now();
@@ -548,39 +551,35 @@ describe("aprovação e rejeição de pedidos (painel)", () => {
 
     const org = await currentOrg();
     expect(org.planId).toBe(paidPlanId);
-    const dias = (org.subscriptionExpiresAt!.getTime() - antes) / DAY_MS;
+    const dias = (org.licenseValidUntil!.getTime() - antes) / DAY_MS;
     expect(dias).toBeGreaterThan(364.9);
     expect(dias).toBeLessThan(365.1);
+  });
+
+  test("renovação antes do fim: soma 1 ano ao fim actual (não perde os dias pagos)", async () => {
+    const fim = new Date(Date.now() + 40 * DAY_MS);
+    await setOrg(tenantId, { planId: paidPlanId, licenseValidUntil: fim });
+
+    const res = await approve(await newPendingOrder());
+    expect(res.status).toBe(200);
+
+    const org = await currentOrg();
+    expect(org.licenseValidUntil!.getTime()).toBe(fim.getTime() + 365 * DAY_MS);
   });
 });
 
 describe("suspensão e reativação de tenants (painel)", () => {
-  function setOrg(fields: Record<string, unknown>) {
-    // Tabela global: SEM withTenant.
-    return db.update(organizations).set(fields).where(eq(organizations.id, tenantId));
-  }
+  const set = (fields: Record<string, unknown>) => setOrg(tenantId, fields);
 
   async function currentOrg() {
     const [row] = await db.select().from(organizations).where(eq(organizations.id, tenantId)).limit(1);
     return row;
   }
 
-  async function seedUploadToday() {
-    await withTenant(tenantId, async (tx) => {
-      const [sec] = await tx.insert(sectors).values({ tenantId, name: "Suspensao", code: "SUS" }).returning();
-      const [ident] = await tx.insert(identifiers).values({
-        tenantId, sectorId: sec.id, categoryId: "PROP", createdBy: adminUserId,
-        identifier: `susp-${RUN_ID}`, sequence: 1,
-      }).returning();
-      await tx.insert(documents).values({ tenantId, identifierId: ident.id, uploadedBy: adminUserId });
-    });
-  }
-
-  test("GET /provider/tenants: status derivado (lazy), planName e userCount", async () => {
-    await db.delete(licenses).where(eq(licenses.tenantId, tenantId));
-    await setOrg({
-      planId: paidPlanId, subscriptionStatus: "paid",
-      subscriptionExpiresAt: new Date(Date.now() - DAY_MS), // paid vencido => expired
+  test("GET /provider/tenants: estado da licença (depois da tolerância => expired), planName e userCount", async () => {
+    await set({
+      planId: paidPlanId, licenseStatus: "active",
+      licenseValidUntil: new Date(Date.now() - 8 * DAY_MS), // tolerância de 7 dias já passou
     });
     const res = await api<any>("/provider/tenants", { token: providerToken });
     expect(res.status).toBe(200);
@@ -597,29 +596,36 @@ describe("suspensão e reativação de tenants (painel)", () => {
     expect(row.userCount).toBeGreaterThanOrEqual(1);
   });
 
-  test("suspender: status suspended, checkUploadLimit ativo (1/dia) e auditoria tenant.suspend", async () => {
-    await setOrg({
-      planId: paidPlanId, subscriptionStatus: "paid",
-      subscriptionExpiresAt: new Date(Date.now() + DAY_MS),
-    });
-    await seedUploadToday();
-    expect(await checkUploadLimit(tenantId, adminUserId)).toBeNull(); // ativo: sem limite
+  /** Último LICENSE_UPDATED com esta acção do painel. */
+  async function lastLicenseAudit(action: string) {
+    const rows = await db.select().from(auditLogs)
+      .where(and(eq(auditLogs.tenantId, tenantId), eq(auditLogs.action, "LICENSE_UPDATED")));
+    return rows.map((r) => ({ ...r, meta: JSON.parse(r.metadata!) })).filter((r) => r.meta.action === action).pop();
+  }
+
+  test("suspender: a licença fica suspensa, a escrita é bloqueada (só consulta) e fica auditado", async () => {
+    await set({ planId: paidPlanId, licenseStatus: "active", licenseValidUntil: new Date(Date.now() + 30 * DAY_MS) });
 
     const res = await api<any>(`/provider/tenants/${tenantId}/suspend`, {
       method: "POST", token: providerToken,
     });
     expect(res.status).toBe(200);
     expect(res.body.status).toBe("suspended");
+    expect((await currentOrg()).licenseStatus).toBe("suspended");
 
-    expect((await currentOrg()).subscriptionStatus).toBe("suspended");
-    expect(await checkUploadLimit(tenantId, adminUserId)).toMatchObject({ code: "UPLOAD_LIMIT_REACHED" });
+    // O que faltava antes da unificação: a suspensão no painel passa a bloquear de facto.
+    const blocked = await api<any>("/identifiers/generate", {
+      method: "POST", token: adminToken, body: JSON.stringify({ categoryId: "PROP", origin: "digital" }),
+    });
+    expect(blocked.status).toBe(403);
+    expect(blocked.body.error.code).toBe("LICENSE_READ_ONLY");
 
-    const [audit] = await db.select().from(auditLogs)
-      .where(and(eq(auditLogs.tenantId, tenantId), eq(auditLogs.action, "tenant.suspend")))
-      .limit(1);
+    const audit = await lastLicenseAudit("tenant.suspend");
     expect(audit).toBeTruthy();
-    expect(audit.userId).toBeNull();
-    expect(JSON.parse(audit.metadata!).providerUserId).toBe(providerUserId);
+    expect(audit!.userId).toBeNull();
+    expect(audit!.meta.providerUserId).toBe(providerUserId);
+    expect(audit!.meta.before.status).toBe("active");
+    expect(audit!.meta.after.status).toBe("suspended");
 
     // E-mail aos administradores, só na passagem para suspensa.
     const suspendedMails = () => withTenant(tenantId, (tx) => tx.select().from(emailLogs).where(and(
@@ -631,49 +637,38 @@ describe("suspensão e reativação de tenants (painel)", () => {
     expect(await suspendedMails()).toHaveLength(1);
   });
 
-  test("reativar com expiresAt futuro: paid e auditoria tenant.reactivate", async () => {
-    await setOrg({
-      planId: paidPlanId, subscriptionStatus: "suspended",
-      subscriptionExpiresAt: new Date(Date.now() + 30 * DAY_MS),
-    });
+  test("reativar dentro do prazo: paid e auditoria tenant.reactivate", async () => {
+    await set({ planId: paidPlanId, licenseStatus: "suspended", licenseValidUntil: new Date(Date.now() + 30 * DAY_MS) });
     const res = await api<any>(`/provider/tenants/${tenantId}/reactivate`, {
       method: "POST", token: providerToken,
     });
     expect(res.status).toBe(200);
     expect(res.body.status).toBe("paid");
-    expect((await currentOrg()).subscriptionStatus).toBe("paid");
+    expect((await currentOrg()).licenseStatus).toBe("active");
 
-    const [audit] = await db.select().from(auditLogs)
-      .where(and(eq(auditLogs.tenantId, tenantId), eq(auditLogs.action, "tenant.reactivate")))
-      .limit(1);
+    const audit = await lastLicenseAudit("tenant.reactivate");
     expect(audit).toBeTruthy();
-    expect(audit.userId).toBeNull();
-    expect(JSON.parse(audit.metadata!).providerUserId).toBe(providerUserId);
+    expect(audit!.meta.providerUserId).toBe(providerUserId);
   });
 
-  test("reativar com expiresAt passado: expired", async () => {
-    await setOrg({
-      planId: paidPlanId, subscriptionStatus: "suspended",
-      subscriptionExpiresAt: new Date(Date.now() - DAY_MS),
-    });
+  test("reativar com a licença terminada há mais de 7 dias: expired", async () => {
+    await set({ planId: paidPlanId, licenseStatus: "suspended", licenseValidUntil: new Date(Date.now() - 8 * DAY_MS) });
     const res = await api<any>(`/provider/tenants/${tenantId}/reactivate`, {
       method: "POST", token: providerToken,
     });
     expect(res.status).toBe(200);
     expect(res.body.status).toBe("expired");
-    expect((await currentOrg()).subscriptionStatus).toBe("expired");
+    expect((await currentOrg()).licenseStatus).toBe("active");
   });
 
   test("reativar tenant free: free", async () => {
-    await setOrg({
-      planId: freePlanId, subscriptionStatus: "suspended", subscriptionExpiresAt: null,
-    });
+    await set({ planId: freePlanId, licenseStatus: "suspended", licenseValidUntil: null });
     const res = await api<any>(`/provider/tenants/${tenantId}/reactivate`, {
       method: "POST", token: providerToken,
     });
     expect(res.status).toBe(200);
     expect(res.body.status).toBe("free");
-    expect((await currentOrg()).subscriptionStatus).toBe("free");
+    expect((await currentOrg()).licenseStatus).toBe("active");
   });
 
   test("rotas exigem token de provedor (401 UNAUTHORIZED)", async () => {

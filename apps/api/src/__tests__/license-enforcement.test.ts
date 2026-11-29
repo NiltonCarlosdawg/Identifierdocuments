@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import { computeLicenseState, isBlockedWhenReadOnly, trialLicenseValues } from "../services/license-enforcement.service";
+import { computeLicenseState, isBlockedWhenReadOnly, trialLicenseValues } from "../services/license.service";
 
 const DAY = 24 * 3600 * 1000;
 const now = new Date("2026-11-23T12:00:00Z");

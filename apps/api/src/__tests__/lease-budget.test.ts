@@ -58,8 +58,7 @@ async function setupCase(opts: {
   const [org] = await db.insert(organizations).values({
     name: `Lease Budget ${slug}`, slug,
     planId: opts.plan === "paid" ? paidPlanId : freePlanId,
-    subscriptionStatus: opts.plan === "paid" ? "paid" : "free",
-    subscriptionExpiresAt: opts.expiresAt,
+    licenseValidUntil: opts.expiresAt,
   }).returning({ id: organizations.id });
   const orgId = org.id;
   orgIds.push(orgId);
@@ -153,8 +152,8 @@ describe("Orçamento offline no lease (fonte única = plano)", () => {
     expect(err.code).toBe("LEASE_BUDGET_EXCEEDED");
   });
 
-  test("5. paid com expiresAt ontem (lazy expired) → SUBSCRIPTION_RESTRICTED", async () => {
-    const ctx = await setupCase({ plan: "paid", admin: true, expiresAt: new Date(Date.now() - 86400000) });
+  test("5. paid com a licença terminada há 8 dias (depois da tolerância) → SUBSCRIPTION_RESTRICTED", async () => {
+    const ctx = await setupCase({ plan: "paid", admin: true, expiresAt: new Date(Date.now() - 8 * 86400000) });
     const err = await captureSubscriptionError(lease(ctx, "authAdmin"));
     expect(err.code).toBe("SUBSCRIPTION_RESTRICTED");
   });

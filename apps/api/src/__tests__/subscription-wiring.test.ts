@@ -9,7 +9,18 @@ import { eq, sql } from "drizzle-orm";
 
 import { db } from "../db";
 import { withTenant } from "../db/withTenant";
-import { auditLogs, devices, emailLogs, documents, documentVersions, identifiers, organizations, plans, roles, rolePermissions, sectors, users, userRoles , licenses } from "../db/schema";
+import { auditLogs, devices, emailLogs, documents, documentVersions, identifiers, organizations, plans, roles, rolePermissions, sectors, users, userRoles } from "../db/schema";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const READ_ONLY = "LICENSE_READ_ONLY";
+
+/** Campos de licença só mudam com app.license_admin (trigger LIC02), como na plataforma. */
+function setOrg(id: string, fields: Record<string, unknown>) {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT set_config('app.license_admin', 'on', true)`);
+    await tx.update(organizations).set(fields).where(eq(organizations.id, id));
+  });
+}
 
 const API_ROOT = join(import.meta.dir, "..", "..");
 const TEST_PORT = process.env.SUBSCRIPTION_WIRING_PORT || "3104";
@@ -60,7 +71,7 @@ beforeAll(async () => {
     cwd: API_ROOT,
     stdout: "pipe",
     stderr: "pipe",
-    env: { ...process.env, PORT: TEST_PORT, NODE_ENV: "test", ALLOW_PUBLIC_ONBOARDING: "true" },
+    env: { ...process.env, PORT: TEST_PORT, NODE_ENV: "test", ALLOW_PUBLIC_ONBOARDING: "true", LICENSE_CACHE_MS: "0" },
   });
   if (!(await waitForApi())) throw new Error("API não está disponível em " + BASE);
 
@@ -77,7 +88,8 @@ beforeAll(async () => {
   });
   expect(created.status).toBe(200);
   tenantId = created.body.data.id;
-  await db.delete(licenses).where(eq(licenses.tenantId, tenantId));
+  // Sem prazo nem limite de licença: os testes vêem os limites do plano.
+  await setOrg(tenantId, { licenseValidUntil: null, licenseMaxUsers: null });
   adminUserId = created.body.data.admin.id;
 
   const login = await api<any>("/auth/login", {
@@ -210,11 +222,7 @@ describe("estado da subscrição ao adicionar utilizadores", () => {
       offlineBudgetPerMachine: 100,
     }).returning();
     statusPlanId = plan.id;
-    await db.update(organizations).set({
-      planId: plan.id,
-      subscriptionStatus: "paid",
-      subscriptionExpiresAt: null,
-    }).where(eq(organizations.id, tenantId));
+    await setOrg(tenantId, { planId: plan.id, licenseStatus: "active", licenseValidUntil: null });
     const list = await api<any>("/sectors", { token: adminToken });
     sectorId = list.body.data[0].id;
   });
@@ -238,22 +246,26 @@ describe("estado da subscrição ao adicionar utilizadores", () => {
     expect(res.body.data.id).toBeDefined();
   });
 
-  test("expirado com headroom: invite 403 SUBSCRIPTION_RESTRICTED", async () => {
-    await db.update(organizations).set({ subscriptionStatus: "expired" })
-      .where(eq(organizations.id, tenantId));
-    const res = await invite("status-expired");
-    expect(res.status).toBe(403);
-    expect(res.body.error?.code).toBe("SUBSCRIPTION_RESTRICTED");
-    expect(res.body.error?.message).toBe("Subscrição expirada. Contacte o administrador.");
+  test("em tolerância (terminou há 2 dias) com headroom: invite permitido", async () => {
+    await setOrg(tenantId, { licenseStatus: "active", licenseValidUntil: new Date(Date.now() - 2 * DAY_MS) });
+    const res = await invite("status-grace");
+    expect(res.status).toBe(200);
   });
 
-  test("suspenso com headroom: invite 403 SUBSCRIPTION_RESTRICTED", async () => {
-    await db.update(organizations).set({ subscriptionStatus: "suspended" })
-      .where(eq(organizations.id, tenantId));
+  test("expirado (depois da tolerância) com headroom: invite 403 só consulta", async () => {
+    await setOrg(tenantId, { licenseStatus: "active", licenseValidUntil: new Date(Date.now() - 8 * DAY_MS) });
+    const res = await invite("status-expired");
+    expect(res.status).toBe(403);
+    expect(res.body.error?.code).toBe(READ_ONLY);
+    expect(res.body.error?.details?.state).toBe("expired");
+  });
+
+  test("suspenso com headroom: invite 403 só consulta", async () => {
+    await setOrg(tenantId, { licenseStatus: "suspended", licenseValidUntil: null });
     const res = await invite("status-suspended");
     expect(res.status).toBe(403);
-    expect(res.body.error?.code).toBe("SUBSCRIPTION_RESTRICTED");
-    expect(res.body.error?.message).toBe("Subscrição expirada. Contacte o administrador.");
+    expect(res.body.error?.code).toBe(READ_ONLY);
+    expect(res.body.error?.details?.state).toBe("suspended");
   });
 });
 
@@ -271,11 +283,7 @@ describe("quota mensal de identificadores no wiring", () => {
       offlineBudgetPerMachine: 100,
     }).returning();
     quotaPlanId = plan.id;
-    await db.update(organizations).set({
-      planId: plan.id,
-      subscriptionStatus: "paid",
-      subscriptionExpiresAt: null,
-    }).where(eq(organizations.id, tenantId));
+    await setOrg(tenantId, { planId: plan.id, licenseStatus: "active", licenseValidUntil: null });
 
     const list = await api<any>("/sectors", { token: adminToken });
     sectorId = list.body.data[0].id;
@@ -340,35 +348,22 @@ describe("quota mensal de identificadores no wiring", () => {
     expect(res.body.error?.code).toBe("IDENTIFIER_QUOTA_EXCEEDED");
   });
 
-  test("tenant suspenso, MEMBER: 403 SUBSCRIPTION_RESTRICTED", async () => {
-    await db.update(organizations).set({ subscriptionStatus: "suspended" })
-      .where(eq(organizations.id, tenantId));
-    const res = await generate(memberToken);
-    expect(res.status).toBe(403);
-    expect(res.body.error?.code).toBe("SUBSCRIPTION_RESTRICTED");
-    expect(res.body.error?.message).toBe("Subscrição expirada. Contacte o administrador.");
-  });
-
-  test("tenant suspenso, ORG_ADMIN: quota aplica-se; com headroom gera", async () => {
-    const atCap = await generate(adminToken);
-    expect(atCap.status).toBe(403);
-    expect(atCap.body.error?.code).toBe("IDENTIFIER_QUOTA_EXCEEDED");
-
-    await db.update(plans).set({ monthlyOnlineIdentifiers: 3 }).where(eq(plans.id, quotaPlanId));
-    const ok = await generate(adminToken);
-    expect(ok.status).toBe(200);
-    expect(ok.body.data.identifier).toBeDefined();
+  test("tenant suspenso: MEMBER e ORG_ADMIN ficam em só consulta, mesmo com quota livre", async () => {
+    await db.update(plans).set({ monthlyOnlineIdentifiers: 100 }).where(eq(plans.id, quotaPlanId));
+    await setOrg(tenantId, { licenseStatus: "suspended" });
+    for (const token of [memberToken, adminToken]) {
+      const res = await generate(token);
+      expect(res.status).toBe(403);
+      expect(res.body.error?.code).toBe(READ_ONLY);
+    }
+    await setOrg(tenantId, { licenseStatus: "active" });
+    expect((await generate(adminToken)).status).toBe(200);
   });
 });
 
-describe("limite de 1 upload/dia na expiração", () => {
+describe("uploads e licença", () => {
   let primaryIdentifier = "";
   let documentId = "";
-
-  const EXPECTED_ERROR = {
-    code: "UPLOAD_LIMIT_REACHED",
-    message: "A subscrição expirou. Só é possível enviar um ficheiro por dia.",
-  };
 
   async function newIdentifier(): Promise<string> {
     const gen = await api<any>("/identifiers/generate", {
@@ -413,51 +408,31 @@ describe("limite de 1 upload/dia na expiração", () => {
       offlineBudgetPerMachine: 100,
     }).returning();
     uploadPlanId = plan.id;
-    await db.update(organizations).set({
-      planId: plan.id,
-      subscriptionStatus: "suspended",
-      subscriptionExpiresAt: null,
-    }).where(eq(organizations.id, tenantId));
-  });
-
-  test("suspenso: 1.º upload passa, 2.º manual é 403 nos 3 handlers; fila 'sync' continua", async () => {
-    await db.update(organizations).set({ subscriptionStatus: "suspended" })
-      .where(eq(organizations.id, tenantId));
-
+    await setOrg(tenantId, { planId: plan.id, licenseStatus: "active", licenseValidUntil: null });
     primaryIdentifier = await newIdentifier();
     const first = await post("/documents/attach", docForm(primaryIdentifier, "manual"));
     expect(first.status).toBe(200);
-    expect(first.body.success).toBe(true);
     documentId = first.body.document.id;
-
-    const second = await post("/documents/attach", docForm(await newIdentifier(), "manual"));
-    expect(second.status).toBe(403);
-    expect(second.body.error).toEqual(EXPECTED_ERROR);
-
-    const attachment = await post("/documents/attachments", docForm(primaryIdentifier, "manual"));
-    expect(attachment.status).toBe(403);
-    expect(attachment.body.error).toEqual(EXPECTED_ERROR);
-
-    const version = await post(`/documents/${documentId}/versions`, versionForm(primaryIdentifier, "manual"));
-    expect(version.status).toBe(403);
-    expect(version.body.error).toEqual(EXPECTED_ERROR);
-
-    const syncAttach = await post("/documents/attach", docForm(await newIdentifier(), "sync"));
-    expect(syncAttach.status).toBe(200);
-    expect(syncAttach.body.document.uploadSource).toBe("sync");
-
-    const syncAttachment = await post("/documents/attachments", docForm(primaryIdentifier, "sync"));
-    expect(syncAttachment.status).toBe(200);
-
-    const syncVersion = await post(`/documents/${documentId}/versions`, versionForm(primaryIdentifier, "sync"));
-    expect(syncVersion.status).toBe(200);
   });
 
-  test("tenant paid ativo: uploads manuais ilimitados nos 3 handlers", async () => {
-    await db.update(organizations).set({
-      subscriptionStatus: "paid",
-      subscriptionExpiresAt: null,
-    }).where(eq(organizations.id, tenantId));
+  test("só consulta (suspensa): uploads recusados nos 3 handlers, manuais e da fila", async () => {
+    const identifier = await newIdentifier(); // ainda activa
+    await setOrg(tenantId, { licenseStatus: "suspended" });
+    try {
+      for (const source of ["manual", "sync"] as const) {
+        const attach = await post("/documents/attach", docForm(identifier, source));
+        expect(attach.status).toBe(403);
+        expect(attach.body.error?.code).toBe(READ_ONLY);
+        expect((await post("/documents/attachments", docForm(primaryIdentifier, source))).status).toBe(403);
+        expect((await post(`/documents/${documentId}/versions`, versionForm(primaryIdentifier, source))).status).toBe(403);
+      }
+    } finally {
+      await setOrg(tenantId, { licenseStatus: "active" });
+    }
+  });
+
+  test("licença activa ou em tolerância: uploads manuais ilimitados nos 3 handlers", async () => {
+    await setOrg(tenantId, { licenseStatus: "active", licenseValidUntil: new Date(Date.now() - 2 * DAY_MS) }); // tolerância
 
     expect((await post("/documents/attach", docForm(await newIdentifier(), "manual"))).status).toBe(200);
     expect((await post("/documents/attach", docForm(await newIdentifier(), "manual"))).status).toBe(200);
@@ -491,12 +466,13 @@ describe("registo com plano free e estado de subscrição", () => {
 
     const me = await api<any>("/tenants/me", { token: login.body.data.token });
     expect(me.status).toBe(200);
-    expect(me.body.data.subscription).toEqual({
-      status: "free",
-      planName: "Free",
-      price: 0,
-      expiresAt: null,
-    });
+    expect(me.body.data.subscription).toMatchObject({ status: "free", planName: "Free", price: 0 });
+    // Período de teste: 14 dias, e o mesmo valor que a licença.
+    const days = (new Date(me.body.data.subscription.expiresAt).getTime() - Date.now()) / DAY_MS;
+    expect(days).toBeGreaterThan(13.9);
+    expect(days).toBeLessThan(14.1);
+    expect(me.body.data.license.validUntil).toBe(me.body.data.subscription.expiresAt);
+    expect(me.body.data.license.isTrial).toBe(true);
   });
 
   test("PATCH /tenants/me ignora identifierLeaseBatchSize enviado pelo desktop atual", async () => {

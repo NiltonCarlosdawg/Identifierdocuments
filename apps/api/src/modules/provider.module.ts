@@ -4,51 +4,26 @@ import { desc, eq, sql } from "drizzle-orm";
 // O painel lê cross-tenant: pool com app.auth_lookup ligado (ver db/index.ts).
 import { lookupDb as db } from "../db";
 import { withTenant } from "../db/withTenant";
-import { auditLogs, licenses, organizations, orders, plans, providerUsers, users } from "../db/schema";
+import { organizations, orders, plans, providerUsers, users } from "../db/schema";
 import { verifyPassword } from "../lib/password";
 import { signProviderToken, requireProvider } from "../middleware/auth";
 import { checkRateLimit } from "../middleware/rateLimit";
 import { getClientIp } from "../lib/ip";
 import { approveOrder, OrderError, rejectOrder, orderDisplayName } from "../services/order.service";
 import { getSubscriptionContext } from "../services/subscription.service";
-import { getLicenseContext } from "../services/license.service";
-import { onLicenseSuspended } from "../services/email/tenant-email.service";
+import { findOrgByLicense, getTenantLicense, legacyLicenseState, LicenseUpdateError, updateLicense } from "../services/license.service";
 
-/** Estado manual do tenant (audit incluída) — espelha o padrão de approveOrder. */
+/** Suspender/reactivar a partir da lista de organizações: é a mesma licença do separador Licenças. */
 async function changeTenantStatus(
   tenantId: string,
-  status: "free" | "paid" | "expired" | "suspended",
+  status: "active" | "suspended",
   action: "tenant.suspend" | "tenant.reactivate",
   providerUserId: string,
   ip?: string | null,
 ) {
-  await withTenant(tenantId, async (tx) => {
-    const [before] = await tx.select({ status: organizations.subscriptionStatus }).from(organizations)
-      .where(eq(organizations.id, tenantId)).limit(1);
-    await tx.update(organizations)
-      .set({ subscriptionStatus: status })
-      .where(eq(organizations.id, tenantId));
-    if (status === "suspended" && before?.status !== "suspended") {
-      await onLicenseSuspended(tx, { tenantId });
-    }
-    await tx.update(licenses)
-      .set({
-        status: status === "suspended" ? "suspended" : "active",
-        updatedAt: new Date(),
-        updatedBy: providerUserId,
-      })
-      .where(eq(licenses.tenantId, tenantId));
-    await tx.insert(auditLogs).values({
-      tenantId,
-      userId: null,
-      action,
-      resource: "organizations",
-      resourceId: tenantId,
-      metadata: JSON.stringify({ providerUserId }),
-      ip: ip ?? null,
-    });
-  });
-  return { id: tenantId, status };
+  await withTenant(tenantId, (tx) => updateLicense(tx, tenantId, { status }, { by: { providerUserId, action }, ip }));
+  const { status: subscription } = await getSubscriptionContext(tenantId);
+  return { id: tenantId, status: subscription };
 }
 
 const planFields = {
@@ -193,7 +168,7 @@ export const providerModule = new (Elysia as any)({ prefix: "/provider" })
       name: organizations.name,
       slug: organizations.slug,
       planName: plans.name,
-      expiresAt: organizations.subscriptionExpiresAt,
+      expiresAt: organizations.licenseValidUntil,
       userCount: sql<number>`(select count(*)::int from ${users} where ${users.tenantId} = ${organizations.id})`,
     }).from(organizations)
       .innerJoin(plans, eq(organizations.planId, plans.id))
@@ -207,71 +182,50 @@ export const providerModule = new (Elysia as any)({ prefix: "/provider" })
   }, { detail: { summary: "Listar tenants", tags: ["Painel"] } })
 
   .get("/licenses", async () => {
-    const orgs = await db.select({ id: organizations.id, name: organizations.name }).from(organizations);
+    const orgs = await db.select({ id: organizations.id, name: organizations.name }).from(organizations)
+      .orderBy(desc(organizations.createdAt));
     return Promise.all(orgs.map(async (org) => {
-      const ctx = await getLicenseContext(org.id);
-      const activeRows = await db.execute(sql`select count(*)::int as n from users where tenant_id = ${org.id} and is_active = true`);
-      const n = activeRows[0]?.n ?? 0;
+      const info = await getTenantLicense(org.id, { fresh: true });
       return {
         tenantId: org.id,
         tenantName: org.name,
-        licenseNumber: ctx.license?.licenseNumber ?? null,
-        state: ctx.state,
-        status: ctx.license?.status ?? null,
-        maxUsers: ctx.maxUsers,
-        validUntil: ctx.validUntil,
-        planName: ctx.plan?.name ?? null,
-        activeUsers: n,
+        licenseNumber: info?.licenseNumber || null,
+        state: info ? legacyLicenseState(info) : "none",
+        status: info ? (info.state === "suspended" ? "suspended" : info.isTrial ? "trial" : "active") : null,
+        maxUsers: info?.maxUsers ?? null,
+        validUntil: info?.validUntil ?? null,
+        planName: info?.plan || null,
+        activeUsers: info?.activeUsers ?? 0,
       };
     }));
   }, { detail: { summary: "Listar licenças", tags: ["Painel"] } })
 
   .patch("/licenses/:number", async (ctx: any) => {
-    const orgs = await db.select({ id: organizations.id }).from(organizations);
-    let found: { tenantId: string; licenseId: string; status: string | null } | null = null;
-    for (const org of orgs) {
-      const lic = await getLicenseContext(org.id);
-      if (lic.license?.licenseNumber === ctx.params.number) {
-        found = { tenantId: org.id, licenseId: lic.license.id, status: lic.license.status ?? null };
-        break;
-      }
-    }
-    if (!found) {
+    const tenantId = await findOrgByLicense(ctx.params.number);
+    if (!tenantId) {
       ctx.set.status = 404;
       return { error: { code: "NOT_FOUND", message: "Licença não encontrada." } };
     }
-
-    await withTenant(found.tenantId, async (tx) => {
-      const patch: Record<string, unknown> = { updatedAt: new Date(), updatedBy: ctx.provider.id };
-      if (ctx.body.status) patch.status = ctx.body.status;
-      if (ctx.body.maxUsers !== undefined) patch.maxUsers = ctx.body.maxUsers;
-      if (ctx.body.validUntil !== undefined) patch.validUntil = ctx.body.validUntil ? new Date(ctx.body.validUntil) : null;
-      if (ctx.body.extendDays) {
-        const current = ctx.body.validUntil ? new Date(ctx.body.validUntil) : new Date();
-        patch.validUntil = new Date(current.getTime() + ctx.body.extendDays * 86_400_000);
-      }
-      await tx.update(licenses).set(patch).where(eq(licenses.id, found!.licenseId));
-      if (ctx.body.status === "suspended" && found!.status !== "suspended") {
-        await onLicenseSuspended(tx, { tenantId: found!.tenantId });
-      }
-      await tx.insert(auditLogs).values({
-        tenantId: found!.tenantId,
-        userId: null,
-        action: "LICENSE_UPDATED",
-        resource: "licenses",
-        resourceId: found!.licenseId,
-        metadata: JSON.stringify({ providerUserId: ctx.provider.id, changes: ctx.body }),
-        ip: getClientIp(ctx.request),
-      });
-    });
+    const b = ctx.body;
+    try {
+      await withTenant(tenantId, (tx) => updateLicense(tx, tenantId, {
+        ...(b.status !== undefined ? { status: b.status } : {}),
+        ...(b.maxUsers !== undefined ? { maxUsers: b.maxUsers } : {}),
+        ...(b.validUntil !== undefined ? { validUntil: b.validUntil ? new Date(b.validUntil) : null } : {}),
+        ...(b.extendDays !== undefined ? { extendDays: b.extendDays } : {}),
+      }, { by: { providerUserId: ctx.provider.id }, ip: getClientIp(ctx.request) }));
+    } catch (err: any) {
+      ctx.set.status = 400;
+      return { error: { code: "LICENSE_UPDATE_ERROR", message: err instanceof LicenseUpdateError ? err.message : "Não foi possível alterar a licença." } };
+    }
     return { updated: true };
   }, {
-    params: t.Object({ number: t.String() }),
+    params: t.Object({ number: t.String({ maxLength: 64 }) }),
     body: t.Object({
-      status: t.Optional(t.Union([t.Literal("trial"), t.Literal("active"), t.Literal("expired"), t.Literal("suspended")])),
+      status: t.Optional(t.Union([t.Literal("active"), t.Literal("suspended")])),
       maxUsers: t.Optional(t.Union([t.Integer({ minimum: 1 }), t.Null()])),
       validUntil: t.Optional(t.Union([t.String({ format: "date-time" }), t.Null()])),
-      extendDays: t.Optional(t.Integer({ minimum: 1 })),
+      extendDays: t.Optional(t.Integer({ minimum: 1, maximum: 3660 })),
     }),
     detail: { summary: "Gerir licença", tags: ["Painel"] },
   })
@@ -292,20 +246,13 @@ export const providerModule = new (Elysia as any)({ prefix: "/provider" })
 
   .post("/tenants/:id/reactivate", async (ctx: any) => {
     const tenantId = ctx.params.id;
-    const [row] = await db.select({ org: organizations, plan: plans })
-      .from(organizations)
-      .innerJoin(plans, eq(organizations.planId, plans.id))
+    const [org] = await db.select({ id: organizations.id }).from(organizations)
       .where(eq(organizations.id, tenantId)).limit(1);
-    if (!row) {
+    if (!org) {
       ctx.set.status = 404;
       return { error: { code: "NOT_FOUND", message: "Organização não encontrada." } };
     }
-    const status = row.plan.isFree
-      ? "free"
-      : row.org.subscriptionExpiresAt && row.org.subscriptionExpiresAt > new Date()
-        ? "paid"
-        : "expired";
-    return changeTenantStatus(tenantId, status, "tenant.reactivate", ctx.provider.id, getClientIp(ctx.request));
+    return changeTenantStatus(tenantId, "active", "tenant.reactivate", ctx.provider.id, getClientIp(ctx.request));
   }, {
     params: t.Object({ id: t.String() }),
     detail: { summary: "Reativar tenant", tags: ["Painel"] },

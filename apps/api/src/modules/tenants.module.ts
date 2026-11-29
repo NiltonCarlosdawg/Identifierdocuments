@@ -13,8 +13,7 @@ import { collectStats } from "./stats.module";
 import { safeError } from "../lib/errors";
 import { getClientIp } from "../lib/ip";
 import { getFreePlan, getSubscriptionContext } from "../services/subscription.service";
-import { getTenantLicense } from "../services/license-enforcement.service";
-import { getLicenseContext, issueLicense, trialLicenseInput } from "../services/license.service";
+import { getTenantLicense, legacyLicenseState, trialLicenseValues } from "../services/license.service";
 import { defaultIdentifierPrefix, IDENTIFIER_PREFIX_MESSAGE, normalizeIdentifierPrefix } from "../lib/identifier-prefix";
 
 export const tenantsModule = new (Elysia as any)({ prefix: "/tenants" })
@@ -71,10 +70,9 @@ export const tenantsModule = new (Elysia as any)({ prefix: "/tenants" })
             planId: freePlan.id,
             termsAccepted: true,
             termsAcceptedAt: new Date(),
+            ...trialLicenseValues(),
           })
           .returning();
-
-        await issueLicense(tx, trialLicenseInput(org.id, freePlan));
 
         const [sector] = await tx
           .insert(sectors)
@@ -163,7 +161,7 @@ export const tenantsModule = new (Elysia as any)({ prefix: "/tenants" })
           status,
           planName: plan.name,
           price: plan.price,
-          expiresAt: org.subscriptionExpiresAt?.toISOString() ?? null,
+          expiresAt: org.licenseValidUntil?.toISOString() ?? null,
         },
       },
     };
@@ -171,19 +169,20 @@ export const tenantsModule = new (Elysia as any)({ prefix: "/tenants" })
     detail: { summary: "Dados da organização", tags: ["Organizações"] },
   })
 
+  // Formato antigo (desktop até 1.2.10); os dados são os mesmos de GET /tenants/me → license.
   .get("/me/license", async ({ auth }) => {
-    const ctx = await getLicenseContext(auth!.tenantId);
+    const info = await getTenantLicense(auth!.tenantId);
     return {
       data: {
-        licenseNumber: ctx.license?.licenseNumber ?? null,
-        state: ctx.state,
-        status: ctx.license?.status ?? null,
-        planName: ctx.plan?.name ?? null,
-        maxUsers: ctx.maxUsers,
-        validUntil: ctx.validUntil?.toISOString() ?? null,
+        licenseNumber: info?.licenseNumber || null,
+        state: info ? legacyLicenseState(info) : "none",
+        status: info ? (info.state === "suspended" ? "suspended" : info.isTrial ? "trial" : "active") : null,
+        planName: info?.plan || null,
+        maxUsers: info?.maxUsers ?? null,
+        validUntil: info?.validUntil ?? null,
       },
     };
-  }, { detail: { summary: "Licença da organização", tags: ["Organizações"] } })
+  }, { detail: { summary: "Licença da organização (formato antigo)", tags: ["Organizações"] } })
 
   .use(requireRole("ORG_ADMIN"))
 
