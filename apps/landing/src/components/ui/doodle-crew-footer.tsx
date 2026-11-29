@@ -273,18 +273,6 @@ const DEFAULT_CREW: CrewMember[] = [
   { kind: "worker", letter: 4, seat: "front", offset: 0.35, flip: true, name: "Aónio", says: "Tudo registado." },
 ]
 
-const DEFAULT_COLUMNS: FooterColumn[] = [
-  { title: "Play", links: [{ label: "Download", href: "#" }, { label: "Patch notes", href: "#" }, { label: "Roadmap", href: "#" }, { label: "Wiki", href: "#" }] },
-  { title: "Shop", links: [{ label: "Sticker packs", href: "#" }, { label: "Plushies", href: "#" }, { label: "Art prints", href: "#" }, { label: "Gift cards", href: "#" }] },
-  { title: "Community", links: [{ label: "Discord", href: "#" }, { label: "Fan art", href: "#" }, { label: "Events", href: "#" }, { label: "Creators", href: "#" }] },
-  { title: "Studio", links: [{ label: "About", href: "#" }, { label: "Careers", href: "#" }, { label: "Press kit", href: "#" }, { label: "Contact", href: "#" }] },
-]
-
-const DEFAULT_ACTIONS: FooterAction[] = [
-  { label: "See the product", href: "#", icon: "paper", variant: "outline" },
-  { label: "Get started", href: "#", icon: "laptop", variant: "solid" },
-]
-
 const DEFAULT_DOODLES: DoodleKind[] = ["paper", "folder", "laptop", "check", "paper", "paper", "folder", "laptop"]
 
 const ACCENT = { manila: "#f2c48d" }
@@ -502,15 +490,17 @@ const Link = ({ link, className }: { link: FooterLink; className?: string }) =>
   )
 
 export default function DoodleCrewFooter({
-  wordmark = "MISCHIEF",
-  brand = "mischief",
-  blurb = "We draw every frame by hand and ship a new chapter every season. Come make a little trouble with us.",
-  tagline = "A hand-drawn world for the troublemaker in all of us.",
-  columns = DEFAULT_COLUMNS,
-  actions = DEFAULT_ACTIONS,
-  copyright = "© 2026 Mischief Games. Drawn by hand in Lisbon.",
-  legal = [{ label: "Privacy", href: "#" }, { label: "Terms", href: "#" }, { label: "Cookies", href: "#" }],
-  socials = [{ label: "Discord", href: "#" }, { label: "YouTube", href: "#" }, { label: "TikTok", href: "#" }, { label: "X", href: "#" }],
+  // Valores neutros: o site passa sempre os seus (sections/Footer.tsx). Os textos e ligações de
+  // exemplo que vinham com o componente saíram (iam dentro do JavaScript publicado).
+  wordmark = "DOCID",
+  brand = "DocID",
+  blurb = "",
+  tagline = "",
+  columns = [],
+  actions = [],
+  copyright = "",
+  legal = [],
+  socials = [],
   backToTop = true,
   crew = DEFAULT_CREW,
   doodles = DEFAULT_DOODLES,
