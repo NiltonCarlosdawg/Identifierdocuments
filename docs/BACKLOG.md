@@ -3,8 +3,8 @@
 > Backlog organizado por fases. Cada fase é um entregável funcional e independente.
 > Critério de prioridade: P0 = bloqueante | P1 = essencial | P2 = importante | P3 = nice-to-have
 >
-> **Estado a 27/11/2026:** Fases 1–14 e 16–20 completas e em produção (API, painel, site e app
-> desktop 1.2.7). Fase 15 (monitorização própria) planeada, não iniciada.
+> **Estado a 29/11/2026:** Fases 1–14 e 16–21 completas e em produção (API, painel, site e app
+> desktop 1.2.10). Fase 15 (monitorização própria) planeada, não iniciada.
 > Pendências principais: confirmação por um contabilista angolano das categorias fiscais
 > (`categories.requiresSequential`), testes manuais em runtime dos fluxos offline
 > (`docs/CLAUDE.md` §17), unificação do licenciamento (Fase 16), assinatura dos instaladores
@@ -804,6 +804,12 @@ aplicadas posteriormente a itens aqui marcados como completos)*
 - [x] **P0** Fila transaccional em PostgreSQL (`email_logs`, `FOR UPDATE SKIP LOCKED`): funciona
   sem Redis; o e-mail só existe se a transacção do evento fizer commit
 - [x] **P1** Preferências por utilizador e ecrã de configuração de alertas no desktop
+- [x] **P1** Avisos por e-mail das acções que pedem atenção (PR #27): aprovação pendente, pedido
+  de acesso, pedido recusado, password alterada, nova função, novo computador, identificador anulado
+- [x] **P1** Configurar o e-mail da empresa só com e-mail e palavra-passe: servidor SMTP detectado
+  automaticamente (PR #28); a empresa pode usar um e-mail seu, não só o `docid@milvendas.ao`
+- [x] **P1** Avisos de licença aos administradores: a expirar (30, 14, 2 dias) e suspensa pela
+  provedora (PRs #31 e #32)
 
 ---
 
@@ -851,8 +857,29 @@ aplicadas posteriormente a itens aqui marcados como completos)*
 - [x] **P1** Dois instaladores Windows: leve (~6 MB, WebView2 descarregado só se faltar; usado pelo
   auto-update, que antes descarregava ~300 MB) e completo (~300 MB) para instalar sem internet
 - [x] **P1** E2E no CI contra uma API real (desktop e painel da provedora)
+- [x] **P1** Verificação de hora a hora dos instaladores publicados no site, com reposição a partir
+  do release do GitHub (PR #36). Origem: a 28/11 os `.exe` desapareceram do servidor sem deploy e
+  o download do Windows deu 404 durante quase um dia (causa por apurar com o alojamento)
+- [x] **P1** A publicação pára se faltar um instalador no servidor, em vez de publicar só parte
+  (PR #36)
+- [x] **P2** Redis em produção num socket privado, rotação do `docid-api.log` (50 MB) e
+  reinício automático da API pelo `run.sh` (PRs #30 e #31)
 - [ ] **P1** Assinatura Authenticode do instalador Windows (o SmartScreen avisa)
 - [ ] **P2** Assinatura e notarização Apple para distribuir o `.dmg`
+
+---
+
+## FASE 21 — Documentos, Perfis e IA *(27–28/11/2026, PRs #33–#35)*
+
+- [x] **P0** Tela de Documentos redesenhada: lista e painel lateral, que ocupam o espaço livre
+  (PR #33)
+- [x] **P0** Pré-visualização só da primeira página, como uma folha (como o Word Online): exacta no
+  PDF; aproximada a A4 no Word, texto e CSV; pré-visualizações a funcionar dentro da app
+- [x] **P1** Vista de Perfis para os RH: um perfil por colaborador, com os seus documentos
+- [x] **P1** Fornecedor de IA configurável (`KAMBA_AI_API_KEY`, `KAMBA_AI_BASE_URL`,
+  `KAMBA_AI_MODEL`; `GROQ_API_KEY` continua a funcionar), com `openai/gpt-oss-120b` em produção
+  desde 28/11 (PR #34). Testado em produção: factura → FAT e contrato → CTR, confiança 0,99, ~1 s
+- [x] **P0** Desktop 1.2.10 publicado com estas mudanças (PR #35)
 
 ---
 
@@ -877,10 +904,11 @@ aplicadas posteriormente a itens aqui marcados como completos)*
 | **14** | Anexos múltiplos + versionamento | ✅ Completo — `document_versions`, kind/label, endpoints attach/attachments/versions, UI lote + detalhe |
 | **15** | Painel de monitorização próprio | ✅ P0 e P1 completos — faltam as acções no painel (P2) e desligar o UptimeRobot quando houver paridade |
 | **16** | Subscrições, planos e licenças | ✅ Em produção — falta unificar as três peças de licenciamento e o pagamento automático |
-| **17** | Notificações por e-mail | ✅ Em produção |
+| **17** | Notificações por e-mail | ✅ Em produção — avisos de atenção e de licença, configuração simplificada |
 | **18** | Correcções de segurança 23/11 | ✅ Completo — falta cortar tokens roubados antes de expirarem |
 | **19** | Correcções da validação código vs docs | ✅ Em produção (API) e na app 1.2.7 (desktop) |
-| **20** | Deploy, releases e E2E automáticos | ✅ Completo — faltam as assinaturas Windows e Apple |
+| **20** | Deploy, releases e E2E automáticos | ✅ Completo — instaladores verificados de hora a hora; faltam as assinaturas Windows e Apple |
+| **21** | Documentos, Perfis e IA | ✅ Em produção (desktop 1.2.10, API) |
 
 > Consultar `README.md` para visão geral do produto e arquitectura; este
 > ficheiro é o documento vivo de estado por fase.
