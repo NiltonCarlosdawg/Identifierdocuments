@@ -4,7 +4,7 @@ import { withTenant } from "../db/withTenant";
 import { onPasswordChanged } from "./email/tenant-email.service";
 import { users, organizations, userRoles, roles, passwordResetTokens } from "../db/schema";
 import { eq, and, gt, isNull, sql } from "drizzle-orm";
-import { signToken, verifyTokenWithGrace, getFreshRoles, sessionExpired } from "../middleware/auth";
+import { signToken, verifyTokenWithGrace, getFreshRoles, sessionExpired, invalidateUserSession } from "../middleware/auth";
 import type { AuthPayload } from "../middleware/auth";
 import { enqueueResetPasswordEmail } from "../jobs/queues";
 import { randomBytes, createHash } from "node:crypto";
@@ -129,6 +129,7 @@ export async function changePassword(auth: AuthPayload, currentPassword: string,
     await tx.update(users).set({ passwordHash: newHash, tokensValidAfter: new Date() }).where(eq(users.id, auth.userId));
     await onPasswordChanged(tx, { tenantId: auth.tenantId, userId: auth.userId, via: "change" });
   });
+  invalidateUserSession(auth.userId); // depois do commit: os tokens antigos deixam de valer já
   const freshRoles = await getFreshRoles(auth.userId, auth.tenantId);
   const token = await signToken({
     userId: auth.userId,
@@ -242,6 +243,7 @@ export async function resetPassword(token: string, newPassword: string) {
     await tx.delete(passwordResetTokens)
       .where(and(eq(passwordResetTokens.userId, rec.user_id), isNull(passwordResetTokens.usedAt)));
   });
+  invalidateUserSession(rec.user_id);
 
   return { message: "Password reposta com sucesso." };
 }

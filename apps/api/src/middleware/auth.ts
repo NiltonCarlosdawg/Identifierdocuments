@@ -76,6 +76,46 @@ export function verifyTokenWithGrace(token: string, graceSeconds = 60): Promise<
     .then(({ payload }) => validateAuthPayload(payload));
 }
 
+/* ───────── Sessões revogadas (token roubado, password mudada, utilizador desactivado) ─────────
+ * O JWT vale até expirar (JWT_EXPIRES_IN). Para o cortar antes disso, cada pedido confirma que o
+ * utilizador está activo e que o token foi emitido depois de users.tokens_valid_after. A leitura
+ * fica em cache AUTH_SESSION_CACHE_MS (10 s) por utilizador; quem muda o estado chama
+ * invalidateUserSession() e o efeito é imediato neste processo. */
+type SessionState = { isActive: boolean; validAfterSeconds: number };
+const sessionCache = new Map<string, { at: number; state: SessionState | null }>();
+const sessionCacheMs = () => {
+  const v = Number(process.env.AUTH_SESSION_CACHE_MS);
+  return Number.isFinite(v) && v >= 0 ? v : 10_000;
+};
+
+export function invalidateUserSession(userId?: string) {
+  if (userId) sessionCache.delete(userId); else sessionCache.clear();
+}
+
+/** Regra pura: o token deixou de valer? */
+export function isTokenRevoked(payload: Pick<AuthPayload, "issuedAt">, state: SessionState | null): boolean {
+  if (!state || !state.isActive) return true;
+  return typeof payload.issuedAt !== "number" || payload.issuedAt < state.validAfterSeconds;
+}
+
+async function sessionState(userId: string, tenantId: string): Promise<SessionState | null> {
+  const hit = sessionCache.get(userId);
+  if (hit && Date.now() - hit.at < sessionCacheMs()) return hit.state;
+  const [row] = await withTenant(tenantId, (tx: DB) => tx
+    .select({ isActive: users.isActive, tokensValidAfter: users.tokensValidAfter })
+    .from(users).where(eq(users.id, userId)).limit(1));
+  const state = row ? { isActive: row.isActive, validAfterSeconds: Math.floor(row.tokensValidAfter.getTime() / 1000) } : null;
+  sessionCache.set(userId, { at: Date.now(), state });
+  return state;
+}
+
+/** Termina todas as sessões do utilizador (os tokens já emitidos deixam de valer). */
+export async function revokeUserSessions(tx: DB, userId: string) {
+  // +1 s: também corta tokens emitidos neste mesmo segundo (o iat do JWT é em segundos).
+  await tx.update(users).set({ tokensValidAfter: new Date(Date.now() + 1000) }).where(eq(users.id, userId));
+  invalidateUserSession(userId);
+}
+
 export const authMiddleware = new (Elysia as any)()
   .derive({ as: "global" }, async (ctx: any): Promise<{ auth: AuthPayload | null; clientIp: string }> => {
     const { request, headers } = ctx;
@@ -85,13 +125,24 @@ export const authMiddleware = new (Elysia as any)()
     if (!authHeader?.startsWith("Bearer ")) {
       return { auth: null, clientIp };
     }
+    let payload: AuthPayload;
     try {
-      const payload = await verifyTokenWithGrace(authHeader.slice(7));
-      return { auth: payload, clientIp };
+      payload = await verifyTokenWithGrace(authHeader.slice(7));
     } catch (err) {
       console.warn("[AUTH] Token verification failed:", err instanceof Error ? err.message : err);
       return { auth: null, clientIp };
     }
+    try {
+      if (isTokenRevoked(payload, await sessionState(payload.userId, payload.tenantId))) {
+        console.warn("[AUTH] Token revogado (sessão terminada ou utilizador inactivo):", payload.userId);
+        return { auth: null, clientIp };
+      }
+    } catch (err) {
+      // Falha a ler a BD: não terminar a sessão de toda a gente por um erro nosso; o refresh
+      // continua a verificar o estado e falha fechado.
+      console.warn("[AUTH] Não foi possível confirmar a sessão; pedido permitido:", err instanceof Error ? err.message : err);
+    }
+    return { auth: payload, clientIp };
   });
 
 export function requireAuth() {
