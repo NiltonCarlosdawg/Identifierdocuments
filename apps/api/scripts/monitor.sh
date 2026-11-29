@@ -18,6 +18,8 @@
 #   MONITOR_NTFY_URL     https://ntfy.sh/<tópico>  (notificação no telemóvel, app ntfy)
 #   MONITOR_ALERT_EMAIL  destino; envia pelo SMTP da API (SMTP_HOST, SMTP_PORT, SMTP_SECURE,
 #                        SMTP_USER, SMTP_PASS, SMTP_FROM)
+#   MONITOR_TELEGRAM_BOT_TOKEN + MONITOR_TELEGRAM_CHAT_ID
+#                        mensagem de um bot do Telegram (criado no @BotFather)
 set -u
 
 DIR="${MONITOR_DIR:-./monitor}"
@@ -71,14 +73,29 @@ send_email() { # subject body
   rm -f "$cfg"
 }
 
+send_telegram() { # title message silent(true|false)
+  [ -n "${MONITOR_TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${MONITOR_TELEGRAM_CHAT_ID:-}" ] || return 0
+  local api="${MONITOR_TELEGRAM_API:-https://api.telegram.org}" cfg
+  # O token vai no URL: fica num ficheiro temporário, não na linha de comandos.
+  cfg=$(mktemp); chmod 600 "$cfg"
+  printf 'url = "%s/bot%s/sendMessage"\n' "$api" "$MONITOR_TELEGRAM_BOT_TOKEN" > "$cfg"
+  curl -s -m 10 -o /dev/null -K "$cfg" \
+    --data-urlencode "chat_id=$MONITOR_TELEGRAM_CHAT_ID" \
+    --data-urlencode "text=$1"$'\n\n'"$2" \
+    --data-urlencode "disable_notification=$3" || true
+  rm -f "$cfg"
+}
+
 alert() { # level(urgent|info) title body
   if in_maintenance; then return 0; fi
   emit alert "$2"
   if [ "$1" = urgent ]; then
     send_ntfy "$2" "$3" 5 rotating_light
     send_email "$2" "$3"
+    send_telegram "🚨 $2" "$3" false
   else
     send_ntfy "$2" "$3" 3 information_source
+    send_telegram "ℹ️ $2" "$3" true
   fi
 }
 

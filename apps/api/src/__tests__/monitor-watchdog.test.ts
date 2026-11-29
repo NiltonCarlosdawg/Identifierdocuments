@@ -6,9 +6,16 @@ import { join } from "node:path";
 
 const SCRIPT = join(import.meta.dir, "..", "..", "scripts", "monitor.sh");
 const alerts: Array<{ topic: string; title: string; message: string; priority: number }> = [];
+const telegram: Array<{ path: string; chat_id: string; text: string; disable_notification: string }> = [];
 const ntfy = Bun.serve({
   port: 0,
   async fetch(req) {
+    const path = new URL(req.url).pathname;
+    if (path.startsWith("/bot")) {
+      const form = new URLSearchParams(await req.text());
+      telegram.push({ path, chat_id: form.get("chat_id")!, text: form.get("text")!, disable_notification: form.get("disable_notification")! });
+      return new Response('{"ok":true}');
+    }
     alerts.push(await req.json());
     return new Response("{}");
   },
@@ -16,6 +23,7 @@ const ntfy = Bun.serve({
 
 let dir = "";
 // Assíncrono: com spawnSync o servidor falso do ntfy não conseguia responder ao curl do script.
+let extraEnv: Record<string, string> = {};
 const run = async (...args: string[]) => {
   const p = Bun.spawn(["bash", SCRIPT, ...args], {
     stdout: "pipe", stderr: "pipe",
@@ -23,6 +31,8 @@ const run = async (...args: string[]) => {
       ...process.env, MONITOR_DIR: dir, MONITOR_NAME: "API teste",
       MONITOR_NTFY_URL: `http://127.0.0.1:${ntfy.port}/docid-teste`, MONITOR_REALERT_MIN: "30",
       MONITOR_ALERT_EMAIL: "", SMTP_HOST: "",
+      MONITOR_TELEGRAM_BOT_TOKEN: "", MONITOR_TELEGRAM_CHAT_ID: "",
+      ...extraEnv,
     },
   });
   const [code, out, err] = await Promise.all([p.exited, new Response(p.stdout).text(), new Response(p.stderr).text()]);
@@ -38,6 +48,8 @@ const state = () => readFileSync(join(dir, "state"), "utf8").trim().split(" ");
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "docid-monitor-"));
   alerts.length = 0;
+  telegram.length = 0;
+  extraEnv = {};
 });
 afterAll(() => ntfy.stop(true));
 
@@ -101,6 +113,28 @@ describe("monitor.sh observe", async () => {
   test("motivos com aspas não partem o JSON", async () => {
     await run("observe", "fail", "0", "none", 'erro "estranho" \\ aqui');
     expect(lines().find((l) => l.kind === "down").reason).toBe('erro "estranho" \\ aqui');
+  });
+});
+
+describe("monitor.sh: Telegram", () => {
+  test("sem token não envia; com token, queda com som e reinício bem-sucedido em silêncio", async () => {
+    await run("observe", "fail", "0", "none", "pendurada");
+    expect(telegram).toHaveLength(0);
+
+    dir = mkdtempSync(join(tmpdir(), "docid-monitor-"));
+    extraEnv = {
+      MONITOR_TELEGRAM_BOT_TOKEN: "123:abc", MONITOR_TELEGRAM_CHAT_ID: "-1001",
+      MONITOR_TELEGRAM_API: `http://127.0.0.1:${ntfy.port}`,
+    };
+    await run("observe", "fail", "0", "none", "processo parado");
+    expect(telegram).toEqual([{
+      path: "/bot123:abc/sendMessage", chat_id: "-1001", disable_notification: "false",
+      text: expect.stringContaining("🚨 API teste em baixo\n\nNão responde desde as"),
+    }]);
+
+    dir = mkdtempSync(join(tmpdir(), "docid-monitor-"));
+    await run("observe", "ok", "80", "restart", "processo parado");
+    expect(telegram.at(-1)).toMatchObject({ disable_notification: "true", text: expect.stringContaining("ℹ️ API teste reiniciada") });
   });
 });
 
