@@ -1,0 +1,77 @@
+# QR de autenticidade
+
+Plano 2027, Fase 1. Desenho técnico completo: documento "DocID — QR de autenticidade: desenho
+técnico" (29/11/2026). Este ficheiro descreve o que está no código e como operar as chaves.
+
+## Formato
+
+```
+texto do QR = "DID1:" + base45( zlib( COSE_Sign1( CBOR(campos) ) ) )
+endereço    = <QR_VERIFY_BASE_URL>#<texto do QR>
+```
+
+O desenho é o do certificado digital COVID da UE: assinatura COSE_Sign1 com ES256 (ECDSA P-256),
+chave identificada pelo `kid` (os 8 primeiros bytes do SHA-256 da chave pública), compressão zlib
+e base45. Os dados vão depois do `#`, por isso não chegam ao servidor nos pedidos da página.
+
+| Chave CBOR | Campo |
+|---|---|
+| 1 | Identificador (`VL-FAT-2026-1129-007`) |
+| 2 | 8 primeiros bytes do UUID da organização |
+| 3 | Nome da organização |
+| 4 | Categoria |
+| 5 | Data de emissão do documento (dias desde 1970) |
+| 6 | Momento em que o QR foi emitido (segundos desde 1970) |
+| 7 | Título visível (opcional, por categoria) |
+
+Tamanho medido: 247 caracteres de dados sem título, QR versão 12 (65 × 65 módulos).
+
+Código: `src/lib/base45.ts`, `src/lib/cbor.ts`, `src/lib/cose.ts` (sem dependências externas),
+`src/services/qr.service.ts`. Testes: `qr-primitives.test.ts` (RFC 9285 e um QR real da UE, cuja
+assinatura verifica com o certificado oficial de teste; vector em
+`src/__tests__/fixtures/dgc/`, Apache 2.0) e `qr-service.test.ts`.
+
+## Chaves
+
+Uma chave da plataforma assina todos os QR. A privada fica só no servidor, num ficheiro
+encriptado; as públicas ficam na tabela `signing_keys` e em `GET /public/keys`, que os
+verificadores guardam para verificar sem rede.
+
+| Variável no `.env` | Para quê |
+|---|---|
+| `QR_SIGNING_KEY_FILE` | Ficheiro da chave privada (por omissão `./keys/qr-signing.pem`, modo 600) |
+| `QR_SIGNING_KEY_PASSPHRASE` | Palavra-passe que encripta esse ficheiro (20+ caracteres) |
+| `QR_VERIFY_BASE_URL` | Endereço da página de verificação que o QR leva. **Não pode mudar depois do primeiro QR impresso.** |
+
+A chave privada vai também nas cópias de segurança encriptadas: o `scripts/backup.sh` inclui a
+pasta `keys/` e o `.env` com a palavra-passe.
+
+### Criar a primeira chave
+
+```bash
+cd /mnt/homer2/milvendas/didall.milvendas.ao
+set -a; . ./.env; set +a
+node scripts/qr-keygen.mjs
+bash run.sh   # ou "Reiniciar API" no painel: a API publica a chave em signing_keys ao arrancar
+```
+
+### Rodar (uma vez por ano)
+
+```bash
+node scripts/qr-keygen.mjs --rotate   # guarda a actual como .retired-<data> e cria outra
+```
+
+Ao arrancar, a API publica a nova e marca as anteriores como reformadas: deixam de assinar, mas
+continuam a verificar os QR já impressos. Nunca se apagam linhas de `signing_keys`.
+
+### Chave comprometida
+
+1. Marcar a chave: `UPDATE signing_keys SET compromised_at = now(), compromised_note = '<o que aconteceu>' WHERE kid = '<kid>';`
+2. Rodar a chave (acima) e reiniciar a API.
+3. Com rede, um QR dessa chave só aparece como "válido, reemitir recomendado" se o SHA-256 da sua
+   assinatura estiver registado na base de dados (semana 2); os outros aparecem como assinatura
+   inválida. Sem rede, os verificadores mostram "não confirmado: chave comprometida".
+4. Reemitir os QR afectados a partir do desktop (semana 2) e avisar as organizações.
+
+A data que vai dentro do QR não serve para separar os verdadeiros dos falsos: quem tiver a chave
+também a pode falsificar. É o registo na base de dados que decide.

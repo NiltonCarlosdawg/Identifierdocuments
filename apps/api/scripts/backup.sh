@@ -71,6 +71,7 @@ run() {
   pg_restore --list "$W/db.dump" > /dev/null || fail "a exportação não se consegue ler (pg_restore --list)"
 
   local files=(.env); [ -d "${UPLOAD_DIR:-./uploads}" ] && files+=("${UPLOAD_DIR:-./uploads}"); [ -d thumbnails ] && files+=(thumbnails)
+  [ -d keys ] && files+=(keys) # chave que assina os QR de autenticidade (encriptada)
   tar czf "$W/files.tar.gz" "${files[@]}" || fail "não consegui juntar os ficheiros enviados"
   printf '{"createdAt":"%s","host":"%s","database":"%s"}\n' "$ts" "$(hostname)" "$(psql "$DATABASE_URL" -At -c 'select current_database()')" > "$W/manifest.json"
   tar cf "$W/bundle.tar" -C "$W" manifest.json db.dump counts.txt files.tar.gz

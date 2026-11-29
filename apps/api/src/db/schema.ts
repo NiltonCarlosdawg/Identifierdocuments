@@ -594,3 +594,14 @@ export const serviceMetrics = pgTable("service_metrics", {
   queueWaiting: integer("queue_waiting"),
   errorRoutes: jsonb("error_routes").notNull().default({}),
 });
+
+/* ───────── QR de autenticidade (migração 0037): chaves públicas da plataforma, sem tenant ───────── */
+export const signingKeys = pgTable("signing_keys", {
+  kid: text("kid").primaryKey(),
+  alg: text("alg", { enum: ["ES256"] }).notNull().default("ES256"),
+  publicJwk: jsonb("public_jwk").notNull(),
+  notBefore: timestamp("not_before", { withTimezone: true }).notNull().defaultNow(),
+  retiredAt: timestamp("retired_at", { withTimezone: true }),
+  compromisedAt: timestamp("compromised_at", { withTimezone: true }),
+  compromisedNote: text("compromised_note"),
+});

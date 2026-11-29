@@ -31,6 +31,8 @@ import { platformModule } from "./modules/platform.module";
 import { getClientIp } from "./lib/ip";
 import { countRequest } from "./lib/metrics";
 import { startMonitoring } from "./services/monitoring.service";
+import { publicModule } from "./modules/public.module";
+import { currentSigningKey, registerSigningKey } from "./services/qr.service";
 import { ALLOWED_ORIGINS } from "./lib/cors";
 import { checkDatabaseRoleEnforcesRls } from "./db/role-check";
 
@@ -124,6 +126,7 @@ app
   }), { detail: { summary: "Health check detalhado", tags: ["Sistema"] } })
 
   .use(emailLinksModule) // público (link assinado): antes dos módulos autenticados
+  .use(publicModule) // chaves dos QR de autenticidade, sem autenticação
   .use(authModule)
   .use(tenantsModule)
   .use(sectorsModule)
@@ -183,6 +186,20 @@ startEmailWorker();
 
 // Monitorização própria: métricas por minuto e importação dos registos do watchdog.
 startMonitoring();
+
+// QR de autenticidade: publica a chave de assinatura actual (scripts/qr-keygen.mjs).
+try {
+  const qrKey = currentSigningKey();
+  if (qrKey) {
+    void registerSigningKey(qrKey)
+      .then(() => logger.info({ kid: qrKey.kid }, "[QR] chave de assinatura publicada"))
+      .catch((err) => logger.error({ err }, "[QR] falha a publicar a chave de assinatura"));
+  } else {
+    logger.info("[QR] sem chave de assinatura (QR_SIGNING_KEY_FILE): QR de autenticidade desligado");
+  }
+} catch (err) {
+  logger.error({ err }, "[QR] não consegui ler a chave de assinatura (palavra-passe errada?): QR desligado");
+}
 
 void checkDatabaseRoleEnforcesRls().catch((err) => {
   logger.error({ err }, "[SEGURANÇA] Verificação do papel da BD falhou");
