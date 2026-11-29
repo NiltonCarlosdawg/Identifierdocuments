@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -133,7 +134,7 @@ function sanitizeFilename(name: string): string {
   return path.basename(name).replace(/[<>:"/\\|?*\x00-\x1F]/g, "_").slice(0, 255);
 }
 
-async function writeUploadFile(file: File, identifier: string): Promise<{ finalPath: string; safeName: string; buffer: Buffer }> {
+async function writeUploadFile(file: File, identifier: string): Promise<{ finalPath: string; safeName: string; buffer: Buffer; sha256: string }> {
   if (file.size > MAX_FILE_SIZE) throw new Error(`Ficheiro demasiado grande. Máximo: ${MAX_FILE_SIZE / 1024 / 1024}MB`);
   const safeName = sanitizeFilename(file.name);
   const arrayBuffer = await file.arrayBuffer();
@@ -147,7 +148,8 @@ async function writeUploadFile(file: File, identifier: string): Promise<{ finalP
   const fd = fs.openSync(finalPath, "wx");
   fs.writeSync(fd, buffer);
   fs.closeSync(fd);
-  return { finalPath, safeName, buffer };
+  // SHA-256 do ficheiro: a verificação pública do QR compara ficheiros recebidos com o registado.
+  return { finalPath, safeName, buffer, sha256: createHash("sha256").update(buffer).digest("hex") };
 }
 
 function hydrateDocument(
@@ -216,7 +218,7 @@ export async function attachDocument(
       throw new Error("Este identificador já possui um documento principal. Use uma nova versão ou um anexo.");
     }
 
-    const { finalPath, safeName } = await writeUploadFile(file, identifier);
+    const { finalPath, safeName, sha256 } = await writeUploadFile(file, identifier);
 
     // A verificação é apenas informativa: o documento já não precisa de conter
     // o identificador no seu conteúdo para ser anexado.
@@ -246,6 +248,7 @@ export async function attachDocument(
           mimeType: file.type || "application/octet-stream",
           filePath: finalPath,
           fileSize: file.size,
+          sha256,
           extractedText: verification?.excerpt ?? null,
           uploadedBy: auth.userId,
           uploadSource,
@@ -311,7 +314,7 @@ export async function createDocumentVersion(
     }
 
     const identifier = doc.identifier.identifier;
-    const { finalPath, safeName } = await writeUploadFile(file, identifier);
+    const { finalPath, safeName, sha256 } = await writeUploadFile(file, identifier);
 
   // Verificação informativa: não bloqueia a nova versão nem exige o identificador no ficheiro.
   let verification: Awaited<ReturnType<typeof verifyDocumentContainsIdentifier>> | null = null;
@@ -344,6 +347,7 @@ export async function createDocumentVersion(
         mimeType: file.type || "application/octet-stream",
         filePath: finalPath,
         fileSize: file.size,
+        sha256,
         extractedText: verification?.excerpt ?? null,
         uploadedBy: auth.userId,
         uploadSource,
@@ -403,7 +407,7 @@ export async function attachAttachment(
     const primary = pickPrimaryDocument(idRow.documents);
     if (!primary) throw new Error("O identificador ainda não tem documento principal. Associe o documento principal primeiro.");
 
-    const { finalPath, safeName } = await writeUploadFile(file, identifier);
+    const { finalPath, safeName, sha256 } = await writeUploadFile(file, identifier);
 
     const [doc] = await tx.insert(documents).values({
       tenantId: auth.tenantId,
@@ -421,6 +425,7 @@ export async function attachAttachment(
       mimeType: file.type || "application/octet-stream",
       filePath: finalPath,
       fileSize: file.size,
+      sha256,
       extractedText: null,
       uploadedBy: auth.userId,
       uploadSource,

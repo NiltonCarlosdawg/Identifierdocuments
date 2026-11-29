@@ -13,7 +13,7 @@ import { safeError } from "../lib/errors";
 import { getClientIp } from "../lib/ip";
 import { isTenantAdmin } from "../services/access-decision.service";
 import { checkIdentifierQuota, SubscriptionError } from "../services/subscription.service";
-import { getOrIssueQr, QrError } from "../services/qr-issue.service";
+import { getOrIssueQr, QrError, revokeIdentifier, supersedeIdentifier } from "../services/qr-issue.service";
 
 export const identifiersModule = new (Elysia as any)({ prefix: "/identifiers" })
   .use(requireAuth())
@@ -300,6 +300,40 @@ export const identifiersModule = new (Elysia as any)({ prefix: "/identifiers" })
   }, {
     params: t.Object({ identifier: t.String() }),
     detail: { summary: "Reemitir o QR de autenticidade (administrador)", tags: ["Identificadores"] },
+  })
+
+  // Revogar (semana 3): quem ler o QR passa a ver "revogado". Só o administrador; irreversível.
+  .post("/:identifier/revoke", async ({ auth, params, body, set, clientIp, tenantId }) => {
+    if (!isTenantAdmin(await getFreshRoles(auth!.userId, auth!.tenantId))) {
+      set.status = 403; return { error: { code: "FORBIDDEN", message: "Só o administrador pode revogar." } };
+    }
+    try {
+      return { data: await withTenant(tenantId, (tx) => revokeIdentifier(tx, auth!, params.identifier, body, clientIp)) };
+    } catch (err: any) {
+      if (err instanceof QrError) { set.status = err.status; return { error: { code: err.code, message: err.message } }; }
+      set.status = 400; return { error: { code: "REVOKE_ERROR", message: safeError(err) } };
+    }
+  }, {
+    params: t.Object({ identifier: t.String() }),
+    body: t.Object({ reason: t.String({ maxLength: 500 }), reasonPublic: t.Optional(t.Boolean()) }),
+    detail: { summary: "Revogar um documento (QR passa a mostrar revogado)", tags: ["Identificadores"] },
+  })
+
+  // Indicar o documento que substitui este (by = null tira a indicação). Só o administrador.
+  .post("/:identifier/supersede", async ({ auth, params, body, set, clientIp, tenantId }) => {
+    if (!isTenantAdmin(await getFreshRoles(auth!.userId, auth!.tenantId))) {
+      set.status = 403; return { error: { code: "FORBIDDEN", message: "Só o administrador pode indicar a substituição." } };
+    }
+    try {
+      return { data: await withTenant(tenantId, (tx) => supersedeIdentifier(tx, auth!, params.identifier, body.by, clientIp)) };
+    } catch (err: any) {
+      if (err instanceof QrError) { set.status = err.status; return { error: { code: err.code, message: err.message } }; }
+      set.status = 400; return { error: { code: "SUPERSEDE_ERROR", message: safeError(err) } };
+    }
+  }, {
+    params: t.Object({ identifier: t.String() }),
+    body: t.Object({ by: t.Union([t.String({ maxLength: 64 }), t.Null()]) }),
+    detail: { summary: "Indicar o documento que substitui este", tags: ["Identificadores"] },
   })
 
   .patch("/:identifier/cancel", async ({ auth, params, body, set, clientIp, tenantId }) => {

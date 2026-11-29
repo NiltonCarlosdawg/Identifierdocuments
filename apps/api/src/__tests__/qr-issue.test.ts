@@ -77,7 +77,7 @@ describe("getOrIssueQr", () => {
     const qr = await issue(IDENT);
     kid = qr.kid;
     expect(qr.reissued).toBe(false);
-    expect(qr.url).toBe(`https://docid.milvendas.ao/v#${qr.payload}`);
+    expect(decodeURIComponent(new URL(qr.url).hash.slice(1))).toBe(qr.payload);
 
     const r = checkQr(qr.payload, await loadTrustList());
     expect(r.ok).toBe(true);

@@ -543,6 +543,33 @@ export async function onDeviceRegistered(tx: DB, e: {
 }
 
 /** Identificador anulado (afecta a numeração, incluindo a fiscal). Destinatários: os administradores. */
+/** QR de autenticidade revogado (semana 3): avisa os outros administradores. */
+export async function onIdentifierRevoked(tx: DB, e: {
+  tenantId: string;
+  identifier: string;
+  userId: string;
+  reason: string;
+}): Promise<number> {
+  if (!emailNotificationsEnabled()) return 0;
+  const who = await userName(tx, e.userId);
+  return enqueueAttention(tx, {
+    tenantId: e.tenantId,
+    event: "identifier_cancelled", // mesmo tipo de aviso (migração 0031); texto próprio
+    recipientIds: await adminIds(tx, e.tenantId, e.userId),
+    dedupe: `revoke:${e.identifier}`,
+    build: {
+      subject: `Documento revogado: ${e.identifier}`,
+      title: "Um documento foi revogado",
+      badge: "Revogação",
+      tone: "warning",
+      intro: [`${who} revogou ${e.identifier}. Quem ler o QR de autenticidade passa a ver "revogado".`],
+      rows: [["Identificador", e.identifier], ["Revogado por", who]],
+      note: { label: "Motivo", text: e.reason },
+      at: new Date().toISOString(),
+    },
+  });
+}
+
 export async function onIdentifierCancelled(tx: DB, e: {
   tenantId: string;
   identifier: string;

@@ -886,7 +886,9 @@ aplicadas posteriormente a itens aqui marcados como completos)*
   dependências, chaves da plataforma (`signing_keys`, migração 0037, `scripts/qr-keygen.mjs`),
   `GET /public/keys`; testado com um QR real da UE (`docs/QR_AUTENTICIDADE.md`). Semana 2 feita:
   QR por identificador (`identifier_qr_issues`, migração 0038), reemissão pelo administrador e o QR
-  no desktop (imprimir, PNG, SVG, copiar); domínio decidido: `docid.milvendas.ao/v`
+  no desktop (imprimir, PNG, SVG, copiar); domínio decidido: `docid.milvendas.ao/v`. Semana 3
+  feita: página pública `/v`, `POST /public/verify`, comparação de ficheiros por SHA-256 (migração
+  0039), revogar e indicar substituto, lista de revogados para verificar sem rede
 - [ ] **P1** Data de validade nos documentos e aviso de "documento a expirar"
 - [ ] **P1** Avisos por WhatsApp (API oficial do WhatsApp Business)
 - [ ] **P2** Página pública de estado do serviço (90 dias)

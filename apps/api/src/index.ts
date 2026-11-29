@@ -33,6 +33,7 @@ import { countRequest } from "./lib/metrics";
 import { startMonitoring } from "./services/monitoring.service";
 import { publicModule } from "./modules/public.module";
 import { currentSigningKey, registerSigningKey } from "./services/qr.service";
+import { backfillVersionHashes } from "./services/qr-verify.service";
 import { ALLOWED_ORIGINS } from "./lib/cors";
 import { checkDatabaseRoleEnforcesRls } from "./db/role-check";
 
@@ -199,6 +200,13 @@ try {
   }
 } catch (err) {
   logger.error({ err }, "[QR] não consegui ler a chave de assinatura (palavra-passe errada?): QR desligado");
+}
+
+// SHA-256 dos ficheiros enviados antes da migração 0039 (verificação pública de ficheiros).
+if (process.env.NODE_ENV !== "test") {
+  void backfillVersionHashes()
+    .then((n) => { if (n) logger.info({ n }, "[QR] SHA-256 calculado para ficheiros antigos"); })
+    .catch((err) => logger.warn({ err }, "[QR] falha a calcular o SHA-256 dos ficheiros antigos"));
 }
 
 void checkDatabaseRoleEnforcesRls().catch((err) => {

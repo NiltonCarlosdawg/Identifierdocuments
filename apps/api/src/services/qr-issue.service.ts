@@ -5,10 +5,11 @@
  */
 import { and, desc, eq, isNull } from "drizzle-orm";
 import type { DB } from "../db";
-import { auditLogs, identifierQrIssues, organizations, signingKeys } from "../db/schema";
+import { auditLogs, identifierQrIssues, identifiers, organizations, signingKeys } from "../db/schema";
 import type { AuthPayload } from "../middleware/auth";
 import { getIdentifier } from "./identifier.service";
-import { currentSigningKey, issueQr, verifyBaseUrl } from "./qr.service";
+import { onIdentifierRevoked } from "./email/tenant-email.service";
+import { currentSigningKey, issueQr, qrUrl } from "./qr.service";
 
 export class QrError extends Error {
   constructor(public code: string, message: string, public status: number) { super(message); }
@@ -49,7 +50,7 @@ export async function getOrIssueQr(
     .orderBy(desc(identifierQrIssues.issuedAt)).limit(1);
   if (current && !opts.reissue) {
     return {
-      identifier: row.identifier, payload: current.payload, url: `${verifyBaseUrl()}#${current.payload}`,
+      identifier: row.identifier, payload: current.payload, url: qrUrl(current.payload),
       kid: current.kid, issuedAt: current.issuedAt.toISOString(), reissued: false,
     };
   }
@@ -81,4 +82,52 @@ export async function getOrIssueQr(
     identifier: row.identifier, payload: qr.payload, url: qr.url, kid: qr.kid,
     issuedAt: issuedAt.toISOString(), reissued: Boolean(current),
   };
+}
+
+/* ───────────── Revogar e substituir (semana 3; só o administrador, nas rotas) ───────────── */
+
+export async function revokeIdentifier(
+  tx: DB, auth: AuthPayload, identifierStr: string, input: { reason: string; reasonPublic?: boolean }, ip?: string,
+) {
+  const reason = input.reason.trim();
+  if (reason.length < 3) throw new QrError("VALIDATION_ERROR", "Indique o motivo da revogação.", 422);
+  const row = await tx.query.identifiers.findFirst({
+    where: and(eq(identifiers.identifier, identifierStr), eq(identifiers.tenantId, auth.tenantId)),
+  });
+  if (!row) throw new QrError("NOT_FOUND", "Identificador não encontrado.", 404);
+  if (row.revokedAt) throw new QrError("ALREADY_REVOKED", "Este documento já está revogado.", 409);
+  const now = new Date();
+  await tx.update(identifiers).set({
+    revokedAt: now, revokedReason: reason, revokedReasonPublic: Boolean(input.reasonPublic), revokedBy: auth.userId,
+  }).where(eq(identifiers.id, row.id));
+  await tx.insert(auditLogs).values({
+    tenantId: auth.tenantId, userId: auth.userId, action: "REVOKE", resource: "identifiers", resourceId: row.id, ip: ip ?? null,
+    metadata: JSON.stringify({ identifier: row.identifier, reason, reasonPublic: Boolean(input.reasonPublic) }),
+  });
+  await onIdentifierRevoked(tx, { tenantId: auth.tenantId, identifier: row.identifier, userId: auth.userId, reason });
+  return { identifier: row.identifier, revokedAt: now.toISOString() };
+}
+
+/** Indica o documento que substitui este (ou null para tirar a indicação). */
+export async function supersedeIdentifier(
+  tx: DB, auth: AuthPayload, identifierStr: string, by: string | null, ip?: string,
+) {
+  const row = await tx.query.identifiers.findFirst({
+    where: and(eq(identifiers.identifier, identifierStr), eq(identifiers.tenantId, auth.tenantId)),
+  });
+  if (!row) throw new QrError("NOT_FOUND", "Identificador não encontrado.", 404);
+  if (by !== null) {
+    if (by === row.identifier) throw new QrError("VALIDATION_ERROR", "Um documento não se pode substituir a si próprio.", 422);
+    const target = await tx.query.identifiers.findFirst({
+      where: and(eq(identifiers.identifier, by), eq(identifiers.tenantId, auth.tenantId)),
+    });
+    if (!target) throw new QrError("NOT_FOUND", "O identificador que o substitui não existe nesta organização.", 404);
+    if (target.revokedAt || target.status === "cancelled") throw new QrError("VALIDATION_ERROR", "O substituto está revogado ou cancelado.", 422);
+  }
+  await tx.update(identifiers).set({ supersededBy: by }).where(eq(identifiers.id, row.id));
+  await tx.insert(auditLogs).values({
+    tenantId: auth.tenantId, userId: auth.userId, action: by ? "SUPERSEDE" : "SUPERSEDE_CLEARED", resource: "identifiers",
+    resourceId: row.id, ip: ip ?? null, metadata: JSON.stringify({ identifier: row.identifier, supersededBy: by }),
+  });
+  return { identifier: row.identifier, supersededBy: by };
 }

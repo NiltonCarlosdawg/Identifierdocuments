@@ -231,6 +231,7 @@ const READ_ONLY_ALLOWED: RegExp[] = [
   /^\/notifications\/[^/]+\/read$/,
   /^\/devices(?:\/[^/]+)*$/,
   /^\/users\/[^/]+\/revoke-sessions$/, // cortar um computador perdido não pode esperar pela renovação
+  /^\/identifiers\/[^/]+\/revoke$/, // revogar um documento (ex.: fraude) também não
   /^\/identifiers\/(register-offline|register-offline-loose|release|force-release)$/,
   /^\/platform\//,
 ];
