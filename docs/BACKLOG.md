@@ -749,7 +749,7 @@ aplicadas posteriormente a itens aqui marcados como completos)*
 - [x] **P1** Contagem de erros do log pino por minuto (nível error/fatal) e 5xx por rota
 
 ### 15.2 — Alertas
-- [x] **P0** Notificação própria na transição down/up (ntfy e e-mail), com motivo e duração. Sai do
+- [x] **P0** Notificação própria na transição down/up (ntfy, Telegram e e-mail), com motivo e duração. Sai do
   watchdog (`scripts/monitor.sh`), que corre mesmo com a API em baixo
 - [x] **P1** Re-alerta a cada `MONITOR_REALERT_MIN` (30) minutos se continuar em baixo; silenciar em
   manutenção (`monitor.sh maintenance on [min]`); reinício bem-sucedido = aviso discreto

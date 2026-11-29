@@ -68,7 +68,7 @@ Em produção: API em `https://didall.milvendas.ao`, site, downloads e painel da
   fim os anuncia ao auto-update ([`apps/desktop/UPDATER.md`](apps/desktop/UPDATER.md)).
 - **CI:** typecheck e testes da API e do desktop, testes Rust (Linux e Windows) e E2E.
 - **Monitorização:** o watchdog (`apps/api/run.sh`, cron a cada minuto) repõe a API se cair e
-  chama `scripts/monitor.sh`, que mede o `/health` e avisa por ntfy e e-mail quando a API cai,
+  chama `scripts/monitor.sh`, que mede o `/health` e avisa por ntfy, Telegram e e-mail quando a API cai,
   enquanto continuar em baixo (a cada 30 min) e quando volta. O histórico (disponibilidade a 30
   dias, incidentes, arranques, métricas por minuto) está no painel da provedora → Plataforma →
   Estado do serviço. Antes de uma intervenção manual: `bash scripts/monitor.sh maintenance on 60`
