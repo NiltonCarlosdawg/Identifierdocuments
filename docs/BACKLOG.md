@@ -4,7 +4,7 @@
 > Critério de prioridade: P0 = bloqueante | P1 = essencial | P2 = importante | P3 = nice-to-have
 >
 > **Estado a 29/11/2026:** Fases 1–14 e 16–21 completas e em produção (API, painel, site e app
-> desktop 1.2.10). Fase 15 (monitorização própria): P0 e P1 feitos, P2 por fazer.
+> desktop 1.2.10). Fase 15 (monitorização própria) completa; o UptimeRobot fica como plano B.
 > Pendências principais: confirmação por um contabilista angolano das categorias fiscais
 > (`categories.requiresSequential`), testes manuais em runtime dos fluxos offline
 > (`docs/CLAUDE.md` §17), pagamento Multicaixa automático (Fase 16), assinatura dos instaladores
@@ -757,7 +757,8 @@ aplicadas posteriormente a itens aqui marcados como completos)*
 ### 15.3 — Painel
 - [x] **P1** Vista `platform_admin`: estado actual, uptime a 30 dias, histórico de incidentes, últimos restarts
   (`GET /platform/status`; painel da provedora → Plataforma → Estado do serviço)
-- [ ] **P2** Acções: reiniciar serviço, ver tail do log — só `platform_admin`, auditado
+- [x] **P2** Acções: reiniciar a API (pelo watchdog, no minuto seguinte), manutenção e fim do log — só
+  com o token da plataforma, registadas em `service_events` (`kind = 'action'`, migração 0035)
 
 ### 15.4 — Substituição
 - [ ] **P2** Desligar o UptimeRobot quando o painel provar paridade
@@ -905,7 +906,7 @@ aplicadas posteriormente a itens aqui marcados como completos)*
 | **12** | Fila de escritas offline | ✅ Completo — tabela `local_write_queue`, comandos enqueue/get/remove/retry, replay FIFO com idempotência (`ALREADY_RESOLVED`/conflitos/401), interceptor no `HttpApiClient`, painel + badge de escritas no Layout; verificação manual em runtime pendente |
 | **13** | Itens fáceis do backlog | ✅ Completo — `GET /tenants/me/stats`, `GET /roles/:id/users`, widgets do Dashboard (fila offline, aprovações pendentes, documentos recentes), prompt few-shot do classificador, evicção da cache de downloads |
 | **14** | Anexos múltiplos + versionamento | ✅ Completo — `document_versions`, kind/label, endpoints attach/attachments/versions, UI lote + detalhe |
-| **15** | Painel de monitorização próprio | ✅ P0 e P1 completos — faltam as acções no painel (P2) e desligar o UptimeRobot quando houver paridade |
+| **15** | Painel de monitorização próprio | ✅ Completo — falta desligar o UptimeRobot quando houver paridade (fica como plano B se o servidor inteiro cair) |
 | **16** | Subscrições, planos e licenças | ✅ Em produção — falta unificar as três peças de licenciamento e o pagamento automático |
 | **17** | Notificações por e-mail | ✅ Em produção — avisos de atenção e de licença, configuração simplificada |
 | **18** | Correcções de segurança 23/11 | ✅ Completo — falta cortar tokens roubados antes de expirarem |

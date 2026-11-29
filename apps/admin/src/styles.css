@@ -41,3 +41,4 @@ section { display: grid; gap: 12px; }
 .kpi.state-down strong { color: #f87171; }
 .kpi.state-unknown strong { color: #fbbf24; }
 h3 { font-size: 14px; margin: 8px 0 0; color: #c9d1d9; }
+.log { max-height: 360px; overflow: auto; background: #010409; border: 1px solid #30363d; border-radius: 8px; padding: 12px; font-size: 11px; line-height: 1.5; white-space: pre-wrap; word-break: break-all; margin: 0; }

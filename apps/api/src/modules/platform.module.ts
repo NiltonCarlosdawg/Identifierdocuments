@@ -9,7 +9,7 @@ import { checkRateLimit } from "../middleware/rateLimit";
 import { getClientIp } from "../lib/ip";
 import { safeError } from "../lib/errors";
 import { computeLicenseState, findOrgByLicense, LicenseUpdateError, updateLicense } from "../services/license.service";
-import { getServiceStatus } from "../services/monitoring.service";
+import { getServiceStatus, readLogTail, recordAction, requestRestart, setMaintenance } from "../services/monitoring.service";
 
 /**
  * Gestão de licenças pela plataforma (Mil Vendas / Verano Labs), não pelas organizações.
@@ -90,6 +90,34 @@ export const platformModule = new (Elysia as any)({ prefix: "/platform" })
       return { error: { code: "STATUS_ERROR", message: safeError(err) } };
     }
   }, { detail: { summary: "Estado do serviço: disponibilidade, incidentes, reinícios e métricas", tags: ["Plataforma"] } })
+
+  // Acções (BACKLOG 15.3): só com o token da plataforma, e cada uma fica registada.
+  .post("/service/restart", async ({ request }: any) => {
+    await requestRestart(`IP ${getClientIp(request)}`);
+    return { data: { requested: true, message: "O watchdog reinicia a API no próximo minuto." } };
+  }, { detail: { summary: "Pedir ao watchdog que reinicie a API", tags: ["Plataforma"] } })
+
+  .post("/service/maintenance", async ({ body, request }: any) => {
+    const until = await setMaintenance(body.minutes, `IP ${getClientIp(request)}`);
+    return { data: { maintenanceUntil: until } };
+  }, {
+    body: t.Object({ minutes: t.Integer({ minimum: 0, maximum: 24 * 60 }) }),
+    detail: { summary: "Ligar (minutos > 0) ou desligar (0) a manutenção: silencia os alertas", tags: ["Plataforma"] },
+  })
+
+  .get("/service/log", async ({ query, request, set }: any) => {
+    try {
+      const tail = await readLogTail(Number(query.lines) || 200);
+      await recordAction(`log consultado (IP ${getClientIp(request)})`);
+      return { data: tail };
+    } catch (err: any) {
+      set.status = 404;
+      return { error: { code: "LOG_NOT_FOUND", message: "Log da API não encontrado." } };
+    }
+  }, {
+    query: t.Object({ lines: t.Optional(t.String()) }),
+    detail: { summary: "Últimas linhas do log da API", tags: ["Plataforma"] },
+  })
 
   .get("/licenses", async ({ query }: any) => {
     let rows = (await listAll()).map(present);
