@@ -1,7 +1,7 @@
 import Elysia from "elysia";
 import { Type as t } from "@sinclair/typebox";
 import { login, getMe, changePassword, refreshToken, forgotPassword, resetPassword } from "../services/auth.service";
-import { requireAuth } from "../middleware/auth";
+import { invalidateUserSession, requireAuth, revokeUserSessions } from "../middleware/auth";
 import { checkRateLimit } from "../middleware/rateLimit";
 import { users } from "../db/schema";
 import { eq, sql } from "drizzle-orm";
@@ -107,6 +107,17 @@ export const authModule = new (Elysia as any)({ prefix: "/auth" })
   })
 
   .use(requireAuth())
+  // "Sair de todos os dispositivos": também esta sessão termina (o cliente volta ao login).
+  .post("/logout-all", async (ctx: any) => {
+    const auth = ctx.auth!;
+    try {
+      await withTenant(auth.tenantId, (tx) => revokeUserSessions(tx, auth.userId));
+    } finally {
+      invalidateUserSession(auth.userId);
+    }
+    return { data: { revoked: true } };
+  }, { detail: { summary: "Terminar todas as sessões do próprio utilizador", tags: ["Auth"] } })
+
   .get("/me", (ctx: any) => getMe(ctx.auth!), {
     detail: { summary: "Perfil do utilizador", tags: ["Autenticação"] },
   })

@@ -1,9 +1,9 @@
 import { hashPassword } from "../lib/password";
 import Elysia from "elysia";
 import { Type as t } from "@sinclair/typebox";
-import { users, userRoles, sectors, roles, organizations } from "../db/schema";
+import { auditLogs, users, userRoles, sectors, roles, organizations } from "../db/schema";
 import { eq, and, or, isNull } from "drizzle-orm";
-import { requireAuth, getFreshRoles } from "../middleware/auth";
+import { requireAuth, getFreshRoles, invalidateUserSession, revokeUserSessions } from "../middleware/auth";
 import { withTenant } from "../db/withTenant";
 import { onRoleGranted } from "../services/email/tenant-email.service";
 import { safeError } from "../lib/errors";
@@ -340,12 +340,38 @@ export const usersModule = new (Elysia as any)({ prefix: "/users" })
       detail: { summary: "Mover utilizador para outro sector", tags: ["Utilizadores"] },
     })
 
+    .post("/:id/revoke-sessions", async ({ tenantId, auth, params, set, request }: any) => {
+      try {
+        return await withTenant(tenantId, async (tx) => {
+          const target = await tx.query.users.findFirst({
+            where: and(eq(users.id, params.id), eq(users.tenantId, tenantId)), columns: { id: true },
+          });
+          if (!target) { set.status = 404; return { error: { code: "NOT_FOUND", message: "Utilizador não encontrado." } }; }
+          await revokeUserSessions(tx, params.id);
+          await tx.insert(auditLogs).values({
+            tenantId, userId: auth.userId, action: "USER_SESSIONS_REVOKED", resource: "users", resourceId: params.id,
+            ip: getClientIp(request),
+          });
+          return { data: { revoked: true } };
+        });
+      } catch (err: any) {
+        set.status = 400;
+        return { error: { code: "REVOKE_ERROR", message: safeError(err) } };
+      } finally {
+        invalidateUserSession(params.id); // de novo depois do commit
+      }
+    }, {
+      params: t.Object({ id: t.String() }),
+      detail: { summary: "Terminar todas as sessões de um utilizador (ex.: computador perdido)", tags: ["Utilizadores"] },
+    })
+
     .delete("/:id", async ({ tenantId, params, set }: any) => {
       try {
         return await withTenant(tenantId, async (tx) => {
           try {
             await tx.update(users).set({ isActive: false })
               .where(and(eq(users.id, params.id), eq(users.tenantId, tenantId)));
+            invalidateUserSession(params.id); // a sessão dele termina já, não só quando o token expirar
             return { data: { deleted: true } };
           } catch (err: any) {
             console.error("[DELETE_USER_ERROR]", err);
