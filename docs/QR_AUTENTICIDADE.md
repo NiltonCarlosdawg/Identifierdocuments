@@ -116,6 +116,24 @@ também a pode falsificar. É o registo na base de dados que decide.
   `SUPERSEDE`), a revogação avisa os outros administradores por e-mail e é permitida mesmo com a
   licença em só consulta. No desktop: Revogar e Indicar substituto na secção do QR.
 
+## Desktop: carimbo e verificação sem rede (semana 4)
+
+- **Carimbo opcional nos PDF** (Documentos → Anexar, "Carimbar o QR de autenticidade nos PDF",
+  desligado por omissão). Só no documento principal: o QR (2,5 cm) vai para o canto inferior
+  direito da página 1, com o identificador e "Verificar em docid.milvendas.ao/v", sobre um fundo
+  branco (`shared/pdfStamp.ts`, pdf-lib). O ficheiro registado, e o SHA-256 que a página compara,
+  é o PDF carimbado. Precisa de rede: o QR é assinado no servidor. No desktop o PDF é lido pelo
+  comando nativo `read_local_pdf` (só `.pdf` que comece por `%PDF-`, até 50 MB).
+- **Verificar QR** (menu lateral): colar a ligação ou o texto, ou escolher uma imagem ou um PDF
+  (jsQR; o PDF é desenhado pelo pdf.js a 3× e 5×). A assinatura confere-se sempre no aparelho
+  (`packages/qr-verify`, WebCrypto, sem dependências); com rede junta o estado actual de
+  `POST /public/verify`. As chaves e os revogados ficam guardados no aparelho e actualizam-se no
+  arranque e antes de cada verificação.
+- Sem rede: "Assinatura válida (sem rede)" com a data da lista de revogados; substituições e a
+  versão actual só com rede. Chave comprometida ou desconhecida: pede rede.
+- `packages/qr-verify` é o mesmo código para a futura app de telemóvel (semana 6).
+  `qr-offline-interop.test.ts` confirma que aceita os QR que a API emite e recusa os mesmos casos.
+
 ## Activar em produção
 
 1. Gerar `QR_SIGNING_KEY_PASSPHRASE` no `.env` do servidor (20+ caracteres).

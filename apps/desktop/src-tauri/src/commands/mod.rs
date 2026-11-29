@@ -1,3 +1,4 @@
+pub mod files;
 pub mod identifiers;
 pub mod printer;
 pub mod scanner;

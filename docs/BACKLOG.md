@@ -888,7 +888,9 @@ aplicadas posteriormente a itens aqui marcados como completos)*
   QR por identificador (`identifier_qr_issues`, migração 0038), reemissão pelo administrador e o QR
   no desktop (imprimir, PNG, SVG, copiar); domínio decidido: `docid.milvendas.ao/v`. Semana 3
   feita: página pública `/v`, `POST /public/verify`, comparação de ficheiros por SHA-256 (migração
-  0039), revogar e indicar substituto, lista de revogados para verificar sem rede
+  0039), revogar e indicar substituto, lista de revogados para verificar sem rede. Semana 4 feita:
+  carimbo opcional do QR nos PDF ao anexar e ecrã "Verificar QR" no desktop, que funciona sem rede
+  (`packages/qr-verify`)
 - [ ] **P1** Data de validade nos documentos e aviso de "documento a expirar"
 - [ ] **P1** Avisos por WhatsApp (API oficial do WhatsApp Business)
 - [ ] **P2** Página pública de estado do serviço (90 dias)

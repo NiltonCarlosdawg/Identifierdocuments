@@ -6,7 +6,7 @@ mod db;
 mod sync;
 mod updater;
 
-use commands::{identifiers, printer, scanner, secure_key, text_extraction, watcher};
+use commands::{files, identifiers, printer, scanner, secure_key, text_extraction, watcher};
 use sync::{start_background_sync, SyncState};
 use tauri::Manager;
 use watcher::WatcherState;
@@ -62,6 +62,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            files::read_local_pdf,
             identifiers::cache_categories,
             identifiers::cache_tenant_state,
             identifiers::get_pending_identifiers,
