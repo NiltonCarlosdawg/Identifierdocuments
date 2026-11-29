@@ -183,20 +183,9 @@ type OrgView = {
   license?: LicenseView | null;
 };
 
-/** Snapshot legado de GET /tenants/me/license — mantido ao lado da licença moderna. */
-type LegacyLicenseView = {
-  licenseNumber: string | null;
-  state: string;
-  status: string | null;
-  planName: string | null;
-  maxUsers: number | null;
-  validUntil: string | null;
-};
-
 function OrganizationTab() {
   const [org, setOrg] = useState<OrgView | null>(null);
   const [license, setLicense] = useState<LicenseView | null>(null);
-  const [legacyLicense, setLegacyLicense] = useState<LegacyLicenseView | null>(null);
   const [checkoutBusy, setCheckoutBusy] = useState(false);
   const [checkoutError, setCheckoutError] = useState("");
   const [name, setName] = useState("");
@@ -220,15 +209,6 @@ function OrganizationTab() {
       setPrefix(data.identifierPrefix);
       if (data.license !== undefined) setLicense(data.license);
     },
-  });
-
-  useOfflineCache<LegacyLicenseView>({
-    endpoint: "/tenants/me/license",
-    fetcher: async () => {
-      const res = await api.get<{ data: LegacyLicenseView }>("/tenants/me/license");
-      return res.data;
-    },
-    onData: setLegacyLicense,
   });
 
   const handleCheckout = async () => {
@@ -319,15 +299,6 @@ function OrganizationTab() {
             <dt className="text-docid-muted">Utilizadores</dt><dd className="text-docid-text">{license ? `${license.activeUsers}/${license.maxUsers ?? "∞"}` : "—"}</dd>
           </dl>
           <div className="border-t border-docid-border pt-3 space-y-1.5">
-            <p className="text-xs font-semibold uppercase tracking-wider text-docid-muted">Dados antigos</p>
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs" data-testid="legacy-license-details">
-              <dt className="text-docid-muted">Número</dt><dd className="text-docid-text font-mono">{legacyLicense?.licenseNumber ?? "—"}</dd>
-              <dt className="text-docid-muted">Estado</dt><dd className="text-docid-text">{friendlyLicenseState(legacyLicense?.state)}</dd>
-              <dt className="text-docid-muted">Situação</dt><dd className="text-docid-text">{friendlySubscription(legacyLicense?.status)}</dd>
-              <dt className="text-docid-muted">Plano</dt><dd className="text-docid-text">{friendlyPlan(legacyLicense?.planName)}</dd>
-              <dt className="text-docid-muted">Validade</dt><dd className="text-docid-text">{legacyLicense?.validUntil ? new Date(legacyLicense.validUntil).toLocaleDateString("pt-AO") : "Sem prazo"}</dd>
-              <dt className="text-docid-muted">Limite</dt><dd className="text-docid-text">{legacyLicense?.maxUsers ?? "∞"}</dd>
-            </dl>
             {checkoutError && <p className="text-xs text-docid-error">{checkoutError}</p>}
             <button data-testid="license-checkout" onClick={handleCheckout} disabled={checkoutBusy} className="docid-button-secondary mt-1">
               <RefreshCw className="h-4 w-4" /> {checkoutBusy ? "A gerar..." : "Renovar / Actualizar"}

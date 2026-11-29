@@ -111,7 +111,7 @@ apps/
 │   │   │                          provider, platform)
 │   │   ├── services/            ← regras de negócio (identifier, lease, release-pool,
 │   │   │                          attachment, access-decision, subscription, license,
-│   │   │                          license-enforcement, order, notification, classifier, email/)
+│   │   │                          order, notification, classifier, email/)
 │   │   ├── jobs/                ← email-worker, subscription-reminders, filas BullMQ
 │   │   └── lib/                 ← cors, ip, logger, identifier-date, identifier-prefix, …
 │   └── scripts/                 ← deploy-server.sh, apply-migrations.mjs (produção), loadtest/
@@ -454,8 +454,9 @@ A lista completa, comentada, está em `apps/api/.env.example`. As que mais impor
   desktop 1.2.7 (Windows e Linux; o macOS gera `.dmg` mas não está assinado nem é distribuído).
 - **Deploy e releases automáticos** (ver `README.md`, secção Operação, e `apps/desktop/UPDATER.md`).
 - **Comercial:** planos em Kwanzas, checkout com validação manual do pagamento, período de teste,
-  licenças com modo só consulta. Coexistem três peças (`license.service`,
-  `license-enforcement.service`, `subscription.service`); ver `docs/LICENCAS.md`.
+  licenças com modo só consulta. Uma só licença por organização (`organizations.license_*`,
+  alterada só por `updateLicense` em `license.service`); os limites do plano estão em
+  `subscription.service`; ver `docs/LICENCAS.md`.
 - **Pendente:** validação fiscal das categorias ★; testes manuais em runtime (§17);
   monitorização própria (BACKLOG, Fase 15); assinatura Authenticode do instalador Windows.
 

@@ -1,92 +1,47 @@
-import { and, eq, inArray, isNotNull, lt, sql } from "drizzle-orm";
+import { and, gt, isNotNull, lte, ne } from "drizzle-orm";
 // Job corre fora de qualquer tenant: organizations tem RLS (ver lookupDb).
 import { lookupDb as db } from "../db";
 import { organizations } from "../db/schema";
 import { logger } from "../lib/logger";
-import { sendProviderExpiryAlertEmail, sendRenewalReminderEmail } from "../services/mailer.service";
+import { sendProviderExpiryAlertEmail } from "../services/mailer.service";
 import { getTenantContactEmail } from "../services/subscription.service";
 import { runLicenseAlerts } from "./license-alerts";
 
-interface ExpiringTenant {
-  tenantId: string;
-  name: string;
-  daysLeft: number;
-  contactEmail: string | null;
-  expiresAt: Date;
-}
+const DAY = 24 * 60 * 60 * 1000;
 
-const daysLeft = (now: Date) => {
-  const dia = now.toISOString(); // postgres-js não aceita Date directamente em parâmetro SQL cru
-  return sql<number>`(date_trunc('day', ${organizations.subscriptionExpiresAt})::date - date_trunc('day', ${dia}::timestamptz)::date)::int`;
-};
-
-async function findByDaysLeft(now: Date, days: number[], dueOnly = false): Promise<ExpiringTenant[]> {
-  const filters = [
-    eq(organizations.subscriptionStatus, "paid"),
-    isNotNull(organizations.subscriptionExpiresAt),
-  ];
-  // dueOnly = todas as vencidas, qualquer que seja o bucket de dias.
-  if (dueOnly) filters.push(lt(organizations.subscriptionExpiresAt, now));
-  else filters.push(inArray(daysLeft(now), days));
-  const rows = await db.select({
-    tenantId: organizations.id,
-    name: organizations.name,
-    daysLeft: daysLeft(now),
-    expiresAt: organizations.subscriptionExpiresAt,
-  }).from(organizations).where(and(...filters));
-
-  return Promise.all(rows.map(async (row) => ({
-    ...row,
-    contactEmail: await getTenantContactEmail(row.tenantId),
-  })));
-}
-
-export function findExpiringTenants(now: Date): Promise<ExpiringTenant[]> {
-  return findByDaysLeft(now, [30, 14, 2]);
-}
-
-export async function flipExpiredTenants(now: Date): Promise<number> {
-  const rows = await db.update(organizations)
-    .set({ subscriptionStatus: "expired" })
+/**
+ * Organizações cuja licença terminou nas últimas 24 h (e não estão suspensas). A verificação
+ * corre uma vez por dia, por isso cada fim de licença cai numa única execução e a provedora
+ * recebe um só alerta por organização.
+ */
+export async function findLicensesEndedSince(now: Date): Promise<Array<{ tenantId: string; tenantName: string; contactEmail: string | null }>> {
+  const rows = await db.select({ tenantId: organizations.id, tenantName: organizations.name })
+    .from(organizations)
     .where(and(
-      eq(organizations.subscriptionStatus, "paid"),
-      isNotNull(organizations.subscriptionExpiresAt),
-      lt(organizations.subscriptionExpiresAt, now),
-    ))
-    .returning({ id: organizations.id });
-  return rows.length;
+      isNotNull(organizations.licenseValidUntil),
+      gt(organizations.licenseValidUntil, new Date(now.getTime() - DAY)),
+      lte(organizations.licenseValidUntil, now),
+      ne(organizations.licenseStatus, "suspended"),
+    ));
+  return Promise.all(rows.map(async (row) => ({ ...row, contactEmail: await getTenantContactEmail(row.tenantId) })));
 }
 
-export async function runRenewalSweep(now: Date): Promise<{ reminded: number; expired: number; licenseAlerts: number }> {
-  // Capturar antes do flip: depois dele estas organizações deixam de ser "paid".
-  const overdue = await findByDaysLeft(now, [], true);
-  const expiring = await findByDaysLeft(now, [30, 14, 2]);
-  const expired = await flipExpiredTenants(now);
-
-  let reminded = 0;
-  for (const org of expiring) {
-    if (!org.contactEmail) continue;
+/**
+ * Verificação diária (BullMQ, 08:00 UTC): alerta a provedora das licenças que terminaram e
+ * põe na fila os avisos de licença aos administradores de cada organização
+ * (a terminar, tolerância, só consulta — jobs/license-alerts.ts).
+ */
+export async function runRenewalSweep(now: Date): Promise<{ providerAlerts: number; licenseAlerts: number }> {
+  let providerAlerts = 0;
+  for (const org of await findLicensesEndedSince(now)) {
     try {
-      await sendRenewalReminderEmail(org.contactEmail, {
-        tenantName: org.name, expiresAt: org.expiresAt!, daysLeft: org.daysLeft,
-      });
-      reminded++;
-    } catch (err) {
-      logger.warn({ err, tenantId: org.tenantId }, "[SWEEP] Falha ao enviar lembrete de renovação.");
-    }
-  }
-
-  for (const org of overdue) {
-    try {
-      await sendProviderExpiryAlertEmail(process.env.PROVIDER_NOTIFY_EMAIL || "", {
-        tenantId: org.tenantId, tenantName: org.name, contactEmail: org.contactEmail,
-      });
+      await sendProviderExpiryAlertEmail(process.env.PROVIDER_NOTIFY_EMAIL || "", org);
+      providerAlerts++;
     } catch (err) {
       logger.warn({ err, tenantId: org.tenantId }, "[SWEEP] Falha ao alertar a provedora.");
     }
   }
 
-  // Avisos de licença aos administradores de cada organização (e-mail do tenant ou da plataforma).
   let licenseAlerts = 0;
   try {
     licenseAlerts = await runLicenseAlerts(now);
@@ -94,5 +49,5 @@ export async function runRenewalSweep(now: Date): Promise<{ reminded: number; ex
     logger.warn({ err }, "[SWEEP] Falha nos avisos de licença.");
   }
 
-  return { reminded, expired, licenseAlerts };
+  return { providerAlerts, licenseAlerts };
 }

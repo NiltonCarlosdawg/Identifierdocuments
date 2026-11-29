@@ -6,10 +6,11 @@ import { plans, organizations, users, identifiers, documents, sectors } from "..
 import { eq } from "drizzle-orm";
 import {
   getSubscriptionContext, checkUserLimit, checkIdentifierQuota,
-  checkUploadLimit, getFreePlan,
+  getFreePlan,
 } from "../services/subscription.service";
 
 const tag = `chk-${Date.now()}`;
+const DAY = 86400000;
 let freePlan: any, paidPlan: any;
 const orgs: string[] = [];
 
@@ -19,8 +20,9 @@ async function mkOrg(name: string, overrides: any = {}) {
   await db.insert(organizations).values({
     id, name: `${name}-${tag}`, slug: `${name}-${tag}`.toLowerCase().replace(/[^a-z0-9-]/g, "-"),
     planId: overrides.planId ?? freePlan.id,
-    subscriptionStatus: overrides.status ?? "free",
-    subscriptionExpiresAt: overrides.expiresAt,
+    licenseStatus: overrides.licenseStatus ?? "active",
+    licenseValidUntil: overrides.validUntil,
+    licenseMaxUsers: overrides.maxUsers,
   });
   return id;
 }
@@ -48,12 +50,48 @@ afterAll(async () => {
 });
 
 describe("subscription.service", () => {
-  test("expiração lazy: paid com data de ontem é tratado como expired", async () => {
-    const id = await mkOrg("lazy", { planId: paidPlan.id, status: "paid",
-      expiresAt: new Date(Date.now() - 86400000) });
-    const ctx = await getSubscriptionContext(id);
-    expect(ctx.status).toBe("expired");
-    expect(await checkUploadLimit(id, crypto.randomUUID())).toBeNull(); // 0 uploads hoje; o bloqueio em si está provado no teste "upload"
+  test("o estado vem da licença: em tolerância continua pago, depois dela fica expired", async () => {
+    const grace = await mkOrg("grace", { planId: paidPlan.id, validUntil: new Date(Date.now() - 2 * DAY) });
+    expect((await getSubscriptionContext(grace)).status).toBe("paid");
+    expect((await getSubscriptionContext(grace)).licenseState).toBe("grace");
+    expect(await checkUserLimit(grace)).toBeNull(); // na tolerância tudo funciona (docs/LICENCAS.md)
+
+    const expired = await mkOrg("expired", { planId: paidPlan.id, validUntil: new Date(Date.now() - 8 * DAY) });
+    expect((await getSubscriptionContext(expired)).status).toBe("expired");
+    expect(await checkUserLimit(expired)).toMatchObject({ code: "SUBSCRIPTION_RESTRICTED" });
+
+    const free = await mkOrg("free", { validUntil: new Date(Date.now() + 5 * DAY) });
+    expect((await getSubscriptionContext(free)).status).toBe("free");
+  });
+
+  test("licença suspensa: restrito mesmo dentro do prazo; o admin mantém a quota de identificadores", async () => {
+    const id = await mkOrg("susp", { planId: paidPlan.id, licenseStatus: "suspended", validUntil: new Date(Date.now() + 30 * DAY) });
+    expect((await getSubscriptionContext(id)).status).toBe("suspended");
+    expect(await checkUserLimit(id)).toMatchObject({ code: "SUBSCRIPTION_RESTRICTED" });
+    expect(await checkIdentifierQuota(id)).toMatchObject({ code: "SUBSCRIPTION_RESTRICTED" });
+    expect(await checkIdentifierQuota(id, undefined, true)).toBeNull();
+  });
+
+  test("o limite de utilizadores da licença tem prioridade sobre o do plano", async () => {
+    const id = await mkOrg("licmax", { planId: paidPlan.id, maxUsers: 5 }); // plano: 2
+    expect((await getSubscriptionContext(id)).maxUsers).toBe(5);
+    await withTenant(id, async (tx) => {
+      const [sec] = await tx.insert(sectors).values({ tenantId: id, name: "S", code: "SL" }).returning();
+      for (let i = 0; i < 3; i++) await tx.insert(users).values({
+        tenantId: id, sectorId: sec.id, email: `l${i}-${tag}@t.io`, passwordHash: "x", fullName: `L${i}`,
+      });
+      expect(await checkUserLimit(id, tx)).toBeNull(); // 3 de 5
+    });
+  });
+
+  test("utilizadores desactivados não contam para o limite (como no trigger LIC01)", async () => {
+    const id = await mkOrg("inactive", { planId: paidPlan.id }); // maxUsers: 2
+    await withTenant(id, async (tx) => {
+      const [sec] = await tx.insert(sectors).values({ tenantId: id, name: "S", code: "SI" }).returning();
+      await tx.insert(users).values({ tenantId: id, sectorId: sec.id, email: `i0-${tag}@t.io`, passwordHash: "x", fullName: "I0" });
+      await tx.insert(users).values({ tenantId: id, sectorId: sec.id, email: `i1-${tag}@t.io`, passwordHash: "x", fullName: "I1", isActive: false });
+      expect(await checkUserLimit(id, tx)).toBeNull(); // 1 activo de 2
+    });
   });
 
   test("checkUserLimit bloqueia acima do limite sem apagar utilizadores (migração over-limit)", async () => {
@@ -105,8 +143,8 @@ describe("subscription.service", () => {
   });
 
   test("identificadores físicos não consomem a quota mensal online", async () => {
-    const id = await mkOrg("physical", { planId: paidPlan.id, status: "paid",
-      expiresAt: new Date(Date.now() + 86400000) }); // monthlyOnlineIdentifiers: 2
+    const id = await mkOrg("physical", { planId: paidPlan.id,
+      validUntil: new Date(Date.now() + DAY) }); // monthlyOnlineIdentifiers: 2
     await withTenant(id, async (tx) => {
       const [sec] = await tx.insert(sectors).values({ tenantId: id, name: "S", code: "SP" }).returning();
       // 3 físicos acima do teto, mas nenhum digital: quota online intacta.
@@ -123,31 +161,5 @@ describe("subscription.service", () => {
       });
       expect(await checkIdentifierQuota(id, tx)).toMatchObject({ code: "IDENTIFIER_QUOTA_EXCEEDED" });
     });
-  });
-
-  test("upload: 0 hoje permite, 1 hoje bloqueia (só em expired/suspended)", async () => {
-    const uid = crypto.randomUUID();
-    const active = await mkOrg("up", { planId: paidPlan.id, status: "paid",
-      expiresAt: new Date(Date.now() + 86400000) });
-    expect(await checkUploadLimit(active, uid)).toBeNull(); // ativo não limita
-
-    const suspended = await mkOrg("up2", { planId: paidPlan.id, status: "suspended" });
-    expect(await checkUploadLimit(suspended, uid)).toBeNull(); // sem uploads hoje → pode
-
-    await withTenant(suspended, async (tx) => {
-      const [sec] = await tx.insert(sectors).values({ tenantId: suspended, name: "S", code: "SU2" }).returning();
-      // uid real: documents.uploadedBy é FK → users.id
-      await tx.insert(users).values({
-        id: uid, tenantId: suspended, sectorId: sec.id,
-        email: `up-${tag}@t.io`, passwordHash: "x", fullName: "Uploader",
-      });
-      const [ident] = await tx.insert(identifiers).values({
-        tenantId: suspended, sectorId: sec.id, categoryId: "PROP", createdBy: null,
-        identifier: `${tag}-up`, sequence: 1,
-      }).returning();
-      await tx.insert(documents).values({ tenantId: suspended, identifierId: ident.id, uploadedBy: uid });
-    });
-    expect(await checkUploadLimit(suspended, uid)).toMatchObject({ code: "UPLOAD_LIMIT_REACHED" });
-    expect(await checkUploadLimit(suspended, crypto.randomUUID())).toBeNull(); // outro user não é afetado
   });
 });

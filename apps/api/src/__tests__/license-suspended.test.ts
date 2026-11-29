@@ -6,8 +6,8 @@ process.env.PLATFORM_ADMIN_TOKEN = "t".repeat(40);
 
 import { db } from "../db";
 import { withTenant } from "../db/withTenant";
-import { emailLogs, licenses, organizations, plans, roles, userRoles, users } from "../db/schema";
-import { issueLicense, trialLicenseInput } from "../services/license.service";
+import { emailLogs, organizations, plans, roles, userRoles, users } from "../db/schema";
+import { trialLicenseValues } from "../services/license.service";
 import { platformModule } from "../modules/platform.module";
 
 const tag = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -26,11 +26,10 @@ const mails = () => withTenant(orgId, (tx) => tx.select().from(emailLogs)
 beforeAll(async () => {
   const [plan] = await db.select().from(plans).where(eq(plans.isFree, true)).limit(1);
   const [org] = await db.insert(organizations).values({
-    name: `LS ${tag}`, slug: `ls-${tag}`, identifierPrefix: "LS", planId: plan.id,
+    name: `LS ${tag}`, slug: `ls-${tag}`, identifierPrefix: "LS", planId: plan.id, ...trialLicenseValues(),
   }).returning({ id: organizations.id });
   orgId = org.id;
   await withTenant(orgId, async (tx) => {
-    await issueLicense(tx, trialLicenseInput(orgId, plan));
     const [u] = await tx.insert(users).values({ tenantId: orgId, email: `ls-${tag}@test.com`, passwordHash: "x", fullName: "Admin LS" }).returning();
     adminId = u.id;
     const [role] = await tx.insert(roles).values({ name: "ORG_ADMIN", tenantId: orgId }).returning();
@@ -47,7 +46,6 @@ afterAll(async () => {
     await tx.delete(userRoles).where(eq(userRoles.userId, adminId));
     await tx.delete(roles).where(eq(roles.tenantId, orgId));
     await tx.delete(users).where(eq(users.tenantId, orgId));
-    await tx.delete(licenses).where(eq(licenses.tenantId, orgId));
   });
   await db.delete(organizations).where(eq(organizations.id, orgId));
 });
