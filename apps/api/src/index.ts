@@ -29,6 +29,8 @@ import { startEmailWorker } from "./jobs/email-worker";
 import { emailModule, emailLinksModule } from "./modules/email.module";
 import { platformModule } from "./modules/platform.module";
 import { getClientIp } from "./lib/ip";
+import { countRequest } from "./lib/metrics";
+import { startMonitoring } from "./services/monitoring.service";
 import { ALLOWED_ORIGINS } from "./lib/cors";
 import { checkDatabaseRoleEnforcesRls } from "./db/role-check";
 
@@ -105,6 +107,7 @@ app
       status: set.status,
       durationMs: start ? Math.round(performance.now() - start) : undefined,
     });
+    countRequest(request.method, url.pathname, set.status);
     requestTimings.delete(request);
   })
   .get("/", () => ({
@@ -161,6 +164,7 @@ app
       durationMs: start ? Math.round(performance.now() - start) : undefined,
       err: error,
     });
+    countRequest(request.method, url.pathname, 500);
     requestTimings.delete(request);
     set.status = 500;
     return { error: { code: "INTERNAL_ERROR", message: "Erro interno do servidor." } };
@@ -176,6 +180,9 @@ void startWorkers().catch((err) => {
 
 // Fila de e-mails em PostgreSQL: não depende do Redis.
 startEmailWorker();
+
+// Monitorização própria: métricas por minuto e importação dos registos do watchdog.
+startMonitoring();
 
 void checkDatabaseRoleEnforcesRls().catch((err) => {
   logger.error({ err }, "[SEGURANÇA] Verificação do papel da BD falhou");

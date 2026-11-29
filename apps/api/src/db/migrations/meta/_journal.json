@@ -232,6 +232,20 @@
       "when": 1796300000000,
       "tag": "0032_license_alert_email",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796400000000,
+      "tag": "0033_unify_licenses",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796500000000,
+      "tag": "0034_service_monitoring",
+      "breakpoints": true
     }
   ]
 }

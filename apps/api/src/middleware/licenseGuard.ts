@@ -1,6 +1,6 @@
 import Elysia from "elysia";
 import { logger } from "../lib/logger";
-import { getTenantLicense, isBlockedWhenReadOnly, readOnlyMessage } from "../services/license-enforcement.service";
+import { getTenantLicense, isBlockedWhenReadOnly, readOnlyMessage } from "../services/license.service";
 
 /**
  * Aplica o modo "só consulta" a pedidos autenticados de organizações com a licença

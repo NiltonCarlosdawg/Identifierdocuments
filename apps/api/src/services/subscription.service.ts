@@ -1,15 +1,21 @@
 import type { DB } from "../db";
 import { db } from "../db";
 import { withTenant } from "../db/withTenant";
-import { documents, documentVersions, identifiers, organizations, plans, users } from "../db/schema";
+import { identifiers, organizations, plans, users } from "../db/schema";
 import { and, eq, gte, sql } from "drizzle-orm";
-import { getLicenseContext } from "./license.service";
+import { computeLicenseState, type LicenseState } from "./license.service";
 
+/**
+ * Limites do plano (utilizadores, identificadores por mês, números offline). O estado vem da
+ * licença (license.service): em tolerância tudo funciona; expirada ou suspensa, só consulta.
+ */
 export type LimitError = { code: string; message: string };
+
+export type SubscriptionStatus = "free" | "paid" | "expired" | "suspended";
 
 const SUBSCRIPTION_RESTRICTED: LimitError = {
   code: "SUBSCRIPTION_RESTRICTED",
-  message: "Subscrição expirada. Contacte o administrador.",
+  message: "A licença expirou ou está suspensa. Contacte o administrador.",
 };
 
 export class SubscriptionError extends Error {
@@ -23,14 +29,23 @@ async function inTenant<T>(tenantId: string, executor: DB | undefined, query: (t
   return executor ? query(executor) : withTenant(tenantId, (tx) => query(tx));
 }
 
-/** Estado derivado: paid com data passada é expired, mesmo sem job de renovação. */
+/** Estado comercial derivado da licença: suspensa/expirada primeiro, depois o tipo de plano. */
+export function subscriptionStatusOf(state: LicenseState, plan: { isFree: boolean }): SubscriptionStatus {
+  if (state === "suspended") return "suspended";
+  if (state === "expired") return "expired";
+  return plan.isFree ? "free" : "paid";
+}
+
 export async function getSubscriptionContext(
   tenantId: string,
   executor?: DB,
 ): Promise<{
   org: typeof organizations.$inferSelect;
   plan: typeof plans.$inferSelect;
-  status: "free" | "paid" | "expired" | "suspended";
+  status: SubscriptionStatus;
+  licenseState: LicenseState;
+  /** Limite efectivo: o da licença ou, sem ele, o do plano. */
+  maxUsers: number;
 }> {
   return inTenant(tenantId, executor, async (t) => {
     const [row] = await t.select({ org: organizations, plan: plans })
@@ -39,30 +54,13 @@ export async function getSubscriptionContext(
       .where(eq(organizations.id, tenantId))
       .limit(1);
     if (!row) throw new Error("Organização não encontrada.");
-
-    const license = await getLicenseContext(tenantId, t);
-    if (license.license) {
-      const status: "free" | "paid" | "expired" | "suspended" =
-        license.state === "read_only" || license.state === "grace"
-          ? "expired"
-          : license.state === "suspended"
-            ? "suspended"
-            : license.state === "trial" ? "free" : license.state === "active" ? "paid" : "expired";
-      const org = {
-        ...row.org,
-        planId: license.planId ?? row.org.planId,
-        subscriptionStatus: status,
-        subscriptionExpiresAt: license.validUntil ?? row.org.subscriptionExpiresAt,
-      };
-      return { org, plan: license.plan ?? row.plan, status };
-    }
-
-    const status = row.org.subscriptionStatus === "paid"
-      && row.org.subscriptionExpiresAt != null
-      && row.org.subscriptionExpiresAt < new Date()
-      ? "expired"
-      : row.org.subscriptionStatus;
-    return { ...row, status };
+    const { state } = computeLicenseState(row.org);
+    return {
+      ...row,
+      status: subscriptionStatusOf(state, row.plan),
+      licenseState: state,
+      maxUsers: row.org.licenseMaxUsers ?? row.plan.maxUsers,
+    };
   });
 }
 
@@ -76,13 +74,12 @@ export async function getFreePlan(executor?: DB): Promise<typeof plans.$inferSel
 
 export async function checkUserLimit(tenantId: string, executor?: DB): Promise<LimitError | null> {
   return inTenant(tenantId, executor, async (t) => {
-    const { plan, status } = await getSubscriptionContext(tenantId, t);
+    const { status, maxUsers } = await getSubscriptionContext(tenantId, t);
     if (status === "expired" || status === "suspended") return SUBSCRIPTION_RESTRICTED;
-    const license = await getLicenseContext(tenantId, t);
-    const maxUsers = license.maxUsers ?? plan.maxUsers;
+    // Mesma contagem do trigger LIC01: só utilizadores activos.
     const [row] = await t.select({ n: sql<number>`count(*)::int` })
       .from(users)
-      .where(eq(users.tenantId, tenantId));
+      .where(and(eq(users.tenantId, tenantId), eq(users.isActive, true)));
     return row.n >= maxUsers
       ? {
         code: "SUBSCRIPTION_USER_LIMIT",
@@ -109,37 +106,6 @@ export async function checkIdentifierQuota(tenantId: string, executor?: DB, isAd
         code: "IDENTIFIER_QUOTA_EXCEEDED",
         message: "O limite mensal de identificadores do seu plano foi atingido. Actualize o plano para continuar.",
       }
-      : null;
-  });
-}
-
-export async function checkUploadLimit(
-  tenantId: string,
-  userId: string,
-  executor?: DB,
-): Promise<LimitError | null> {
-  return inTenant(tenantId, executor, async (t) => {
-    const { status } = await getSubscriptionContext(tenantId, t);
-    if (status !== "expired" && status !== "suspended") return null;
-
-    // dia UTC: aproximação aceite para o limite de 1/dia
-    const today = sql`date_trunc('day', now())`;
-    const [docs] = await t.select({ n: sql<number>`count(*)::int` })
-      .from(documents)
-      .where(and(
-        eq(documents.tenantId, tenantId),
-        eq(documents.uploadedBy, userId),
-        gte(documents.createdAt, today),
-      ));
-    const [versions] = await t.select({ n: sql<number>`count(*)::int` })
-      .from(documentVersions)
-      .where(and(
-        eq(documentVersions.tenantId, tenantId),
-        eq(documentVersions.uploadedBy, userId),
-        gte(documentVersions.createdAt, today),
-      ));
-    return docs.n + versions.n >= 1
-      ? { code: "UPLOAD_LIMIT_REACHED", message: "A subscrição expirou. Só é possível enviar um ficheiro por dia." }
       : null;
   });
 }

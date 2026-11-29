@@ -4,14 +4,12 @@ import { Type as t } from "@sinclair/typebox";
 import { eq, sql } from "drizzle-orm";
 import { db } from "../db";
 import { withTenant } from "../db/withTenant";
-import { auditLogs, organizations, plans } from "../db/schema";
-import { issueLicense } from "../services/license.service";
-import { onLicenseSuspended } from "../services/email/tenant-email.service";
+import { plans } from "../db/schema";
 import { checkRateLimit } from "../middleware/rateLimit";
 import { getClientIp } from "../lib/ip";
-import { normalizeLicenseNumber } from "../lib/license-check";
 import { safeError } from "../lib/errors";
-import { computeLicenseState, invalidateLicenseCache } from "../services/license-enforcement.service";
+import { computeLicenseState, findOrgByLicense, LicenseUpdateError, updateLicense } from "../services/license.service";
+import { getServiceStatus } from "../services/monitoring.service";
 
 /**
  * Gestão de licenças pela plataforma (Mil Vendas / Verano Labs), não pelas organizações.
@@ -66,17 +64,6 @@ async function listAll(): Promise<LicenseRow[]> {
   return (await db.execute(sql`SELECT * FROM platform_list_licenses()`)) as unknown as LicenseRow[];
 }
 
-/** Número novo (organizations) ou número legado (tabela licenses, instalações antigas). */
-async function findOrgByLicense(raw: string): Promise<string | null> {
-  const n = normalizeLicenseNumber(raw);
-  if (n) {
-    const [row] = (await db.execute(sql`SELECT platform_find_org_by_license(${n}) AS org_id`)) as unknown as Array<{ org_id: string | null }>;
-    if (row?.org_id) return row.org_id;
-  }
-  const [legacy] = (await db.execute(sql`SELECT platform_find_org_by_legacy_license(${raw}) AS org_id`)) as unknown as Array<{ org_id: string | null }>;
-  return legacy?.org_id ?? null;
-}
-
 export const platformModule = new (Elysia as any)({ prefix: "/platform" })
   .onBeforeHandle(async ({ request, set }: any) => {
     if (!process.env.PLATFORM_ADMIN_TOKEN || process.env.PLATFORM_ADMIN_TOKEN.length < MIN_TOKEN) {
@@ -94,6 +81,15 @@ export const platformModule = new (Elysia as any)({ prefix: "/platform" })
       return { error: { code: "UNAUTHORIZED", message: "Token da plataforma inválido." } };
     }
   })
+
+  .get("/status", async ({ set }: any) => {
+    try {
+      return { data: await getServiceStatus() };
+    } catch (err: any) {
+      set.status = 500;
+      return { error: { code: "STATUS_ERROR", message: safeError(err) } };
+    }
+  }, { detail: { summary: "Estado do serviço: disponibilidade, incidentes, reinícios e métricas", tags: ["Plataforma"] } })
 
   .get("/licenses", async ({ query }: any) => {
     let rows = (await listAll()).map(present);
@@ -137,55 +133,25 @@ export const platformModule = new (Elysia as any)({ prefix: "/platform" })
 
     try {
       await withTenant(orgId, async (tx) => {
-        const current = await tx.query.organizations.findFirst({ where: eq(organizations.id, orgId) });
-        if (!current) throw new Error("Organização não encontrada.");
-        const updates: Partial<typeof organizations.$inferInsert> = {};
+        let planId: string | undefined;
         if (body.plan !== undefined) {
           const plan = await tx.query.plans.findFirst({ where: eq(plans.name, body.plan) });
-          if (!plan) throw new Error(`Plano "${body.plan}" não existe.`);
-          updates.planId = plan.id;
+          if (!plan) throw new LicenseUpdateError(`Plano "${body.plan}" não existe.`);
+          planId = plan.id;
         }
-        if (body.maxUsers !== undefined) updates.licenseMaxUsers = body.maxUsers;
-        if (body.status !== undefined) updates.licenseStatus = body.status;
-        if (validUntil !== undefined) updates.licenseValidUntil = validUntil;
-        if (body.extendDays !== undefined) {
-          // Renovar a partir do fim actual, ou de hoje se a licença já tiver expirado.
-          const base = current.licenseValidUntil && current.licenseValidUntil > new Date() ? current.licenseValidUntil : new Date();
-          updates.licenseValidUntil = new Date(base.getTime() + body.extendDays * 24 * 3600 * 1000);
-        }
-        if (Object.keys(updates).length === 0) throw new Error("Nada para alterar.");
-
-        await tx.execute(sql`SELECT set_config('app.license_admin', 'on', true)`);
-        await tx.update(organizations).set(updates).where(eq(organizations.id, orgId));
-        await issueLicense(tx, {
-          tenantId: orgId,
-          ...(updates.planId !== undefined ? { planId: updates.planId } : {}),
+        await updateLicense(tx, orgId, {
+          ...(planId !== undefined ? { planId } : {}),
           ...(body.maxUsers !== undefined ? { maxUsers: body.maxUsers } : {}),
           ...(body.status !== undefined ? { status: body.status } : {}),
           ...(validUntil !== undefined ? { validUntil } : {}),
-          ...(body.extendDays !== undefined ? { validUntil: updates.licenseValidUntil ?? null } : {}),
-        });
-        // Só na passagem para suspensa (gravar outra vez "suspended" não repete o aviso).
-        if (body.status === "suspended" && current.licenseStatus !== "suspended") {
-          await onLicenseSuspended(tx, { tenantId: orgId });
-        }
-        await tx.insert(auditLogs).values({
-          tenantId: orgId, userId: null, action: "LICENSE_UPDATED", resource: "organizations", resourceId: orgId,
-          ip: getClientIp(request),
-          metadata: JSON.stringify({
-            before: {
-              planId: current.planId, validUntil: current.licenseValidUntil, maxUsers: current.licenseMaxUsers, status: current.licenseStatus,
-            },
-            changes: updates,
-          }),
-        });
+          ...(body.extendDays !== undefined ? { extendDays: body.extendDays } : {}),
+        }, { by: { source: "platform" }, ip: getClientIp(request) });
       });
     } catch (err: any) {
       set.status = 400;
-      const msg = err?.message === "Nada para alterar." ? err.message : safeError(err);
+      const msg = err instanceof LicenseUpdateError ? err.message : safeError(err);
       return { error: { code: "LICENSE_UPDATE_ERROR", message: msg } };
     }
-    invalidateLicenseCache(orgId);
     const row = (await listAll()).find((r) => r.id === orgId)!;
     return { data: present(row) };
   }, {
