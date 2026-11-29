@@ -1,22 +1,57 @@
 name: Verify published installer
 
+# De hora a hora confere os instaladores do site e repõe a partir do release do GitHub o que
+# faltar (ver scripts/verify-installer.sh). Quando repõe, a corrida falha de propósito para o
+# GitHub mandar e-mail: o site esteve sem download e é preciso saber porquê.
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     paths:
       - "apps/landing/src/components/ui/download-section.tsx"
       - "docs/GUIA_WHITELIST_WINDOWS.md"
       - "scripts/verify-installer.sh"
       - ".github/workflows/verify-download.yml"
-  # schedules só correm na branch default; mantido para quando este trabalho for integrado
   schedule:
-    - cron: "37 6 * * *"
+    - cron: "37 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-installer
+  cancel-in-progress: false
 
 jobs:
   verify:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Descarregar e conferir SHA-256
+      # A meio de um release o site e a landing ainda não batem certo: fica para a hora seguinte.
+      # (Não partilha o grupo de concorrência do build: uma corrida em espera cancelaria o release.)
+      - name: Skip while a desktop release is running
+        id: busy
+        run: |
+          n=$(gh run list --workflow build.yml --json status -q '[.[] | select(.status != "completed")] | length')
+          echo "busy=$([ "$n" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          [ "$n" -gt 0 ] && echo "::notice::Build & Release a correr; verificação adiada." || true
+
+      - name: Write deploy key
+        if: steps.busy.outputs.busy == 'false'
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          printf '%s\n' "$DEPLOY_SSH_KEY" > /tmp/deploy_key
+          chmod 600 /tmp/deploy_key
+
+      - name: Verify (and restore) the installers
+        if: steps.busy.outputs.busy == 'false'
+        env:
+          RESTORE: "1"
+          DEPLOY_KEY: /tmp/deploy_key
+          SSH_TARGET: milvendas@135.181.34.42
+          SITE_DIR: /mnt/homer2/milvendas/docid.milvendas.ao
         run: bash scripts/verify-installer.sh
