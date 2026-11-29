@@ -13,6 +13,7 @@ import { safeError } from "../lib/errors";
 import { getClientIp } from "../lib/ip";
 import { isTenantAdmin } from "../services/access-decision.service";
 import { checkIdentifierQuota, SubscriptionError } from "../services/subscription.service";
+import { getOrIssueQr, QrError } from "../services/qr-issue.service";
 
 export const identifiersModule = new (Elysia as any)({ prefix: "/identifiers" })
   .use(requireAuth())
@@ -268,6 +269,37 @@ export const identifiersModule = new (Elysia as any)({ prefix: "/identifiers" })
   }, {
     params: t.Object({ identifier: t.String() }),
     detail: { summary: "Consultar identificador", tags: ["Identificadores"] },
+  })
+
+  // QR de autenticidade: devolve o QR do identificador, emitindo-o na primeira vez.
+  .post("/:identifier/qr", async ({ auth, params, set, clientIp, tenantId }) => {
+    try {
+      return { data: await withTenant(tenantId, (tx) => getOrIssueQr(tx, auth!, params.identifier, { ip: clientIp })) };
+    } catch (err: any) {
+      if (err instanceof QrError) { set.status = err.status; return { error: { code: err.code, message: err.message } }; }
+      set.status = 400;
+      return { error: { code: "QR_ERROR", message: safeError(err) } };
+    }
+  }, {
+    params: t.Object({ identifier: t.String() }),
+    detail: { summary: "QR de autenticidade do identificador (emite na primeira vez)", tags: ["Identificadores"] },
+  })
+
+  // Reemitir (ex.: chave comprometida): o QR anterior continua válido, porque pode já estar impresso.
+  .post("/:identifier/qr/reissue", async ({ auth, params, set, clientIp, tenantId }) => {
+    if (!isTenantAdmin(await getFreshRoles(auth!.userId, auth!.tenantId))) {
+      set.status = 403; return { error: { code: "FORBIDDEN", message: "Só o administrador pode reemitir o QR." } };
+    }
+    try {
+      return { data: await withTenant(tenantId, (tx) => getOrIssueQr(tx, auth!, params.identifier, { ip: clientIp, reissue: true })) };
+    } catch (err: any) {
+      if (err instanceof QrError) { set.status = err.status; return { error: { code: err.code, message: err.message } }; }
+      set.status = 400;
+      return { error: { code: "QR_ERROR", message: safeError(err) } };
+    }
+  }, {
+    params: t.Object({ identifier: t.String() }),
+    detail: { summary: "Reemitir o QR de autenticidade (administrador)", tags: ["Identificadores"] },
   })
 
   .patch("/:identifier/cancel", async ({ auth, params, body, set, clientIp, tenantId }) => {

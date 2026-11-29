@@ -10,6 +10,7 @@ import DocumentSharesPanel from "../DocumentSharesPanel";
 import DocumentAccessRequestsPanel from "../DocumentAccessRequestsPanel";
 import RequestAccessModal from "./RequestAccessModal";
 import DocumentPreview from "./DocumentPreview";
+import { QrAuthenticity } from "../QrAuthenticity";
 import { DOCUMENT_PRESET_TAGS, formatSize, type DocDetail, type DocRow } from "./types";
 import {
   X, ExternalLink, Share2, MoreHorizontal, Printer, History, Paperclip, Copy, Lock, Download, Check, Tag,
@@ -250,6 +251,7 @@ export default function DocumentPanel({ row, onClose, onChanged, onOpen }: Props
               {row.sharedWithMe && <Field label="Acesso">Partilhado consigo</Field>}
             </dl>
             <TagsEditor documentId={row.id} initial={detail?.tags ?? row.tags ?? []} onSaved={onChanged} />
+            {identCode && !needsAccess && <QrAuthenticity key={identCode} identifier={identCode} />}
           </div>
         )}
 

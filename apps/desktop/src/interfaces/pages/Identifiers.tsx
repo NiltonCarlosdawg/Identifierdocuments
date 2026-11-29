@@ -5,6 +5,7 @@ import { usePendingIdentifiers, conflictLabel } from "../hooks/usePendingIdentif
 import { useOfflineCache } from "../hooks/useOfflineCache";
 import { mapError, friendlyStatus, friendlyMessage } from "../../shared/errors/mapError";
 import { useAuthStore } from "../stores/authStore";
+import { QrAuthenticity } from "../components/QrAuthenticity";
 import { PageHeader, Modal, StatusChip, EmptyState, OfflineNotice } from "../components/docid-ui";
 import { Fingerprint, Plus, Copy, Ban, Search, WifiOff, RefreshCw, AlertTriangle, Trash2, RotateCcw, Clock, Smartphone, Lock, Globe, Monitor, FileText, ChevronDown } from "lucide-react";
 
@@ -588,6 +589,8 @@ function DetailModal({ row, onClose, onCancelled }: { row: IdentifierRow; onClos
           <div><p className="text-xs text-docid-muted">Criado em</p><p className="font-medium">{new Date(detail.createdAt).toLocaleString("pt-AO")}</p></div>
         </div>
         {detail.document && <div className="rounded-lg border border-docid-border bg-docid-surface-low p-3"><p className="text-xs text-docid-muted mb-1">Documento associado</p><p className="text-sm font-medium">{detail.document.filename}</p></div>}
+        <QrAuthenticity identifier={detail.identifier}
+          disabledReason={detail.status === "cancelled" ? "Um identificador cancelado não tem QR." : undefined} />
         <HistorySection identifierId={detail.id} />
         {showCancel && (
           <div className="rounded-lg border border-docid-error/30 bg-docid-error/10 p-4 space-y-3">

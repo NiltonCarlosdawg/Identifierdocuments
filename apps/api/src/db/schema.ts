@@ -177,6 +177,12 @@ export const identifiers = pgTable("identifiers", {
   origin: text("origin", { enum: ["digital", "physical"] }).notNull().default("digital"),
   createdBy: uuid("created_by").references(() => users.id),
   createdAt: timestamp("created_at").notNull().defaultNow(),
+  // QR de autenticidade (migração 0038): revogação e substituição (semana 3)
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  revokedReason: text("revoked_reason"),
+  revokedReasonPublic: boolean("revoked_reason_public").notNull().default(false),
+  revokedBy: uuid("revoked_by").references(() => users.id),
+  supersededBy: text("superseded_by"),
 }, (t) => ({ indexes: [
   index("identifiers_tenant_idx").on(t.tenantId),
   index("identifiers_status_idx").on(t.status),
@@ -605,3 +611,18 @@ export const signingKeys = pgTable("signing_keys", {
   compromisedAt: timestamp("compromised_at", { withTimezone: true }),
   compromisedNote: text("compromised_note"),
 });
+
+/** Cada QR emitido (migração 0038). Um reemitido não apaga o anterior: pode já estar impresso. */
+export const identifierQrIssues = pgTable("identifier_qr_issues", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => organizations.id),
+  identifierId: uuid("identifier_id").notNull().references(() => identifiers.id),
+  payload: text("payload").notNull(),
+  sigSha256: text("sig_sha256").notNull().unique(),
+  kid: text("kid").notNull().references(() => signingKeys.kid),
+  issuedAt: timestamp("issued_at", { withTimezone: true }).notNull().defaultNow(),
+  issuedBy: uuid("issued_by").references(() => users.id),
+  replacedAt: timestamp("replaced_at", { withTimezone: true }),
+}, (t) => ({ indexes: [
+  index("identifier_qr_issues_identifier_idx").on(t.identifierId, t.issuedAt),
+] }) );

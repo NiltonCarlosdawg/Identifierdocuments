@@ -1,0 +1,130 @@
+import { useEffect, useState } from "react";
+import QRCode from "qrcode";
+import { api } from "../../infrastructure/di/container";
+import { mapError } from "../../shared/errors/mapError";
+import { useAuthStore } from "../stores/authStore";
+import { Copy, Download, Printer, QrCode, RefreshCw } from "lucide-react";
+
+/** Resposta de POST /identifiers/:identifier/qr (API, qr-issue.service). */
+interface QrView { identifier: string; payload: string; url: string; kid: string; issuedAt: string; reissued: boolean }
+
+/** Correcção de erros M: aguenta papel amarrotado ou um pouco sujo sem aumentar muito o QR. */
+const QR_OPTS = { errorCorrectionLevel: "M" as const, margin: 2 };
+
+function download(href: string, filename: string) {
+  const a = document.createElement("a");
+  a.href = href; a.download = filename; a.click();
+}
+
+/** Etiqueta para imprimir: o QR com o identificador por baixo, com 3 cm de lado. */
+function printLabel(svg: string, identifier: string) {
+  const frame = document.createElement("iframe");
+  frame.style.position = "fixed"; frame.style.width = "0"; frame.style.height = "0"; frame.style.border = "0";
+  document.body.appendChild(frame);
+  const doc = frame.contentDocument!;
+  doc.open();
+  doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>${identifier}</title><style>
+    @page { margin: 10mm; } body { margin: 0; font-family: Arial, sans-serif; }
+    .label { width: 34mm; text-align: center; } .label svg { width: 30mm; height: 30mm; }
+    .id { font: 600 7pt ui-monospace, Consolas, monospace; margin-top: 1mm; word-break: break-all; }
+    .hint { font-size: 5.5pt; color: #444; margin-top: 0.5mm; }
+  </style></head><body><div class="label">${svg}<div class="id">${identifier.replace(/[<>&]/g, "")}</div>
+  <div class="hint">Verificar em docid.milvendas.ao/v</div></div></body></html>`);
+  doc.close();
+  frame.contentWindow!.focus();
+  setTimeout(() => { frame.contentWindow!.print(); setTimeout(() => frame.remove(), 1000); }, 100);
+}
+
+/**
+ * QR de autenticidade de um identificador: emite-o na primeira vez (precisa de rede: a chave de
+ * assinatura nunca sai do servidor) e permite copiar, descarregar, imprimir e, ao administrador,
+ * reemitir.
+ */
+export function QrAuthenticity({ identifier, disabledReason }: { identifier: string; disabledReason?: string }) {
+  const isAdmin = useAuthStore(s => s.user?.roles?.includes("ORG_ADMIN") ?? false);
+  const [qr, setQr] = useState<QrView | null>(null);
+  const [svg, setSvg] = useState("");
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    if (!qr) { setSvg(""); return; }
+    QRCode.toString(qr.url, { ...QR_OPTS, type: "svg" }).then(s => { if (alive) setSvg(s); });
+    return () => { alive = false; };
+  }, [qr]);
+
+  const load = async (reissue = false) => {
+    if (reissue && !confirm("Reemitir o QR? O QR actual continua válido (pode já estar impresso), mas passa a ser mostrado o novo.")) return;
+    setBusy(reissue ? "reissue" : "load"); setError("");
+    try {
+      const path = `/identifiers/${encodeURIComponent(identifier)}/qr${reissue ? "/reissue" : ""}`;
+      const res = await api.post<{ data: QrView }>(path, {});
+      setQr(res.data);
+    } catch (err: any) {
+      const code = err?.code ?? err?.body?.error?.code;
+      setError(code === "QR_DISABLED"
+        ? "O QR de autenticidade ainda não está activo neste servidor."
+        : mapError(err, "Não foi possível obter o QR. É preciso estar ligado à internet."));
+    } finally { setBusy(""); }
+  };
+
+  const copyLink = async () => {
+    if (!qr) return;
+    await navigator.clipboard.writeText(qr.url);
+    setCopied(true); setTimeout(() => setCopied(false), 2000);
+  };
+
+  const downloadPng = async () => {
+    if (!qr) return;
+    download(await QRCode.toDataURL(qr.url, { ...QR_OPTS, width: 600 }), `${identifier}-qr.png`);
+  };
+
+  const downloadSvg = () => {
+    if (!svg) return;
+    const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+    download(url, `${identifier}-qr.svg`);
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  };
+
+  return (
+    <div className="rounded-lg border border-docid-border bg-docid-surface-low p-4" data-testid="qr-authenticity">
+      <div className="mb-2 flex items-center gap-2">
+        <QrCode className="h-4 w-4 text-docid-primary-soft" />
+        <p className="text-sm font-semibold text-docid-text">QR de autenticidade</p>
+      </div>
+      {!qr && (
+        <>
+          <p className="mb-3 text-xs text-docid-muted">
+            Qualquer pessoa confirma com o telemóvel que este documento foi emitido pela sua organização, e se continua válido. O QR não mostra o conteúdo.
+          </p>
+          {disabledReason
+            ? <p className="text-xs text-docid-muted">{disabledReason}</p>
+            : <button onClick={() => load()} disabled={!!busy} className="docid-button-secondary" data-testid="qr-load">
+                <QrCode className="h-4 w-4" /> {busy ? "A preparar…" : "Mostrar QR"}
+              </button>}
+        </>
+      )}
+      {error && <p className="mt-2 text-xs text-docid-error">{error}</p>}
+      {qr && (
+        <div className="flex flex-wrap items-start gap-4">
+          <div className="rounded-md bg-white p-1" style={{ width: 148, height: 148 }}
+            aria-label={`QR de autenticidade de ${identifier}`} data-testid="qr-image"
+            dangerouslySetInnerHTML={{ __html: svg }} />
+          <div className="min-w-[200px] flex-1 space-y-2">
+            <p className="font-mono text-xs text-docid-text">{qr.identifier}</p>
+            <p className="text-xs text-docid-muted">Emitido em {new Date(qr.issuedAt).toLocaleString("pt-AO")}. Imprima-o com pelo menos 2,5 cm de lado.</p>
+            <div className="flex flex-wrap gap-2">
+              <button onClick={() => printLabel(svg, qr.identifier)} disabled={!svg} className="docid-button-secondary"><Printer className="h-4 w-4" /> Imprimir etiqueta</button>
+              <button onClick={downloadPng} className="docid-button-secondary"><Download className="h-4 w-4" /> PNG</button>
+              <button onClick={downloadSvg} disabled={!svg} className="docid-button-secondary"><Download className="h-4 w-4" /> SVG</button>
+              <button onClick={copyLink} className="docid-button-secondary"><Copy className="h-4 w-4" /> {copied ? "Copiado" : "Copiar ligação"}</button>
+              {isAdmin && <button onClick={() => load(true)} disabled={!!busy} className="docid-button-secondary" title="Ex.: chave de assinatura comprometida"><RefreshCw className="h-4 w-4" /> {busy === "reissue" ? "A reemitir…" : "Reemitir"}</button>}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
