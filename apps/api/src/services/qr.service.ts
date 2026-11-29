@@ -98,7 +98,8 @@ export function signingKeyFromPem(pem: string, passphrase?: string): SigningKey 
   if (privateKey.asymmetricKeyType !== "ec" || privateKey.asymmetricKeyDetails?.namedCurve !== "prime256v1") {
     throw new Error("A chave do QR tem de ser ECDSA P-256");
   }
-  const publicKey = createPublicKey(privateKey);
+  // A partir da JWK privada (os tipos recentes do Node já não aceitam o KeyObject privado aqui).
+  const publicKey = createPublicKey({ key: privateKey.export({ format: "jwk" }), format: "jwk" });
   const kidBytes = kidOf(publicKey);
   return { kid: b64url(kidBytes), kidBytes, privateKey, publicKey };
 }
