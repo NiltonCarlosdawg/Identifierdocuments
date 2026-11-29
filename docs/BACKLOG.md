@@ -875,6 +875,21 @@ aplicadas posteriormente a itens aqui marcados como completos)*
 
 ---
 
+## FASE 22 — Plano 2027, Fase 1 *(Dezembro de 2026 a Fevereiro de 2027)*
+> Plano: "DocID: plano de evolução 2027"; análise técnica de 29/11/2026.
+
+- [x] **P0** Cópias de segurança diárias, encriptadas e fora do servidor (Backblaze B2), com teste
+  de reposição mensal automático e alerta se falharem ou se atrasarem. Antes não havia nenhuma
+  cópia válida: o `pg_dump` falhava nas tabelas com RLS forçado (política `backup_read`, migração 0036)
+- [ ] **P0** QR de autenticidade (COSE + base45), página pública `/v/<identificador>`, estado
+  "revogado", verificação sem internet no desktop
+- [ ] **P1** Data de validade nos documentos e aviso de "documento a expirar"
+- [ ] **P1** Avisos por WhatsApp (API oficial do WhatsApp Business)
+- [ ] **P2** Página pública de estado do serviço (90 dias)
+- [ ] **P2** Tirar o texto "Mischief Games" do componente do rodapé do site
+
+---
+
 ## FASE 21 — Documentos, Perfis e IA *(27–28/11/2026, PRs #33–#35)*
 
 - [x] **P0** Tela de Documentos redesenhada: lista e painel lateral, que ocupam o espaço livre

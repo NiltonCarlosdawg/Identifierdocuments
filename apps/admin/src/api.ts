@@ -58,6 +58,8 @@ export type ServiceStatus = {
   actions: Array<{ ts: string; reason: string | null }>;
   maintenanceUntil: string | null;
   restartPending: boolean;
+  backup: { ts: string; file: string; bytes: number; offsite: boolean } | null;
+  restoreTest: { ts: string; source: string; tables: number; rows: number } | null;
   metrics: Array<{ ts: string; rssMb: number; cpuPct: number; requests: number; errors5xx: number; logErrors: number; queueWaiting: number | null; errorRoutes: Record<string, number> }>;
 };
 

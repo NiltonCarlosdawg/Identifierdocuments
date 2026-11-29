@@ -219,6 +219,12 @@ function ServiceStatusPanel({ token }: { token: string }) {
         <div className="kpi"><small>Disponibilidade 24 h</small><strong>{pct(s.uptime.last24h)}</strong><small>30 dias: {pct(s.uptime.last30d)}</small></div>
         <div className="kpi"><small>Resposta do /health (24 h)</small><strong>{s.latencyMs24h.p50 ?? "—"} ms</strong><small>p95: {s.latencyMs24h.p95 ?? "—"} ms</small></div>
         <div className="kpi"><small>Erros 24 h</small><strong>{s.last24h.errors5xx}</strong><small>5xx em {s.last24h.requests.toLocaleString("pt-AO")} pedidos · {s.last24h.logErrors} no log</small></div>
+        <div className={`kpi ${!s.backup || !s.backup.offsite || Date.now() - new Date(s.backup.ts).getTime() > 26 * 3600_000 ? "state-unknown" : "state-up"}`} data-testid="service-backup">
+          <small>Cópia de segurança</small>
+          <strong>{s.backup ? fmtTime(s.backup.ts) : "Nenhuma"}</strong>
+          <small>{s.backup ? `${(s.backup.bytes / 1048576).toFixed(1)} MB · ${s.backup.offsite ? "no B2" : "só no servidor"}` : "configurar scripts/backup.sh"}
+            {" · "}reposição testada: {s.restoreTest ? fmtTime(s.restoreTest.ts) : "nunca"}</small>
+        </div>
         <div className="kpi"><small>Agora</small><strong>{last ? `${last.rssMb} MB` : "—"}</strong><small>{last ? `CPU ${last.cpuPct}% · fila ${last.queueWaiting ?? "sem Redis"}` : "sem métricas"}</small></div>
       </div>
       <div className="row-actions" data-testid="service-actions">
