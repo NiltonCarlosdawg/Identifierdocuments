@@ -24,7 +24,23 @@ e base45. Os dados vão depois do `#`, por isso não chegam ao servidor nos pedi
 | 6 | Momento em que o QR foi emitido (segundos desde 1970) |
 | 7 | Título visível (opcional, por categoria) |
 
-Tamanho medido: 247 caracteres de dados sem título, QR versão 12 (65 × 65 módulos).
+Tamanho medido: 247 caracteres de dados sem título. A biblioteca do desktop (`qrcode`) usa o modo
+de bytes no endereço e o alfanumérico nos dados: o QR fica na versão 10 (57 × 57 módulos) e lê-se
+numa imagem de 120 px (cerca de 2,5 cm a baixa resolução).
+
+## Emitir (semana 2)
+
+- `POST /identifiers/:identifier/qr` devolve o QR do identificador e emite-o na primeira vez. Quem
+  pode ver o identificador pode obter o QR (mesmas regras de `GET /identifiers/:identifier`).
+  Um identificador cancelado ou revogado é recusado (409), e sem chave a resposta é 503 `QR_DISABLED`.
+- `POST /identifiers/:identifier/qr/reissue` só para o administrador: cria outro QR. O anterior
+  continua válido, porque pode já estar impresso.
+- Cada QR fica em `identifier_qr_issues` (migração 0038), com o SHA-256 da assinatura, e a
+  auditoria regista `QR_ISSUED` ou `QR_REISSUED`.
+- Desktop: secção "QR de autenticidade" nos detalhes do identificador e no painel do documento,
+  com Imprimir etiqueta (3 cm), PNG, SVG, Copiar ligação e Reemitir (administrador). A imagem é
+  desenhada no desktop, por isso a API não tem dependências novas. Um identificador emitido sem
+  rede recebe o QR quando a app volta a ter rede: a chave nunca sai do servidor.
 
 Código: `src/lib/base45.ts`, `src/lib/cbor.ts`, `src/lib/cose.ts` (sem dependências externas),
 `src/services/qr.service.ts`. Testes: `qr-primitives.test.ts` (RFC 9285 e um QR real da UE, cuja

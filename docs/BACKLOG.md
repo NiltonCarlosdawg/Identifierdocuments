@@ -884,7 +884,9 @@ aplicadas posteriormente a itens aqui marcados como completos)*
 - [ ] **P0** QR de autenticidade (COSE + base45), página pública de verificação, estado
   "revogado", verificação sem internet. Semana 1 feita: CBOR, COSE_Sign1 ES256 e base45 sem
   dependências, chaves da plataforma (`signing_keys`, migração 0037, `scripts/qr-keygen.mjs`),
-  `GET /public/keys`; testado com um QR real da UE (`docs/QR_AUTENTICIDADE.md`)
+  `GET /public/keys`; testado com um QR real da UE (`docs/QR_AUTENTICIDADE.md`). Semana 2 feita:
+  QR por identificador (`identifier_qr_issues`, migração 0038), reemissão pelo administrador e o QR
+  no desktop (imprimir, PNG, SVG, copiar); domínio decidido: `docid.milvendas.ao/v`
 - [ ] **P1** Data de validade nos documentos e aviso de "documento a expirar"
 - [ ] **P1** Avisos por WhatsApp (API oficial do WhatsApp Business)
 - [ ] **P2** Página pública de estado do serviço (90 dias)
