@@ -17,6 +17,19 @@ export interface ReleaseNotes {
 
 export const CHANGELOG: ReleaseNotes[] = [
   {
+    version: "1.2.12",
+    date: "2026-11-30",
+    summary: "QR de autenticidade: qualquer pessoa confirma com o telemóvel que um documento é verdadeiro.",
+    features: [
+      "Novo QR de autenticidade nos detalhes de cada identificador e no painel do documento: mostrar, imprimir uma etiqueta de 3 cm, descarregar em PNG ou SVG e copiar a ligação.",
+      "Quem ler o QR com o telemóvel abre docid.milvendas.ao/v e vê se o documento é válido, a organização que o emitiu, o tipo e as datas. O conteúdo nunca é mostrado.",
+      "Quem recebeu o documento em ficheiro pode confirmar na mesma página que é igual ao registado. O ficheiro não sai do aparelho de quem verifica.",
+      "Administradores: revogar um documento (quem ler o QR passa a ver \"revogado\"), indicar o documento que o substitui e reemitir o QR.",
+      "Esta janela: depois de cada actualização mostra o que mudou, e pode voltar a abri-la em Novidades, no menu do seu nome.",
+    ],
+    fixes: [],
+  },
+  {
     version: "1.2.11",
     date: "2026-11-29",
     summary: "Mais controlo sobre as sessões abertas.",
