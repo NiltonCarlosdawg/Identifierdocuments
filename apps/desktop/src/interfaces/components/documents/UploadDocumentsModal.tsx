@@ -7,6 +7,7 @@ import { useQueueStore } from "../../stores/queueStore";
 import ClassifierSuggestion from "../ClassifierSuggestion";
 import type { ClassifierResult } from "../../hooks/useClassifier";
 import { Upload } from "lucide-react";
+import { stampQr } from "../../../shared/pdfStamp";
 
 /** Anexar documentos a identificadores (vários de uma vez, ou anexos ao mesmo documento). */
 interface UploadRow {
@@ -24,6 +25,9 @@ type UploadMode = "batch" | "attachments";
 export default function UploadModal({ onClose, onDone, initialPath = "", initialIdentifier = "" }: { onClose: () => void; onDone: () => void | Promise<void>; initialPath?: string; initialIdentifier?: string }) {
   const isTauri = sync.isAvailable();
   const [mode, setMode] = useState<UploadMode>("batch");
+  // QR de autenticidade carimbado nos PDF (opcional, desligado por omissão: um PDF carimbado já
+  // não é o ficheiro original).
+  const [stamp, setStamp] = useState(false);
   const [rows, setRows] = useState<UploadRow[]>(() => {
     if (!initialPath) return [];
     return [{
@@ -124,6 +128,30 @@ export default function UploadModal({ onClose, onDone, initialPath = "", initial
   const uploadOne = async (row: UploadRow, uploadMode: "attach" | "attachment") => {
     const identifier = (mode === "attachments" ? sharedIdentifier : row.identifier).trim();
     if (!identifier) throw new Error("Identificador em falta.");
+
+    if (stamp && uploadMode === "attach" && /\.pdf$/i.test(row.filename)) {
+      // O QR vem do servidor (a chave nunca sai de lá): o carimbo precisa de rede.
+      let url: string;
+      try {
+        url = (await api.post<{ data: { url: string } }>(`/identifiers/${encodeURIComponent(identifier)}/qr`, {})).data.url;
+      } catch (err: any) {
+        if (isNetworkError(err)) throw new Error("Sem rede: o carimbo do QR precisa de ligação. Desligue a opção para guardar o ficheiro na fila.");
+        throw err;
+      }
+      let original: ArrayBuffer | Uint8Array;
+      if (row.path) {
+        const { invoke } = await import("@tauri-apps/api/core");
+        original = await invoke<ArrayBuffer>("read_local_pdf", { path: row.path });
+      } else if (row.file) {
+        original = await row.file.arrayBuffer();
+      } else throw new Error("Ficheiro em falta.");
+      const stamped = await stampQr(original, url, identifier);
+      const fd = new FormData();
+      fd.append("identifier", identifier);
+      fd.append("file", new File([new Uint8Array(stamped)], row.filename, { type: "application/pdf" }));
+      await api.post("/documents/attach", fd);
+      return { status: "ok" as const };
+    }
 
     if (isTauri && row.path) {
       try {
@@ -227,6 +255,15 @@ export default function UploadModal({ onClose, onDone, initialPath = "", initial
             <input value={sharedIdentifier} onChange={e => setSharedIdentifier(e.target.value)} className="docid-input w-full font-mono" placeholder="Ex: VL-PROP-2026-0725-001" />
             <p className="mt-1 text-[11px] text-docid-muted">Requer documento principal já associado. Estes ficheiros serão anexos.</p>
           </div>
+        )}
+
+        {mode === "batch" && (
+          <label className="flex items-start gap-2 text-sm text-docid-text">
+            <input type="checkbox" checked={stamp} onChange={e => setStamp(e.target.checked)} className="mt-0.5" data-testid="upload-stamp-qr" />
+            <span>Carimbar o QR de autenticidade nos PDF
+              <span className="block text-[11px] text-docid-muted">No canto inferior direito da primeira página. O ficheiro registado passa a ser o PDF carimbado. Precisa de rede.</span>
+            </span>
+          </label>
         )}
 
         {isTauri ? (

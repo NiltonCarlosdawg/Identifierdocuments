@@ -58,7 +58,7 @@ jobs:
       - name: Typecheck
         run: bunx tsc --noEmit
       - name: Unit tests
-        run: bun test src/__tests__/classifier-cache.test.ts src/__tests__/notification.service.test.ts src/__tests__/document-tags.test.ts src/__tests__/document-tags-route.test.ts src/__tests__/access-decision.test.ts src/__tests__/attachment-admin.test.ts src/__tests__/migrate-fresh.test.ts src/__tests__/auth-lookup.integration.test.ts src/__tests__/rls-coverage.integration.test.ts src/__tests__/rls-app-role.integration.test.ts src/__tests__/session-hardening.test.ts src/__tests__/cors-origins.test.ts src/__tests__/identifier-prefix.test.ts src/__tests__/identifier-match.test.ts src/__tests__/identifier-date.test.ts src/__tests__/email-notifications.test.ts src/__tests__/license-enforcement.test.ts src/__tests__/license.integration.test.ts src/__tests__/license-flow.test.ts src/__tests__/license-unified.test.ts src/__tests__/license-suspended.test.ts src/__tests__/subscription-checks.test.ts src/__tests__/reminders.test.ts src/__tests__/lease-budget.test.ts src/__tests__/monitor-watchdog.test.ts src/__tests__/monitoring.test.ts src/__tests__/monitoring-actions.test.ts src/__tests__/backup.test.ts src/__tests__/qr-primitives.test.ts src/__tests__/qr-service.test.ts src/__tests__/qr-issue.test.ts src/__tests__/qr-verify.test.ts src/__tests__/session-revocation.test.ts
+        run: bun test src/__tests__/classifier-cache.test.ts src/__tests__/notification.service.test.ts src/__tests__/document-tags.test.ts src/__tests__/document-tags-route.test.ts src/__tests__/access-decision.test.ts src/__tests__/attachment-admin.test.ts src/__tests__/migrate-fresh.test.ts src/__tests__/auth-lookup.integration.test.ts src/__tests__/rls-coverage.integration.test.ts src/__tests__/rls-app-role.integration.test.ts src/__tests__/session-hardening.test.ts src/__tests__/cors-origins.test.ts src/__tests__/identifier-prefix.test.ts src/__tests__/identifier-match.test.ts src/__tests__/identifier-date.test.ts src/__tests__/email-notifications.test.ts src/__tests__/license-enforcement.test.ts src/__tests__/license.integration.test.ts src/__tests__/license-flow.test.ts src/__tests__/license-unified.test.ts src/__tests__/license-suspended.test.ts src/__tests__/subscription-checks.test.ts src/__tests__/reminders.test.ts src/__tests__/lease-budget.test.ts src/__tests__/monitor-watchdog.test.ts src/__tests__/monitoring.test.ts src/__tests__/monitoring-actions.test.ts src/__tests__/backup.test.ts src/__tests__/qr-primitives.test.ts src/__tests__/qr-service.test.ts src/__tests__/qr-issue.test.ts src/__tests__/qr-verify.test.ts src/__tests__/qr-offline-interop.test.ts src/__tests__/session-revocation.test.ts
 
   desktop:
     name: Desktop (typecheck + unit tests)
@@ -150,6 +150,9 @@ jobs:
         working-directory: apps/api
         # NODE_ENV=test desliga os limites de pedidos (o teste cria organizações e faz vários logins).
         run: |
+          # Chave de teste dos QR de autenticidade (verify-qr.spec.ts).
+          export QR_SIGNING_KEY_FILE=/tmp/qr-e2e/qr-signing.pem QR_SIGNING_KEY_PASSPHRASE=e2e-only-passphrase-0123456789
+          node scripts/qr-keygen.mjs
           PORT=3002 NODE_ENV=test ALLOW_PUBLIC_ONBOARDING=true nohup bun src/index.ts > /tmp/api.log 2>&1 &
           for i in $(seq 1 30); do curl -fs http://127.0.0.1:3002/health && exit 0; sleep 1; done
           cat /tmp/api.log; exit 1

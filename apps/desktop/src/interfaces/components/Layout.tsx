@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { Outlet, NavLink, useNavigate, useLocation } from "react-router-dom";
 import { useAuthStore } from "../stores/authStore";
 import { useAppConfigStore } from "../stores/configStore";
-import { LayoutDashboard, FileText, Fingerprint, CheckSquare, Users, UserPlus, Cog, History, Scan, CloudOff, Search, Menu, LogOut, User, Shield, RefreshCw, Loader2, CheckCircle2, AlertCircle, Sparkles } from "lucide-react";
+import { LayoutDashboard, FileText, Fingerprint, CheckSquare, Users, UserPlus, Cog, History, Scan, CloudOff, Search, Menu, LogOut, User, Shield, RefreshCw, Loader2, CheckCircle2, AlertCircle, Sparkles, ShieldCheck } from "lucide-react";
 import OfflineQueuePanel, { OfflineQueueBadge } from "./OfflineQueuePanel";
 import WriteQueuePanel, { WriteQueueBadge } from "./WriteQueuePanel";
 import NotificationBell from "./NotificationBell";
@@ -11,6 +11,7 @@ import LicenseBanner from "./LicenseBanner";
 import WhatsNewDialog from "./WhatsNewDialog";
 import { markSeen, notesToShow, readLastSeen } from "../../shared/whatsNew";
 import { CHANGELOG, type ReleaseNotes } from "../../content/changelog";
+import { refreshTrust } from "../../infrastructure/qr/qrTrust";
 import { useSyncStatus, syncStatusLabel } from "../hooks/useSyncStatus";
 import { useQueueStore } from "../stores/queueStore";
 
@@ -24,6 +25,7 @@ const navItems = [
   { to: "/roles", label: "Permissões", icon: Shield, roles: ["ORG_ADMIN"] },
   { to: "/auditoria", label: "Auditoria", icon: History, roles: ["ORG_ADMIN"] },
   { to: "/digitalizar", label: "Digitalizar", icon: Scan },
+  { to: "/verificar", label: "Verificar QR", icon: ShieldCheck },
   { to: "/configuracoes", label: "Configurações", icon: Cog },
 ];
 
@@ -38,6 +40,8 @@ export default function Layout() {
   const navigate = useNavigate();
   const visibleNav = navItems.filter(item => !item.roles || item.roles.some(r => user?.roles.includes(r)));
   const [menuOpen, setMenuOpen] = useState(false);
+  // Chaves e revogados dos QR guardados para verificar sem rede (Verificar QR).
+  useEffect(() => { void refreshTrust(); }, []);
   // Novidades: abre sozinha na primeira vez depois de uma actualização (shared/whatsNew.ts).
   const [whatsNew, setWhatsNew] = useState<ReleaseNotes[] | null>(() => {
     const notes = notesToShow(readLastSeen(), __APP_VERSION__);
