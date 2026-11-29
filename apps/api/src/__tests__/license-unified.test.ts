@@ -1,6 +1,6 @@
 /** Licença unificada (29/11/2026): updateLicense é o único caminho, e escreve em organizations. */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "../db";
 import { withTenant } from "../db/withTenant";
 import { auditLogs, licenses, organizations, plans } from "../db/schema";
@@ -53,18 +53,22 @@ describe("updateLicense", () => {
 
   test("audita antes e depois, e a suspensão tem efeito logo no licenseGuard (sem esperar pela cache)", async () => {
     expect((await getTenantLicense(orgId))!.canWrite).toBe(true); // fica em cache
-    await update({ status: "suspended" });
-    const info = await getTenantLicense(orgId);
-    expect(info!.state).toBe("suspended");
-    expect(info!.canWrite).toBe(false);
+    try {
+      await update({ status: "suspended" });
+      const info = await getTenantLicense(orgId);
+      expect(info!.state).toBe("suspended");
+      expect(info!.canWrite).toBe(false);
 
-    const rows = await withTenant(orgId, (tx) => tx.select().from(auditLogs)
-      .where(and(eq(auditLogs.tenantId, orgId), eq(auditLogs.action, "LICENSE_UPDATED"))));
-    const last = JSON.parse(rows.at(-1)!.metadata!);
-    expect(last.source).toBe("test");
-    expect(last.before.status).toBe("active");
-    expect(last.after.status).toBe("suspended");
-    await update({ status: "active" });
+      const [row] = await withTenant(orgId, (tx) => tx.select().from(auditLogs)
+        .where(and(eq(auditLogs.tenantId, orgId), eq(auditLogs.action, "LICENSE_UPDATED")))
+        .orderBy(desc(auditLogs.createdAt)).limit(1));
+      const last = JSON.parse(row.metadata!);
+      expect(last.source).toBe("test");
+      expect(last.before.status).toBe("active");
+      expect(last.after.status).toBe("suspended");
+    } finally {
+      await update({ status: "active" });
+    }
   });
 
   test("recusa pedidos vazios ou com validUntil e extendDays ao mesmo tempo", async () => {
@@ -73,8 +77,9 @@ describe("updateLicense", () => {
   });
 
   test("sem o GUC da plataforma, a base de dados continua a recusar a alteração (LIC02)", async () => {
+    const other = (await org()).licenseStatus === "suspended" ? "active" : "suspended"; // tem de mudar para o trigger actuar
     await expect(withTenant(orgId, (tx) => tx.update(organizations)
-      .set({ licenseStatus: "suspended" }).where(eq(organizations.id, orgId)))).rejects.toThrow();
+      .set({ licenseStatus: other }).where(eq(organizations.id, orgId)))).rejects.toThrow();
   });
 });
 
