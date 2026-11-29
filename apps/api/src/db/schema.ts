@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, integer, boolean, timestamp, jsonb, uniqueIndex, index, primaryKey } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, integer, boolean, timestamp, jsonb, uniqueIndex, index, primaryKey, bigserial, real } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
 
 export const plans = pgTable("plans", {
@@ -558,3 +558,39 @@ export const emailLogs = pgTable("email_logs", {
 }, (t) => ({ indexes: [
   index("email_logs_tenant_created_idx").on(t.tenantId, t.createdAt),
 ] }) );
+
+/* ───────── Monitorização própria (migração 0034; só a plataforma: app.platform_admin) ───────── */
+
+/** Medição do /health feita pelo watchdog a cada minuto. */
+export const serviceProbes = pgTable("service_probes", {
+  ts: timestamp("ts", { withTimezone: true }).primaryKey(),
+  ok: boolean("ok").notNull(),
+  ms: integer("ms").notNull(),
+});
+
+/** Passagens em baixo/em cima, reinícios, arranques da API e alertas enviados. */
+export const serviceEvents = pgTable("service_events", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  ts: timestamp("ts", { withTimezone: true }).notNull(),
+  kind: text("kind", { enum: ["down", "up", "restart", "start", "alert"] }).notNull(),
+  reason: text("reason"),
+  durationS: integer("duration_s"),
+  maintenance: boolean("maintenance").notNull().default(false),
+}, (t) => ({ indexes: [
+  uniqueIndex("service_events_ts_kind_key").on(t.ts, t.kind),
+  index("service_events_ts_idx").on(t.ts),
+] }) );
+
+/** Métricas da API por minuto. */
+export const serviceMetrics = pgTable("service_metrics", {
+  ts: timestamp("ts", { withTimezone: true }).primaryKey(),
+  uptimeS: integer("uptime_s").notNull(),
+  rssMb: integer("rss_mb").notNull(),
+  heapMb: integer("heap_mb").notNull(),
+  cpuPct: real("cpu_pct").notNull(),
+  requests: integer("requests").notNull(),
+  errors5xx: integer("errors_5xx").notNull(),
+  logErrors: integer("log_errors").notNull(),
+  queueWaiting: integer("queue_waiting"),
+  errorRoutes: jsonb("error_routes").notNull().default({}),
+});

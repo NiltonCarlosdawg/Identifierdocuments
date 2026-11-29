@@ -16,6 +16,14 @@ exec 9>watchdog.lock; flock -n 9 || exit 0
 log() { printf '%s %s\n' "$(date -Is)" "$*" >> "$WATCHLOG"; }
 alive() { [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; }
 healthy() { curl -fs -m 5 -o /dev/null "http://127.0.0.1:$PORT/health"; }
+# probe: mede o /health e deixa o tempo de resposta (ms) em PROBE_MS; sucesso = HTTP 200.
+probe() {
+  local out; out=$(curl -s -m 5 -o /dev/null -w '%{http_code} %{time_total}' "http://127.0.0.1:$PORT/health" 2>/dev/null)
+  PROBE_MS=$(awk '{ printf "%d", $2 * 1000 }' <<< "${out:-000 0}")
+  [ "${out%% *}" = 200 ]
+}
+# Monitorização (scripts/monitor.sh): medições, eventos e alertas por ntfy/e-mail.
+observe() { [ -f scripts/monitor.sh ] && bash scripts/monitor.sh observe "$@" >/dev/null 2>&1; return 0; }
 
 # Rotação do log: acima de 50 MB guarda os últimos 10 MB em docid-api.log.1 e esvazia o
 # original no sítio (a API escreve em modo append, por isso continua sem reiniciar).
@@ -28,14 +36,16 @@ fi
 # senão a verificação diária das subscrições (BullMQ) deixava de correr sem ninguém notar.
 [ -f scripts/redis.sh ] && bash scripts/redis.sh ensure >/dev/null 2>&1
 
-if alive && healthy; then exit 0; fi
+if alive && probe; then observe ok "$PROBE_MS" none; exit 0; fi
 
 if alive; then
   sleep 10  # um health lento não chega para matar: segunda leitura antes de decidir
-  if healthy; then log "health recuperou sozinho"; exit 0; fi
+  if probe; then log "health recuperou sozinho"; observe ok "$PROBE_MS" none; exit 0; fi
+  REASON="pendurada (sem resposta ao /health em 2 tentativas)"
   log "pendurado (pid $(cat "$PIDFILE")) — a reiniciar"
   kill "$(cat "$PIDFILE")" 2>/dev/null; sleep 3; kill -9 "$(cat "$PIDFILE")" 2>/dev/null
 else
+  REASON="processo parado"
   log "em baixo — a arrancar"
 fi
 
@@ -44,4 +54,11 @@ fi
 setsid nohup node dist/index.js 9>&- >> docid-api.log 2>&1 < /dev/null &
 echo $! > "$PIDFILE"
 sleep 15
-if healthy; then log "ok (pid $(cat "$PIDFILE"))"; else log "FALHOU a arrancar — ver docid-api.log"; exit 1; fi
+if probe; then
+  log "ok (pid $(cat "$PIDFILE"))"
+  observe ok "$PROBE_MS" restart "$REASON"
+else
+  log "FALHOU a arrancar — ver docid-api.log"
+  observe fail 0 restart "$REASON; não arrancou (ver docid-api.log)"
+  exit 1
+fi

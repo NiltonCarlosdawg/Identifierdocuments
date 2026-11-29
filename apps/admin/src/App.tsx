@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { api, clearToken, friendlyError, getPlatformToken, getToken, setPlatformToken, setToken, type License, type Order, type Plan, type PlatformLicense, type PlatformLicensePatch, type Tenant } from "./api";
+import { api, clearToken, friendlyError, getPlatformToken, getToken, setPlatformToken, setToken, type License, type Order, type Plan, type PlatformLicense, type PlatformLicensePatch, type ServiceStatus, type Tenant } from "./api";
 
 type Tab = "orders" | "plans" | "tenants" | "licenses" | "platform";
 
@@ -170,6 +170,74 @@ function Licenses() {
   );
 }
 
+const SERVICE_STATES: Record<string, string> = { up: "Em funcionamento", down: "Em baixo", unknown: "Sem dados recentes" };
+const fmtTime = (iso: string) => new Date(iso).toLocaleString("pt-AO", { dateStyle: "short", timeStyle: "short" });
+const fmtDuration = (s: number | null) => s == null ? "em curso"
+  : s < 3600 ? `${Math.max(1, Math.round(s / 60))} min` : `${Math.floor(s / 3600)} h ${String(Math.round((s % 3600) / 60)).padStart(2, "0")} min`;
+const pct = (v: number | null) => v == null ? "—" : `${v.toLocaleString("pt-AO", { maximumFractionDigits: 2 })}%`;
+
+/** Monitorização própria: o watchdog mede o /health a cada minuto; a API guarda as métricas. */
+function ServiceStatusPanel({ token }: { token: string }) {
+  const [s, setS] = useState<ServiceStatus | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let alive = true;
+    const load = () => api.serviceStatus(token)
+      .then((r) => { if (alive) { setS(r.data); setError(""); } })
+      .catch((e) => { if (alive) setError(friendlyError(e)); });
+    load();
+    const id = setInterval(load, 60_000);
+    return () => { alive = false; clearInterval(id); };
+  }, [token]);
+
+  if (error) return <p className="error">{error}</p>;
+  if (!s) return <p className="hint">A carregar o estado do serviço…</p>;
+  const lastHour = s.metrics.reduce((acc, m) => {
+    for (const [route, n] of Object.entries(m.errorRoutes || {})) acc[route] = (acc[route] ?? 0) + n;
+    return acc;
+  }, {} as Record<string, number>);
+  const last = s.metrics[s.metrics.length - 1];
+  return (
+    <section data-testid="service-status">
+      <h2>Estado do serviço</h2>
+      <div className="kpis">
+        <div className={`kpi state-${s.state}`}><small>API</small><strong data-testid="service-state">{SERVICE_STATES[s.state]}</strong>
+          <small>{s.state === "down" && s.since ? `desde ${fmtTime(s.since)}` : s.lastProbe ? `última medição ${fmtTime(s.lastProbe.ts)}` : "sem medições"}</small></div>
+        <div className="kpi"><small>Disponibilidade 24 h</small><strong>{pct(s.uptime.last24h)}</strong><small>30 dias: {pct(s.uptime.last30d)}</small></div>
+        <div className="kpi"><small>Resposta do /health (24 h)</small><strong>{s.latencyMs24h.p50 ?? "—"} ms</strong><small>p95: {s.latencyMs24h.p95 ?? "—"} ms</small></div>
+        <div className="kpi"><small>Erros 24 h</small><strong>{s.last24h.errors5xx}</strong><small>5xx em {s.last24h.requests.toLocaleString("pt-AO")} pedidos · {s.last24h.logErrors} no log</small></div>
+        <div className="kpi"><small>Agora</small><strong>{last ? `${last.rssMb} MB` : "—"}</strong><small>{last ? `CPU ${last.cpuPct}% · fila ${last.queueWaiting ?? "sem Redis"}` : "sem métricas"}</small></div>
+      </div>
+      {s.state === "unknown" && <p className="hint">Há mais de 3 minutos sem medições: o watchdog (cron do run.sh) ou o próprio servidor também parou. O UptimeRobot continua a ser o plano B para este caso.</p>}
+
+      <h3>Incidentes (30 dias)</h3>
+      {s.incidents.length === 0 ? <p className="hint">Sem incidentes.</p> : (
+        <table data-testid="service-incidents"><thead><tr><th>Início</th><th>Fim</th><th>Duração</th><th>Motivo</th></tr></thead>
+          <tbody>{s.incidents.map((i) => (
+            <tr key={i.start}><td>{fmtTime(i.start)}</td><td>{i.end ? fmtTime(i.end) : "—"}</td><td>{fmtDuration(i.durationS)}</td>
+              <td>{i.reason || "—"}{i.maintenance && <span className="badge">manutenção</span>}</td></tr>
+          ))}</tbody></table>
+      )}
+
+      <h3>Últimos arranques</h3>
+      {s.restarts.length === 0 ? <p className="hint">Sem registos.</p> : (
+        <table><thead><tr><th>Quando</th><th>Tipo</th><th>Motivo</th></tr></thead>
+          <tbody>{s.restarts.map((r) => (
+            <tr key={r.ts + r.kind}><td>{fmtTime(r.ts)}</td><td>{r.kind === "restart" ? "Reposta pelo watchdog" : "Arranque da API"}</td><td>{r.reason || "—"}</td></tr>
+          ))}</tbody></table>
+      )}
+
+      {Object.keys(lastHour).length > 0 && (<>
+        <h3>Rotas com erros 5xx (última hora)</h3>
+        <table><thead><tr><th>Rota</th><th>Erros</th></tr></thead>
+          <tbody>{Object.entries(lastHour).sort((a, b) => b[1] - a[1]).map(([route, n]) => (
+            <tr key={route}><td className="mono">{route}</td><td>{n}</td></tr>
+          ))}</tbody></table>
+      </>)}
+    </section>
+  );
+}
+
 function Platform() {
   const [token, setToken] = useState(getPlatformToken() || "");
   const [lookup, setLookup] = useState("");
@@ -214,6 +282,8 @@ function Platform() {
         <label>Consultar licença<input data-testid="platform-lookup" value={lookup} onChange={e => setLookup(e.target.value)} placeholder="DOCID-..." /></label>
         <button data-testid="platform-find" onClick={find} disabled={!token || !lookup.trim()}>Consultar</button>
       </div>
+      {rows && token && <ServiceStatusPanel token={token} />}
+      <h2>Licenças</h2>
       <table data-testid="platform-list"><thead><tr><th>Organização</th><th>Número</th><th>Estado</th><th>Validade</th><th>Dias</th><th>Utilizadores</th><th></th></tr></thead>
         <tbody>{(rows || []).map((l: PlatformLicense) => (
           <tr key={l.organizationId} data-testid="platform-row">

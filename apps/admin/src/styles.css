@@ -32,3 +32,12 @@ section { display: grid; gap: 12px; }
 
 .badge { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: 12px; background: #fff4d6; color: #7a4b00; }
 .hint { font-size: 13px; color: #9aa4b2; margin: 0 0 12px; max-width: 72ch; }
+
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.kpi { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 14px 16px; display: grid; gap: 4px; }
+.kpi strong { font-size: 20px; font-variant-numeric: tabular-nums; }
+.kpi small { margin: 0; }
+.kpi.state-up strong { color: #4ade80; }
+.kpi.state-down strong { color: #f87171; }
+.kpi.state-unknown strong { color: #fbbf24; }
+h3 { font-size: 14px; margin: 8px 0 0; color: #c9d1d9; }

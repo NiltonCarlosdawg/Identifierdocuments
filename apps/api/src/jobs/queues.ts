@@ -57,3 +57,15 @@ export async function tryEnqueueThumbnail(filePath: string, docId: string): Prom
     return false;
   }
 }
+
+/** Jobs à espera na fila de thumbnails (monitorização). null = sem Redis. */
+export async function queueWaitingCount(): Promise<number | null> {
+  const q = getThumbnailQueue();
+  if (!q) return null;
+  try {
+    const c = await q.getJobCounts("waiting", "delayed", "active");
+    return (c.waiting ?? 0) + (c.delayed ?? 0) + (c.active ?? 0);
+  } catch {
+    return null;
+  }
+}
