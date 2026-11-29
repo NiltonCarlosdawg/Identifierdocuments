@@ -823,7 +823,9 @@ aplicadas posteriormente a itens aqui marcados como completos)*
 - [x] **P0** Chave de encriptação local no cofre do sistema (Windows e macOS)
 - [x] **P0** CORS da app Windows (`http://tauri.localhost`)
 - [x] **P0** RLS com tenant vazio (`NULLIF`, migração 0024)
-- [ ] **P2** Cortar um token roubado antes de expirar (verificar `tokens_valid_after` em cada pedido)
+- [x] **P2** Cortar um token roubado antes de expirar: cada pedido verifica `tokens_valid_after` e se o
+  utilizador está activo (cache de 10 s, limpa na hora ao mudar a password ou desactivar);
+  `POST /auth/logout-all` e `POST /users/:id/revoke-sessions` (administrador, auditado)
 
 ---
 
@@ -908,7 +910,7 @@ aplicadas posteriormente a itens aqui marcados como completos)*
 | **15** | Painel de monitorização próprio | ✅ P0 e P1 completos — faltam as acções no painel (P2) e desligar o UptimeRobot quando houver paridade |
 | **16** | Subscrições, planos e licenças | ✅ Em produção — falta unificar as três peças de licenciamento e o pagamento automático |
 | **17** | Notificações por e-mail | ✅ Em produção — avisos de atenção e de licença, configuração simplificada |
-| **18** | Correcções de segurança 23/11 | ✅ Completo — falta cortar tokens roubados antes de expirarem |
+| **18** | Correcções de segurança 23/11 | ✅ Completo |
 | **19** | Correcções da validação código vs docs | ✅ Em produção (API) e na app 1.2.7 (desktop) |
 | **20** | Deploy, releases e E2E automáticos | ✅ Completo — instaladores verificados de hora a hora; faltam as assinaturas Windows e Apple |
 | **21** | Documentos, Perfis e IA | ✅ Em produção (desktop 1.2.10, API) |

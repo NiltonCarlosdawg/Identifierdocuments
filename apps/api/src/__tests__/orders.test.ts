@@ -278,8 +278,13 @@ describe("token de checkout", () => {
     expect(noAuth.status).toBe(401);
     expect(noAuth.body.error?.code).toBe("UNAUTHORIZED");
 
+    // Utilizador real: um token de um utilizador que não existe é recusado logo com 401.
+    const [member] = await withTenant(tenantId, (tx) => tx.insert(users).values({
+      tenantId, email: `orders-member-${RUN_ID}@test.docid`, passwordHash: "x", fullName: "Membro",
+      tokensValidAfter: new Date(Date.now() - 60_000),
+    }).returning());
     const memberToken = await new SignJWT({
-      userId: randomUUID(), tenantId, sectorId: null, roles: ["MEMBER"],
+      userId: member.id, tenantId, sectorId: null, roles: ["MEMBER"],
     })
       .setProtectedHeader({ alg: "HS256" })
       .setIssuedAt()

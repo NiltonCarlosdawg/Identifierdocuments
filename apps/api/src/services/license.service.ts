@@ -221,6 +221,7 @@ const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
  *  - conta do próprio utilizador (login, refresh, password, preferências);
  *  - marcar notificações como lidas;
  *  - registo de dispositivos;
+ *  - terminar as sessões de um utilizador (segurança);
  *  - sincronizar identificadores fiscais JÁ emitidos offline e devolver números não usados
  *    (recusá-los deixava faturas emitidas por registar e buracos na numeração legal);
  *  - endpoints da plataforma (autenticação própria).
@@ -229,6 +230,7 @@ const READ_ONLY_ALLOWED: RegExp[] = [
   /^\/auth\//,
   /^\/notifications\/[^/]+\/read$/,
   /^\/devices(?:\/[^/]+)*$/,
+  /^\/users\/[^/]+\/revoke-sessions$/, // cortar um computador perdido não pode esperar pela renovação
   /^\/identifiers\/(register-offline|register-offline-loose|release|force-release)$/,
   /^\/platform\//,
 ];
