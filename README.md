@@ -67,6 +67,11 @@ Em produção: API em `https://didall.milvendas.ao`, site, downloads e painel da
   `main`; o workflow *Build & Release* gera os instaladores, publica-os no site e só no
   fim os anuncia ao auto-update ([`apps/desktop/UPDATER.md`](apps/desktop/UPDATER.md)).
 - **CI:** typecheck e testes da API e do desktop, testes Rust (Linux e Windows) e E2E.
+- **Cópias de segurança:** `apps/api/scripts/backup.sh run` todos os dias (cron 03:15): base de
+  dados, ficheiros enviados e `.env`, encriptados (GPG, AES-256) e enviados para o Backblaze B2.
+  `backup.sh restore-test` no dia 1 de cada mês repõe a cópia mais recente do B2 numa base de dados
+  temporária e confere as linhas de cada tabela. Uma falha, ou uma cópia com mais de 26 h, gera um
+  alerta. A `BACKUP_PASSPHRASE` tem de estar guardada também fora do servidor.
 - **Monitorização:** o watchdog (`apps/api/run.sh`, cron a cada minuto) repõe a API se cair e
   chama `scripts/monitor.sh`, que mede o `/health` e avisa por ntfy, Telegram e e-mail quando a API cai,
   enquanto continuar em baixo (a cada 30 min) e quando volta. O histórico (disponibilidade a 30

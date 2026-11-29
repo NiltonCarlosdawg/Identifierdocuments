@@ -136,6 +136,11 @@ export async function requestRestart(by: string, dir = monitorDir()) {
   await recordAction(`reinício pedido no painel (${by})`);
 }
 
+/** Estado das cópias de segurança, escrito pelo scripts/backup.sh. */
+async function readJson(path: string): Promise<Record<string, unknown> | null> {
+  try { return JSON.parse(await readFile(path, "utf8")); } catch { return null; }
+}
+
 async function exists(path: string) {
   try { await readFile(path); return true; } catch { return false; }
 }
@@ -267,6 +272,8 @@ export async function getServiceStatus(now = new Date()) {
       restarts: restarts.map((r) => ({ ts: r.ts.toISOString(), kind: r.kind, reason: r.reason })),
       actions: actions.map((a) => ({ ts: a.ts.toISOString(), reason: a.reason })),
       maintenanceUntil: await getMaintenanceUntil(monitorDir(), now),
+      backup: await readJson(join(monitorDir(), "backup-last.json")),
+      restoreTest: await readJson(join(monitorDir(), "restore-test-last.json")),
       restartPending: await exists(join(monitorDir(), "restart-requested")),
       metrics: metrics.reverse().map((m) => ({
         ts: m.ts.toISOString(), rssMb: m.rssMb, cpuPct: m.cpuPct, requests: m.requests,

@@ -6,6 +6,8 @@
 #       Regista a medição do /health e, na passagem em cima → em baixo (ou de volta), um evento
 #       e um alerta. Enquanto continuar em baixo, repete o alerta a cada MONITOR_REALERT_MIN.
 #       Um reinício que resultou (a API voltou no mesmo minuto) gera só um aviso discreto.
+#   monitor.sh notify <urgent|info> <título> <mensagem>
+#       Envia um alerta pelos mesmos canais (usado pelo scripts/backup.sh). Respeita a manutenção.
 #   monitor.sh maintenance on [minutos] | off | status
 #       Em manutenção os eventos continuam a ser registados, mas não sai nenhum alerta.
 #
@@ -99,6 +101,19 @@ alert() { # level(urgent|info) title body
   fi
 }
 
+# Cópia de segurança atrasada (scripts/backup.sh escreve monitor/backup-last.json todos os dias).
+# Sem isto, uma cópia que deixa de correr (cron apagado, servidor mudado) não gera erro nenhum.
+check_backup_age() {
+  local last="$DIR/backup-last.json" flag="$DIR/backup-late-alerted" t age max
+  [ -f "$last" ] || return 0 # ainda não há cópias configuradas
+  t=$(now); max=$(( ${MONITOR_BACKUP_MAX_HOURS:-26} * 3600 ))
+  age=$(( t - $(stat -c %Y "$last") ))
+  if [ "$age" -le "$max" ]; then rm -f "$flag"; return 0; fi
+  [ -f "$flag" ] && [ $(( t - $(stat -c %Y "$flag") )) -lt 86400 ] && return 0 # um aviso por dia
+  touch "$flag"
+  alert urgent "Cópia de segurança do DocID atrasada" "A última cópia tem $(human "$age"). A cópia diária (scripts/backup.sh run, cron 03:15) não está a correr."
+}
+
 observe() {
   local result=$1 ms=$2 action=${3:-none} reason=${4:-} t
   t=$(now)
@@ -132,12 +147,13 @@ observe() {
 }
 
 case "${1:-}" in
-  observe) shift; observe "$@" ;;
+  observe) shift; observe "$@"; check_backup_age ;;
+  notify) shift; alert "${1:-info}" "${2:-$NAME}" "${3:-}" ;;
   maintenance)
     case "${2:-status}" in
       on) echo $(( $(now) + ${3:-60} * 60 )) > "$MAINT"; echo "manutenção até $(hm "$(cat "$MAINT")")" ;;
       off) rm -f "$MAINT"; echo "manutenção desligada" ;;
       *) if in_maintenance; then echo "em manutenção até $(hm "$(cat "$MAINT")")"; else echo "sem manutenção"; fi ;;
     esac ;;
-  *) echo "uso: monitor.sh observe <ok|fail> <ms> <none|restart> [motivo] | maintenance on [min]|off|status" >&2; exit 2 ;;
+  *) echo "uso: monitor.sh observe <ok|fail> <ms> <none|restart> [motivo] | notify <urgent|info> <título> <mensagem> | maintenance on [min]|off|status" >&2; exit 2 ;;
 esac

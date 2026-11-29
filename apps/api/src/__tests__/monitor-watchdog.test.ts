@@ -1,6 +1,6 @@
 /** scripts/monitor.sh: transições em baixo/em cima, repetição do alerta e manutenção. */
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -113,6 +113,25 @@ describe("monitor.sh observe", async () => {
   test("motivos com aspas não partem o JSON", async () => {
     await run("observe", "fail", "0", "none", 'erro "estranho" \\ aqui');
     expect(lines().find((l) => l.kind === "down").reason).toBe('erro "estranho" \\ aqui');
+  });
+});
+
+describe("monitor.sh: cópia de segurança atrasada", () => {
+  test("avisa uma vez por dia quando a última cópia tem mais de 26 h; nada sem cópias configuradas", async () => {
+    await run("observe", "ok", "5", "none");
+    expect(alerts).toHaveLength(0); // sem backup-last.json: cópias ainda não configuradas
+
+    const last = join(dir, "backup-last.json");
+    writeFileSync(last, "{}");
+    await run("observe", "ok", "5", "none");
+    expect(alerts).toHaveLength(0); // cópia recente
+
+    const old = new Date(Date.now() - 30 * 3600_000);
+    utimesSync(last, old, old);
+    await run("observe", "ok", "5", "none");
+    await run("observe", "ok", "5", "none");
+    expect(alerts.map((a) => a.title)).toEqual(["Cópia de segurança do DocID atrasada"]); // a 2.ª não repete
+    expect(alerts[0].message).toContain("30 h");
   });
 });
 
