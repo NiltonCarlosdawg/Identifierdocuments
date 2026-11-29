@@ -33,3 +33,6 @@ PY
 
 echo "DocID Desktop: $OLD -> $NEW"
 bash scripts/check-desktop-version.sh
+if ! grep -q "version: \"$NEW\"" apps/desktop/src/content/changelog.ts; then
+  echo "Falta escrever as notas da versão $NEW em apps/desktop/src/content/changelog.ts (janela \"Novidades\")."
+fi
