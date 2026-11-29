@@ -67,6 +67,13 @@ Em produção: API em `https://didall.milvendas.ao`, site, downloads e painel da
   `main`; o workflow *Build & Release* gera os instaladores, publica-os no site e só no
   fim os anuncia ao auto-update ([`apps/desktop/UPDATER.md`](apps/desktop/UPDATER.md)).
 - **CI:** typecheck e testes da API e do desktop, testes Rust (Linux e Windows) e E2E.
+- **Monitorização:** o watchdog (`apps/api/run.sh`, cron a cada minuto) repõe a API se cair e
+  chama `scripts/monitor.sh`, que mede o `/health` e avisa por ntfy e e-mail quando a API cai,
+  enquanto continuar em baixo (a cada 30 min) e quando volta. O histórico (disponibilidade a 30
+  dias, incidentes, arranques, métricas por minuto) está no painel da provedora → Plataforma →
+  Estado do serviço. Antes de uma intervenção manual: `bash scripts/monitor.sh maintenance on 60`
+  (silencia os alertas durante 60 min; `off` para terminar). Configuração: `MONITOR_*` no
+  `.env` (ver `apps/api/.env.example`).
 
 ## Documentação
 
@@ -74,6 +81,7 @@ Em produção: API em `https://didall.milvendas.ao`, site, downloads e painel da
 - [`docs/BACKLOG.md`](docs/BACKLOG.md) — estado por fase
 - [`docs/DESCRICAO_TECNICA.md`](docs/DESCRICAO_TECNICA.md) — resumo técnico de 2 páginas (PDF: `bash scripts/docs-to-pdf.sh docs/DESCRICAO_TECNICA.md docs/Descricao_Tecnica_DocID.pdf`)
 - [`docs/LICENCAS.md`](docs/LICENCAS.md) · [`docs/NOTIFICACOES_EMAIL.md`](docs/NOTIFICACOES_EMAIL.md) · [`docs/RLS_PRODUCAO.md`](docs/RLS_PRODUCAO.md)
+- [`docs/ASSINATURA_INSTALADORES.md`](docs/ASSINATURA_INSTALADORES.md) — certificados e segredos para assinar os instaladores (Windows e macOS)
 - [`docs/offline-persistence-invariants.md`](docs/offline-persistence-invariants.md) — regras da persistência offline
 - [`docs/pesquisa-mercado-docid.md`](docs/pesquisa-mercado-docid.md) — mercado, concorrência e regulamentação
 
