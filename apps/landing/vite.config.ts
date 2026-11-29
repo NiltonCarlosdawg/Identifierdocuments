@@ -6,7 +6,8 @@ import { FAQ } from "./src/content/faq";
 // Gera o JSON-LD FAQPage do index.html a partir das mesmas perguntas que a página mostra.
 const faqJsonLd = {
   name: "faq-jsonld",
-  transformIndexHtml(html: string) {
+  transformIndexHtml(html: string, ctx: { path: string }) {
+    if (ctx.path !== "/index.html") return html; // só a página principal tem as perguntas frequentes
     const faq = {
       "@type": "FAQPage",
       "@id": "https://docid.milvendas.ao/#faq",
@@ -26,5 +27,10 @@ export default defineConfig({
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
-  build: { outDir: "dist", assetsInlineLimit: 2048 },
+  build: {
+    outDir: "dist",
+    assetsInlineLimit: 2048,
+    // /v: página de verificação dos QR de autenticidade (docid.milvendas.ao/v#DID1:…).
+    rollupOptions: { input: { main: "index.html", verify: "v/index.html" } },
+  },
 });

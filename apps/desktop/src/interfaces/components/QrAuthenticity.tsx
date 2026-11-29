@@ -3,7 +3,7 @@ import QRCode from "qrcode";
 import { api } from "../../infrastructure/di/container";
 import { mapError } from "../../shared/errors/mapError";
 import { useAuthStore } from "../stores/authStore";
-import { Copy, Download, Printer, QrCode, RefreshCw } from "lucide-react";
+import { Ban, Copy, Download, Printer, QrCode, RefreshCw, Replace } from "lucide-react";
 
 /** Resposta de POST /identifiers/:identifier/qr (API, qr-issue.service). */
 interface QrView { identifier: string; payload: string; url: string; kid: string; issuedAt: string; reissued: boolean }
@@ -40,6 +40,55 @@ function printLabel(svg: string, identifier: string) {
  * assinatura nunca sai do servidor) e permite copiar, descarregar, imprimir e, ao administrador,
  * reemitir.
  */
+/**
+ * Revogar e indicar o substituto (só administradores). Quem ler o QR passa a ver "revogado" ou
+ * "substituído por …". Revogar é definitivo.
+ */
+function QrAdminActions({ identifier, onDone }: { identifier: string; onDone: (msg: string) => void }) {
+  const [mode, setMode] = useState<"" | "revoke" | "supersede">("");
+  const [reason, setReason] = useState("");
+  const [reasonPublic, setReasonPublic] = useState(false);
+  const [by, setBy] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const send = async () => {
+    setBusy(true); setError("");
+    try {
+      if (mode === "revoke") {
+        await api.post(`/identifiers/${encodeURIComponent(identifier)}/revoke`, { reason: reason.trim(), reasonPublic });
+        onDone("Documento revogado. Quem ler o QR passa a ver \"revogado\".");
+      } else {
+        await api.post(`/identifiers/${encodeURIComponent(identifier)}/supersede`, { by: by.trim() || null });
+        onDone(by.trim() ? `Indicado como substituído por ${by.trim()}.` : "Indicação de substituição retirada.");
+      }
+      setMode("");
+    } catch (err: any) { setError(mapError(err, "Não foi possível guardar.")); } finally { setBusy(false); }
+  };
+  if (!mode) return (
+    <div className="mt-3 flex flex-wrap gap-2 border-t border-docid-border pt-3">
+      <button onClick={() => setMode("supersede")} className="docid-button-secondary"><Replace className="h-4 w-4" /> Indicar substituto</button>
+      <button onClick={() => setMode("revoke")} className="docid-button-secondary text-docid-error" data-testid="qr-revoke"><Ban className="h-4 w-4" /> Revogar</button>
+    </div>
+  );
+  return (
+    <div className="mt-3 space-y-2 border-t border-docid-border pt-3">
+      {mode === "revoke" ? (<>
+        <p className="text-xs font-semibold text-docid-error">Revogar é definitivo: quem ler o QR passa a ver "revogado".</p>
+        <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} className="docid-input w-full" placeholder="Motivo (fica na auditoria)" maxLength={500} />
+        <label className="flex items-center gap-2 text-xs text-docid-muted"><input type="checkbox" checked={reasonPublic} onChange={e => setReasonPublic(e.target.checked)} /> Mostrar o motivo a quem verificar o QR</label>
+      </>) : (<>
+        <p className="text-xs text-docid-muted">Identificador do documento que substitui este. Deixe vazio para retirar a indicação.</p>
+        <input value={by} onChange={e => setBy(e.target.value.toUpperCase())} className="docid-input w-full font-mono" placeholder="VL-FAT-2027-0115-012" maxLength={64} />
+      </>)}
+      {error && <p className="text-xs text-docid-error">{error}</p>}
+      <div className="flex gap-2">
+        <button onClick={() => setMode("")} className="docid-button-secondary">Voltar</button>
+        <button onClick={send} disabled={busy || (mode === "revoke" && reason.trim().length < 3)} className="docid-button-primary">{busy ? "A guardar…" : mode === "revoke" ? "Confirmar revogação" : "Guardar"}</button>
+      </div>
+    </div>
+  );
+}
+
 export function QrAuthenticity({ identifier, disabledReason }: { identifier: string; disabledReason?: string }) {
   const isAdmin = useAuthStore(s => s.user?.roles?.includes("ORG_ADMIN") ?? false);
   const [qr, setQr] = useState<QrView | null>(null);
@@ -47,6 +96,7 @@ export function QrAuthenticity({ identifier, disabledReason }: { identifier: str
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [notice, setNotice] = useState("");
 
   useEffect(() => {
     let alive = true;
@@ -107,6 +157,7 @@ export function QrAuthenticity({ identifier, disabledReason }: { identifier: str
         </>
       )}
       {error && <p className="mt-2 text-xs text-docid-error">{error}</p>}
+      {notice && <p className="mt-2 text-xs text-docid-secondary">{notice}</p>}
       {qr && (
         <div className="flex flex-wrap items-start gap-4">
           <div className="rounded-md bg-white p-1" style={{ width: 148, height: 148 }}
@@ -125,6 +176,7 @@ export function QrAuthenticity({ identifier, disabledReason }: { identifier: str
           </div>
         </div>
       )}
+      {qr && isAdmin && <QrAdminActions identifier={identifier} onDone={setNotice} />}
     </div>
   );
 }

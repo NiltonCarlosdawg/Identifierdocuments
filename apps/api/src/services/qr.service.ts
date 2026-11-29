@@ -165,11 +165,19 @@ export interface IssuedQr {
 
 export const verifyBaseUrl = () => (process.env.QR_VERIFY_BASE_URL || "https://docid.milvendas.ao/v").replace(/\/+$/, "");
 
+/**
+ * Endereço que o QR leva. O base45 tem espaço e "%", que um endereço não aguenta em bruto: o
+ * navegador troca o espaço por "%20" e deixa o "%", e a página deixava de saber qual era qual.
+ * Codificados aqui ("%" → "%25", espaço → "%20"), a página recupera o texto exacto com
+ * decodeURIComponent. O resto do alfabeto base45 é válido num fragmento.
+ */
+export const qrUrl = (payload: string) => `${verifyBaseUrl()}#${payload.replace(/%/g, "%25").replace(/ /g, "%20")}`;
+
 export function issueQr(claims: QrClaims, key: SigningKey): IssuedQr {
   const cose = signSign1(toCbor(claims), key.kidBytes, key.privateKey);
   const payload = QR_PREFIX + encodeBase45(deflateSync(cose, { level: 9 }));
   // Depois do "#": o navegador não envia os dados ao servidor nem ficam nos registos de acesso.
-  return { payload, url: `${verifyBaseUrl()}#${payload}`, kid: key.kid, sigSha256: createHash("sha256").update(cose).digest("hex") };
+  return { payload, url: qrUrl(payload), kid: key.kid, sigSha256: createHash("sha256").update(cose).digest("hex") };
 }
 
 export type QrCheck =
@@ -178,7 +186,12 @@ export type QrCheck =
 
 /** Verifica um QR (o texto "DID1:…" ou o endereço inteiro). Nunca lança: devolve o motivo. */
 export function checkQr(input: string, trust: Map<string, TrustedKey>): QrCheck {
-  const text = input.trim();
+  let text = input.trim();
+  // O endereço inteiro (com o QR codificado depois do #) ou só o texto do QR.
+  const hash = text.indexOf("#");
+  if (hash >= 0) {
+    try { text = decodeURIComponent(text.slice(hash + 1)); } catch { return { ok: false, reason: "format" }; }
+  }
   const i = text.indexOf(QR_PREFIX);
   if (i < 0 || text.length > MAX_TEXT) return { ok: false, reason: "format" };
   let cose: Buffer;

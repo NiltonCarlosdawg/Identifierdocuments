@@ -7,7 +7,7 @@ técnico" (29/11/2026). Este ficheiro descreve o que está no código e como ope
 
 ```
 texto do QR = "DID1:" + base45( zlib( COSE_Sign1( CBOR(campos) ) ) )
-endereço    = <QR_VERIFY_BASE_URL>#<texto do QR>
+endereço    = <QR_VERIFY_BASE_URL>#<texto do QR, com "%" → "%25" e espaço → "%20">
 ```
 
 O desenho é o do certificado digital COVID da UE: assinatura COSE_Sign1 com ES256 (ECDSA P-256),
@@ -91,3 +91,34 @@ continuam a verificar os QR já impressos. Nunca se apagam linhas de `signing_ke
 
 A data que vai dentro do QR não serve para separar os verdadeiros dos falsos: quem tiver a chave
 também a pode falsificar. É o registo na base de dados que decide.
+
+## Verificar (semana 3)
+
+- Página pública `docid.milvendas.ao/v` (site, `apps/landing/v/index.html` e `src/verify/`). Lê o
+  QR do endereço, pergunta o estado à API e deixa comparar um ficheiro: o SHA-256 é calculado no
+  navegador e o ficheiro nunca é enviado. Volta a verificar quando o fragmento muda (outro QR
+  lido com a página aberta).
+- **O endereço codifica o "%" e o espaço do base45** (`qrUrl`). Em bruto, o navegador trocava o
+  espaço por "%20" e deixava o "%", e a página não conseguia recuperar o texto. Encontrado no
+  teste de ponta a ponta; `qr-service.test.ts` simula o navegador.
+- `POST /public/verify` `{ qr, fileSha256? }`: sem autenticação, 30 por minuto por IP. Exige o QR
+  assinado inteiro (nunca só o identificador), e o QR tem de estar em `identifier_qr_issues`: uma
+  assinatura válida fora do registo (chave roubada) é inválida. Responde só o estado, a
+  organização, o tipo, as datas e a versão; nunca ficheiros, utilizadores ou sectores.
+- Estados: `valid`, `no_document`, `superseded`, `revoked` (também os cancelados), `invalid`.
+- `GET /public/revocations`: SHA-256 dos identificadores revogados com QR, para verificar sem rede.
+- Lê com o GUC `app.qr_verify` (políticas só de leitura da migração 0039). Cada verificação conta
+  em `qr_verification_counts`, por documento e por dia, sem IP.
+- `document_versions.sha256` passa a ser gravado em cada envio; os ficheiros anteriores são
+  calculados no arranque da API (`backfillVersionHashes`).
+- `POST /identifiers/:identifier/revoke` `{ reason, reasonPublic? }` e
+  `POST /identifiers/:identifier/supersede` `{ by }`: só o administrador, auditados (`REVOKE`,
+  `SUPERSEDE`), a revogação avisa os outros administradores por e-mail e é permitida mesmo com a
+  licença em só consulta. No desktop: Revogar e Indicar substituto na secção do QR.
+
+## Activar em produção
+
+1. Gerar `QR_SIGNING_KEY_PASSPHRASE` no `.env` do servidor (20+ caracteres).
+2. `node scripts/qr-keygen.mjs` e reiniciar a API.
+3. Confirmar: `GET /public/keys` devolve a chave; um QR emitido no desktop abre
+   `docid.milvendas.ao/v` com "Documento válido".

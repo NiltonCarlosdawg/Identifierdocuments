@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, integer, boolean, timestamp, jsonb, uniqueIndex, index, primaryKey, bigserial, real } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, integer, boolean, timestamp, jsonb, uniqueIndex, index, primaryKey, bigserial, real, date } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
 
 export const plans = pgTable("plans", {
@@ -228,6 +228,8 @@ export const documentVersions = pgTable("document_versions", {
   uploadedBy: uuid("uploaded_by").references(() => users.id),
   uploadSource: text("upload_source", { enum: ["manual", "scanner", "sync"] }).notNull().default("manual"),
   isCurrent: boolean("is_current").notNull().default(false),
+  /** SHA-256 do ficheiro (migração 0039): a verificação pública compara ficheiros recebidos. */
+  sha256: text("sha256"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => ({ indexes: [
   index("document_versions_tenant_idx").on(t.tenantId),
@@ -626,3 +628,11 @@ export const identifierQrIssues = pgTable("identifier_qr_issues", {
 }, (t) => ({ indexes: [
   index("identifier_qr_issues_identifier_idx").on(t.identifierId, t.issuedAt),
 ] }) );
+
+/** Verificações públicas por documento e por dia, sem IP (migração 0039). */
+export const qrVerificationCounts = pgTable("qr_verification_counts", {
+  tenantId: uuid("tenant_id").notNull().references(() => organizations.id),
+  identifierId: uuid("identifier_id").notNull().references(() => identifiers.id),
+  day: date("day", { mode: "string" }).notNull(),
+  count: integer("count").notNull().default(0),
+}, (t) => ({ pk: primaryKey({ columns: [t.identifierId, t.day] }) }) );

@@ -37,7 +37,7 @@ describe("emitir e verificar", () => {
   test("ida e volta: os campos voltam iguais e o endereço leva os dados depois do #", () => {
     const qr = issueQr(claims, key);
     expect(qr.payload.startsWith("DID1:")).toBe(true);
-    expect(qr.url).toBe(`https://docid.milvendas.ao/v#${qr.payload}`);
+    expect(qr.url.startsWith("https://docid.milvendas.ao/v#DID1:")).toBe(true);
     const r = checkQr(qr.url, trust);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
@@ -47,6 +47,20 @@ describe("emitir e verificar", () => {
     });
     expect(r.key).toBe("active");
     expect(r.sigSha256).toBe(qr.sigSha256);
+  });
+
+  test("o endereço sobrevive ao navegador: espaço e % do base45 vão codificados e voltam exactos", () => {
+    // Emite até sair um texto com espaço e "%" (o alfabeto base45 tem os dois).
+    let qr = issueQr(claims, key);
+    for (let i = 0; i < 200 && !(qr.payload.includes(" ") && qr.payload.includes("%")); i++) {
+      qr = issueQr({ ...claims, issuedAt: new Date(claims.issuedAt.getTime() + i * 1000) }, key);
+    }
+    expect(qr.payload).toContain(" ");
+    expect(qr.payload).toContain("%");
+    expect(qr.url).not.toContain(" ");
+    const fragment = new URL(qr.url).hash.slice(1); // o que a página lê em location.hash
+    expect(decodeURIComponent(fragment)).toBe(qr.payload);
+    expect(checkQr(qr.url, trust).ok).toBe(true); // também aceita o endereço inteiro colado
   });
 
   test("cabe num QR pequeno: menos de 330 caracteres sem título", () => {
