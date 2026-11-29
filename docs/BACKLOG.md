@@ -734,7 +734,7 @@ aplicadas posteriormente a itens aqui marcados como completos)*
 
 ---
 
-## FASE 15 — Painel de monitorização próprio (planeado, não iniciado)
+## FASE 15 — Painel de monitorização próprio *(29/11/2026)*
 
 > **Origem:** incidente de 19/11/2026 — a API `didall.milvendas.ao` esteve ~37 h em baixo (503,
 > ninguém soube) por não existir supervisor nem alerta.
@@ -743,16 +743,20 @@ aplicadas posteriormente a itens aqui marcados como completos)*
 > **Objectivo:** deixar de depender de ferramentas externas e ter histórico nosso.
 
 ### 15.1 — Recolha
-- [ ] **P0** Métricas base: uptime do processo, nº de arranques, RSS/CPU, latência `/health`, profundidade das filas BullMQ
-- [ ] **P0** Tabela `service_events` (up/down/restart, motivo, duração) com RLS de plataforma
-- [ ] **P1** Contagem de erros do log pino por minuto (nível + rota)
+- [x] **P0** Métricas base: uptime do processo, nº de arranques, RSS/CPU, latência `/health`, profundidade das filas BullMQ
+  (`service_metrics` por minuto; `service_probes` com a medição do watchdog a cada minuto)
+- [x] **P0** Tabela `service_events` (up/down/restart, motivo, duração) com RLS de plataforma (migração 0034)
+- [x] **P1** Contagem de erros do log pino por minuto (nível error/fatal) e 5xx por rota
 
 ### 15.2 — Alertas
-- [ ] **P0** Notificação própria na transição down/up (Telegram ou ntfy), com motivo e duração
-- [ ] **P1** Re-alerta a cada N minutos se continuar em baixo; silenciar em manutenção
+- [x] **P0** Notificação própria na transição down/up (ntfy e e-mail), com motivo e duração. Sai do
+  watchdog (`scripts/monitor.sh`), que corre mesmo com a API em baixo
+- [x] **P1** Re-alerta a cada `MONITOR_REALERT_MIN` (30) minutos se continuar em baixo; silenciar em
+  manutenção (`monitor.sh maintenance on [min]`); reinício bem-sucedido = aviso discreto
 
 ### 15.3 — Painel
-- [ ] **P1** Vista `platform_admin`: estado actual, uptime a 30 dias, histórico de incidentes, últimos restarts
+- [x] **P1** Vista `platform_admin`: estado actual, uptime a 30 dias, histórico de incidentes, últimos restarts
+  (`GET /platform/status`; painel da provedora → Plataforma → Estado do serviço)
 - [ ] **P2** Acções: reiniciar serviço, ver tail do log — só `platform_admin`, auditado
 
 ### 15.4 — Substituição
@@ -871,7 +875,7 @@ aplicadas posteriormente a itens aqui marcados como completos)*
 | **12** | Fila de escritas offline | ✅ Completo — tabela `local_write_queue`, comandos enqueue/get/remove/retry, replay FIFO com idempotência (`ALREADY_RESOLVED`/conflitos/401), interceptor no `HttpApiClient`, painel + badge de escritas no Layout; verificação manual em runtime pendente |
 | **13** | Itens fáceis do backlog | ✅ Completo — `GET /tenants/me/stats`, `GET /roles/:id/users`, widgets do Dashboard (fila offline, aprovações pendentes, documentos recentes), prompt few-shot do classificador, evicção da cache de downloads |
 | **14** | Anexos múltiplos + versionamento | ✅ Completo — `document_versions`, kind/label, endpoints attach/attachments/versions, UI lote + detalhe |
-| **15** | Painel de monitorização próprio | 📋 Planeado — ver FASE 15 (origem: incidente de 19/11/2026 sem supervisor nem alerta) |
+| **15** | Painel de monitorização próprio | ✅ P0 e P1 completos — faltam as acções no painel (P2) e desligar o UptimeRobot quando houver paridade |
 | **16** | Subscrições, planos e licenças | ✅ Em produção — falta unificar as três peças de licenciamento e o pagamento automático |
 | **17** | Notificações por e-mail | ✅ Em produção |
 | **18** | Correcções de segurança 23/11 | ✅ Completo — falta cortar tokens roubados antes de expirarem |

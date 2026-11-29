@@ -45,6 +45,19 @@ export type PlatformLicense = {
   maxUsers: number | null; activeUsers: number; createdAt: string;
 };
 
+/** GET /platform/status — monitorização própria (watchdog + métricas da API). */
+export type ServiceStatus = {
+  state: "up" | "down" | "unknown";
+  lastProbe: { ts: string; ok: boolean; ms: number } | null;
+  since: string | null;
+  uptime: { last24h: number | null; last30d: number | null };
+  latencyMs24h: { p50: number | null; p95: number | null };
+  last24h: { requests: number; errors5xx: number; logErrors: number };
+  incidents: Array<{ start: string; end: string | null; durationS: number | null; reason: string | null; maintenance: boolean }>;
+  restarts: Array<{ ts: string; kind: "restart" | "start"; reason: string | null }>;
+  metrics: Array<{ ts: string; rssMb: number; cpuPct: number; requests: number; errors5xx: number; logErrors: number; queueWaiting: number | null; errorRoutes: Record<string, number> }>;
+};
+
 export type PlatformLicensePatch = {
   plan?: string; validUntil?: string | null; extendDays?: number;
   maxUsers?: number | null; status?: "active" | "suspended";
@@ -107,6 +120,7 @@ export const api = {
     platformRequest<{ data: PlatformLicense[]; meta: { total: number } }>("/platform/licenses", token),
   platformLicense: (token: string, number: string) =>
     platformRequest<{ data: PlatformLicense }>(`/platform/licenses/${encodeURIComponent(number)}`, token),
+  serviceStatus: (token: string) => platformRequest<{ data: ServiceStatus }>("/platform/status", token),
   updatePlatformLicense: (token: string, number: string, patch: PlatformLicensePatch) =>
     platformRequest<{ data: PlatformLicense }>(`/platform/licenses/${encodeURIComponent(number)}`, token, { method: "PATCH", body: JSON.stringify(patch) }),
 };

@@ -9,6 +9,7 @@ import { checkRateLimit } from "../middleware/rateLimit";
 import { getClientIp } from "../lib/ip";
 import { safeError } from "../lib/errors";
 import { computeLicenseState, findOrgByLicense, LicenseUpdateError, updateLicense } from "../services/license.service";
+import { getServiceStatus } from "../services/monitoring.service";
 
 /**
  * Gestão de licenças pela plataforma (Mil Vendas / Verano Labs), não pelas organizações.
@@ -80,6 +81,15 @@ export const platformModule = new (Elysia as any)({ prefix: "/platform" })
       return { error: { code: "UNAUTHORIZED", message: "Token da plataforma inválido." } };
     }
   })
+
+  .get("/status", async ({ set }: any) => {
+    try {
+      return { data: await getServiceStatus() };
+    } catch (err: any) {
+      set.status = 500;
+      return { error: { code: "STATUS_ERROR", message: safeError(err) } };
+    }
+  }, { detail: { summary: "Estado do serviço: disponibilidade, incidentes, reinícios e métricas", tags: ["Plataforma"] } })
 
   .get("/licenses", async ({ query }: any) => {
     let rows = (await listAll()).map(present);
