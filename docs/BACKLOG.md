@@ -4,10 +4,10 @@
 > Critério de prioridade: P0 = bloqueante | P1 = essencial | P2 = importante | P3 = nice-to-have
 >
 > **Estado a 29/11/2026:** Fases 1–14 e 16–21 completas e em produção (API, painel, site e app
-> desktop 1.2.10). Fase 15 (monitorização própria) planeada, não iniciada.
+> desktop 1.2.10). Fase 15 (monitorização própria): P0 e P1 feitos, P2 por fazer.
 > Pendências principais: confirmação por um contabilista angolano das categorias fiscais
 > (`categories.requiresSequential`), testes manuais em runtime dos fluxos offline
-> (`docs/CLAUDE.md` §17), unificação do licenciamento (Fase 16), assinatura dos instaladores
+> (`docs/CLAUDE.md` §17), pagamento Multicaixa automático (Fase 16), assinatura dos instaladores
 > (Fase 20). Itens marcados como completos que mudaram depois estão anotados no próprio item.
 
 ---
