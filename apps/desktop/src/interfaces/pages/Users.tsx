@@ -254,6 +254,15 @@ function DetailUserModal({ user, sectors, roles, onClose, onDone }: { user: User
     try { await api.delete(`/users/${user.id}`); onDone(); } catch (err: any) { setError(mapError(err, "Não foi possível desactivar o utilizador.")); setLoading(false); }
   };
 
+  const [sessionsMsg, setSessionsMsg] = useState("");
+  const handleRevokeSessions = async () => {
+    if (!confirm(`Terminar as sessões de ${user.fullName} em todos os computadores? Vai ter de entrar de novo com a palavra-passe.`)) return;
+    setLoading(true); setError(""); setSessionsMsg("");
+    try { await api.post(`/users/${user.id}/revoke-sessions`, {}); setSessionsMsg("Sessões terminadas."); }
+    catch (err: any) { setError(mapError(err, "Não foi possível terminar as sessões.")); }
+    finally { setLoading(false); }
+  };
+
   const handleAssignRole = async () => {
     if (!roleToAssign) return;
     setBusyRole("assign"); setError("");
@@ -271,11 +280,13 @@ function DetailUserModal({ user, sectors, roles, onClose, onDone }: { user: User
     <Modal title={user.fullName} onClose={onClose} footer={
       <div className="flex gap-2">
         <button onClick={handleDeactivate} disabled={loading || !user.isActive} className="docid-button-secondary text-docid-error">Desactivar</button>
+        <button onClick={handleRevokeSessions} disabled={loading || !user.isActive} className="docid-button-secondary" title="Ex.: computador perdido" data-testid="revoke-sessions">Terminar sessões</button>
         {editing ? <><button onClick={() => setEditing(false)} className="docid-button-secondary">Cancelar</button><button onClick={handleSave} disabled={loading} className="docid-button-primary">{loading ? "A guardar..." : "Guardar"}</button></> : <button onClick={() => setEditing(true)} className="docid-button-primary">Editar</button>}
       </div>
     }>
       <div className="space-y-4">
         {error && <div className="rounded-lg border border-docid-error/30 bg-docid-error/10 p-3 text-sm text-docid-error">{error}</div>}
+        {sessionsMsg && <div className="rounded-lg border border-docid-secondary/30 bg-docid-secondary/10 p-3 text-sm text-docid-secondary">{sessionsMsg}</div>}
         {editing ? (
           <>
             <div><label className="mb-1.5 block text-xs font-semibold text-docid-muted">Nome completo</label><input value={fullName} onChange={e => setFullName(e.target.value)} className="docid-input w-full" /></div>

@@ -4,7 +4,8 @@ import { useAppConfigStore } from "../stores/configStore";
 import { api } from "../../infrastructure/di/container";
 import { mapError, friendlyRole } from "../../shared/errors/mapError";
 import { PageHeader } from "../components/docid-ui";
-import { User, Lock, Save, Sun, Moon } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { User, Lock, Save, Sun, Moon, LogOut } from "lucide-react";
 
 export default function Profile() {
   const user = useAuthStore(s => s.user);
@@ -20,6 +21,23 @@ export default function Profile() {
   const [pwLoading, setPwLoading] = useState(false);
   const [pwError, setPwError] = useState("");
   const [pwSuccess, setPwSuccess] = useState("");
+  const [logoutAllBusy, setLogoutAllBusy] = useState(false);
+  const [logoutAllError, setLogoutAllError] = useState("");
+  const navigate = useNavigate();
+
+  // Termina as sessões em todos os computadores, incluindo esta (ex.: portátil perdido).
+  const handleLogoutAll = async () => {
+    if (!confirm("Terminar a sessão em todos os computadores, incluindo este? Vai ter de entrar de novo.")) return;
+    setLogoutAllBusy(true); setLogoutAllError("");
+    try {
+      await api.post("/auth/logout-all", {});
+      useAuthStore.getState().logout();
+      navigate("/login");
+    } catch (err: any) {
+      setLogoutAllError(mapError(err, "Não foi possível terminar as sessões."));
+      setLogoutAllBusy(false);
+    }
+  };
 
   const initials = (name?: string | null) => (name || "AD").split(" ").map(p => p[0]).join("").slice(0, 2).toUpperCase();
 
@@ -98,6 +116,15 @@ export default function Profile() {
           {pwSuccess && <p className="text-xs text-docid-secondary">{pwSuccess}</p>}
           <button type="submit" disabled={pwLoading || !currentPassword || !newPassword || !confirmPassword} className="docid-button-primary">{pwLoading ? "A alterar..." : "Alterar palavra-passe"}</button>
         </form>
+      </div>
+
+      <div className="docid-panel p-6">
+        <h2 className="flex items-center gap-2 text-base font-semibold mb-2"><LogOut className="h-4 w-4" /> Sessões</h2>
+        <p className="mb-4 text-sm text-docid-muted">Se perdeu um computador ou suspeita que alguém entrou com a sua conta, termine a sessão em todos os computadores. Para entrar de novo, use a sua palavra-passe.</p>
+        {logoutAllError && <p className="mb-2 text-xs text-docid-error">{logoutAllError}</p>}
+        <button onClick={handleLogoutAll} disabled={logoutAllBusy} className="docid-button-secondary text-docid-error" data-testid="logout-all">
+          <LogOut className="h-4 w-4" /> {logoutAllBusy ? "A terminar..." : "Sair de todos os dispositivos"}
+        </button>
       </div>
 
       <div className="docid-panel p-6">
