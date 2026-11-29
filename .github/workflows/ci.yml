@@ -51,6 +51,11 @@ jobs:
       - name: Install
         working-directory: .
         run: bun install --frozen-lockfile
+      - name: Cliente PostgreSQL 16 (backup.sh; o da imagem é o 14 e o pg_dump recusa servidores mais novos)
+        working-directory: .
+        run: |
+          sudo apt-get install -y -qq postgresql-client-16 >/dev/null
+          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
       - name: Migrations
         run: bun src/db/migrate.ts
       - name: Seed (categorias, roles de sistema, plano free)
