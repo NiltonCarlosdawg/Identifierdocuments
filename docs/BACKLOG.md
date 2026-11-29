@@ -881,8 +881,10 @@ aplicadas posteriormente a itens aqui marcados como completos)*
 - [x] **P0** Cópias de segurança diárias, encriptadas e fora do servidor (Backblaze B2), com teste
   de reposição mensal automático e alerta se falharem ou se atrasarem. Antes não havia nenhuma
   cópia válida: o `pg_dump` falhava nas tabelas com RLS forçado (política `backup_read`, migração 0036)
-- [ ] **P0** QR de autenticidade (COSE + base45), página pública `/v/<identificador>`, estado
-  "revogado", verificação sem internet no desktop
+- [ ] **P0** QR de autenticidade (COSE + base45), página pública de verificação, estado
+  "revogado", verificação sem internet. Semana 1 feita: CBOR, COSE_Sign1 ES256 e base45 sem
+  dependências, chaves da plataforma (`signing_keys`, migração 0037, `scripts/qr-keygen.mjs`),
+  `GET /public/keys`; testado com um QR real da UE (`docs/QR_AUTENTICIDADE.md`)
 - [ ] **P1** Data de validade nos documentos e aviso de "documento a expirar"
 - [ ] **P1** Avisos por WhatsApp (API oficial do WhatsApp Business)
 - [ ] **P2** Página pública de estado do serviço (90 dias)

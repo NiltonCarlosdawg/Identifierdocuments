@@ -34,6 +34,7 @@ beforeAll(async () => {
   mkdirSync(join(app, "scripts")); mkdirSync(join(app, "uploads"));
   for (const f of ["backup.sh", "b2.py", "monitor.sh"]) cpSync(join(API, "scripts", f), join(app, "scripts", f));
   writeFileSync(join(app, "uploads", "contrato.pdf"), "pdf de teste");
+  mkdirSync(join(app, "keys")); writeFileSync(join(app, "keys", "qr-signing.pem"), "chave de teste");
   writeEnv("palavra-passe-de-teste");
 });
 
@@ -65,6 +66,7 @@ describe.skipIf(!hasPgTools)("scripts/backup.sh", () => {
     const raw = readFileSync(join(app, "backups", files[0])).toString("latin1");
     expect(raw).not.toContain("organizations");
     expect(raw).not.toContain("pdf de teste");
+    expect(raw).not.toContain("chave de teste");
     const last = JSON.parse(readFileSync(join(app, "monitor", "backup-last.json"), "utf8"));
     expect(last).toMatchObject({ file: files[0], offsite: false });
   }, 120_000);
