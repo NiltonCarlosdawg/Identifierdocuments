@@ -180,6 +180,7 @@ export const documentsModule = new (Elysia as any)({ prefix: "/documents" })
             to: date(query.to),
             group: query.group || undefined,
             issuedTo: query.issuedTo?.slice(0, 200) || undefined,
+            validity: ["expiring", "expired", "valid", "none"].includes(query.validity ?? "") ? query.validity as any : undefined,
           });
         } catch (err: any) {
           console.error("[LIST_ERROR]", err);
@@ -204,6 +205,7 @@ export const documentsModule = new (Elysia as any)({ prefix: "/documents" })
       to: t.Optional(t.String()),
       group: t.Optional(t.String()),
       issuedTo: t.Optional(t.String()),
+      validity: t.Optional(t.String()),
     }),
     detail: { summary: "Listar documentos", tags: ["Documentos"] },
   })

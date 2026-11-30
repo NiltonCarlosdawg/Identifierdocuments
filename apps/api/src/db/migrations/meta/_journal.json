@@ -288,6 +288,13 @@
       "when": 1797100000000,
       "tag": "0040_document_text",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797200000000,
+      "tag": "0041_identifier_fields",
+      "breakpoints": true
     }
   ]
 }

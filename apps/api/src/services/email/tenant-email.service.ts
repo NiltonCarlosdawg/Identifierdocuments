@@ -596,6 +596,52 @@ export async function onIdentifierCancelled(tx: DB, e: {
   });
 }
 
+/**
+ * Documento a expirar (jobs/document-expiry.ts): faltam 30 dias, faltam 7 dias, ou expirou.
+ * Destinatários: quem criou o identificador, quem carregou o documento e o supervisor do sector.
+ */
+export async function onDocumentExpiring(tx: DB, e: {
+  tenantId: string;
+  identifier: string;
+  documentId?: string | null;
+  /** AAAA-MM-DD */
+  validUntil: string;
+  daysLeft: number;
+  stage: 1 | 2 | 3;
+  counterparty?: string | null;
+  categoryName?: string | null;
+  recipientIds: Array<string | null | undefined>;
+}): Promise<number> {
+  if (!emailNotificationsEnabled()) return 0;
+  const when = shortDate(new Date(`${e.validUntil}T12:00:00Z`));
+  const expired = e.stage === 3;
+  const left = e.daysLeft === 0 ? "expira hoje" : e.daysLeft === 1 ? "expira amanhã" : `expira daqui a ${e.daysLeft} dias`;
+  return enqueueAttention(tx, {
+    tenantId: e.tenantId,
+    event: "document_expiring",
+    recipientIds: e.recipientIds,
+    documentId: e.documentId ?? null,
+    dedupe: `expiry:${e.identifier}:${e.validUntil}:${e.stage}`,
+    build: {
+      subject: expired ? `Documento expirado: ${e.identifier}` : `Documento a expirar: ${e.identifier} (${when})`,
+      title: expired ? "Um documento expirou" : "Um documento está a expirar",
+      badge: expired ? "Expirado" : "Validade",
+      tone: "warning",
+      intro: [expired
+        ? `O documento ${e.identifier} expirou a ${when}. Se já foi renovado, actualize a validade na aplicação.`
+        : `O documento ${e.identifier} ${left} (${when}). Trate da renovação a tempo.`],
+      rows: [
+        ["Identificador", e.identifier],
+        ...(e.categoryName ? [["Tipo", e.categoryName] as [string, string]] : []),
+        ...(e.counterparty ? [["Outra parte", e.counterparty] as [string, string]] : []),
+        ["Válido até", when],
+      ],
+      action: "Abra o documento na aplicação DocID para o renovar ou actualizar a validade.",
+      at: new Date().toISOString(),
+    },
+  });
+}
+
 /** Data por extenso curta (dd/mm/aaaa), no fuso dos e-mails. */
 function shortDate(d: Date): string {
   return new Intl.DateTimeFormat("pt-PT", { timeZone: process.env.EMAIL_TIMEZONE || "Africa/Luanda", day: "2-digit", month: "2-digit", year: "numeric" }).format(d);

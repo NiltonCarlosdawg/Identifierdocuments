@@ -1,4 +1,5 @@
 import type { DB } from "../db";
+import { amountText } from "./identifier-fields.service";
 import { identifiers, categories, documents, documentShares, auditLogs, organizations, sectors, idempotencyRecords, documentVersions } from "../db/schema";
 import { eq, and, or, desc, sql, isNull } from "drizzle-orm";
 import type { AuthPayload } from "../middleware/auth";
@@ -212,6 +213,7 @@ export async function listIdentifiers(tx: DB, auth: AuthPayload, filters: {
         with: {
           versions: {
             where: eq(documentVersions.isCurrent, true),
+            columns: { contentText: false }, // até 100 000 caracteres: não é preciso aqui
           },
         },
       },
@@ -231,7 +233,7 @@ export async function listIdentifiers(tx: DB, auth: AuthPayload, filters: {
 
   const data = filtered.map(row => {
     const { restricted } = checkVisibility(row as any, auth, sharedDocIds, freshRoles);
-    return { ...row, document: hydratePrimaryDocument(row.documents), restricted };
+    return { ...row, amount: amountText(row.amount), document: hydratePrimaryDocument(row.documents), restricted };
   });
 
   const paginated = data.slice(offset, offset + limit);
@@ -248,6 +250,7 @@ export async function getIdentifier(tx: DB, auth: AuthPayload, identifierStr: st
         with: {
           versions: {
             where: eq(documentVersions.isCurrent, true),
+            columns: { contentText: false }, // até 100 000 caracteres: não é preciso aqui
           },
         },
       },
@@ -273,7 +276,7 @@ export async function getIdentifier(tx: DB, auth: AuthPayload, identifierStr: st
     ip,
   });
 
-  return { ...row, document: hydratePrimaryDocument(row.documents), restricted };
+  return { ...row, amount: amountText(row.amount), document: hydratePrimaryDocument(row.documents), restricted };
 }
 
 export async function cancelIdentifier(tx: DB, auth: AuthPayload, identifierStr: string, reason: string, ip: string = "unknown") {

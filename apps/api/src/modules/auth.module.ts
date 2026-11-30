@@ -17,7 +17,7 @@ export const NOTIFICATION_PREFERENCE_KEYS = [
   // E-mails (ver services/email/tenant-email.service.ts › wantsEmail)
   "email", "email_document_shared", "email_document_approved", "email_approval_requested",
   "email_access_requested", "email_document_rejected", "email_role_granted",
-  "email_device_registered", "email_identifier_cancelled",
+  "email_device_registered", "email_identifier_cancelled", "email_document_expiring",
 ] as const;
 
 export const authModule = new (Elysia as any)({ prefix: "/auth" })

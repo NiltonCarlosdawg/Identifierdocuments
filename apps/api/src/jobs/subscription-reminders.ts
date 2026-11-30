@@ -6,6 +6,7 @@ import { logger } from "../lib/logger";
 import { sendProviderExpiryAlertEmail } from "../services/mailer.service";
 import { getTenantContactEmail } from "../services/subscription.service";
 import { runLicenseAlerts } from "./license-alerts";
+import { runExpiryAlerts } from "./document-expiry";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -31,7 +32,7 @@ export async function findLicensesEndedSince(now: Date): Promise<Array<{ tenantI
  * põe na fila os avisos de licença aos administradores de cada organização
  * (a terminar, tolerância, só consulta — jobs/license-alerts.ts).
  */
-export async function runRenewalSweep(now: Date): Promise<{ providerAlerts: number; licenseAlerts: number }> {
+export async function runRenewalSweep(now: Date): Promise<{ providerAlerts: number; licenseAlerts: number; expiryAlerts: number }> {
   let providerAlerts = 0;
   for (const org of await findLicensesEndedSince(now)) {
     try {
@@ -49,5 +50,13 @@ export async function runRenewalSweep(now: Date): Promise<{ providerAlerts: numb
     logger.warn({ err }, "[SWEEP] Falha nos avisos de licença.");
   }
 
-  return { providerAlerts, licenseAlerts };
+  // Documentos a expirar (campos do documento, migração 0041).
+  let expiryAlerts = 0;
+  try {
+    expiryAlerts = await runExpiryAlerts(now);
+  } catch (err) {
+    logger.warn({ err }, "[SWEEP] Falha nos avisos de documentos a expirar.");
+  }
+
+  return { providerAlerts, licenseAlerts, expiryAlerts };
 }
