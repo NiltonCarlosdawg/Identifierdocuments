@@ -28,7 +28,7 @@ export const FAQ: FaqItem[] = [
   },
   {
     q: "O DocID usa inteligência artificial com os meus documentos?",
-    a: "Hoje, a IA sugere a categoria de um documento a partir de um excerto do texto, e a pessoa confirma. Na versão 2.0, o assistente que preenche os campos e responde a perguntas só lê o texto dos documentos se o administrador da organização o permitir, e só usa os documentos que cada pessoa pode abrir.",
+    a: "A IA sugere a categoria de um documento a partir de um excerto do texto, e a pessoa confirma. O assistente que preenche os campos e responde a perguntas só lê o texto dos documentos se o administrador da organização o permitir, e só usa os documentos que cada pessoa pode abrir. A leitura de digitalizações (OCR) é feita no próprio computador, sem enviar ficheiros para fora.",
   },
   {
     q: "Quantas pessoas podem usar e quanto custa?",
