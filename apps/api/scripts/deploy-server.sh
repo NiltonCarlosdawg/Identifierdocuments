@@ -69,7 +69,7 @@ for f in run.sh supervisor.sh; do
   [ -f "$NEW/$f" ] && cp "$NEW/$f" ".$f.new" && mv ".$f.new" "$f"
 done
 # Redis antes da API, para o BullMQ (verificação diária das subscrições) ligar à primeira.
-bash scripts/redis.sh ensure || log "aviso: Redis não arrancou (a API funciona sem ele, mas sem a verificação diária)"
+bash scripts/redis.sh ensure 9>&- || log "aviso: Redis não arrancou (a API funciona sem ele, mas sem a verificação diária)"
 
 log "migrações"
 if ! node scripts/apply-migrations.mjs; then
