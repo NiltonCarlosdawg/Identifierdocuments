@@ -5,7 +5,7 @@ import { Type as t } from "@sinclair/typebox";
 import { db } from "../db";
 import { withTenant } from "../db/withTenant";
 import { sql } from "drizzle-orm";
-import { organizations, sectors, users, roles, userRoles, identifiers } from "../db/schema";
+import { organizations, sectors, users, roles, userRoles, identifiers, auditLogs } from "../db/schema";
 import { eq, and, isNull } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middleware/auth";
 import { checkRateLimit } from "../middleware/rateLimit";
@@ -202,6 +202,7 @@ export const tenantsModule = new (Elysia as any)({ prefix: "/tenants" })
     try {
       const updates: Record<string, unknown> = {};
       if (body.name !== undefined) updates.name = body.name;
+      if (body.aiDocumentText !== undefined) updates.aiDocumentText = body.aiDocumentText;
       if (body.identifierPrefix !== undefined) {
         const normalized = normalizeIdentifierPrefix(body.identifierPrefix);
         if (!normalized) {
@@ -234,6 +235,13 @@ export const tenantsModule = new (Elysia as any)({ prefix: "/tenants" })
           .set(updates)
           .where(eq(organizations.id, auth!.tenantId))
           .returning();
+        if (updates.aiDocumentText !== undefined) {
+          // Decisão de privacidade: fica registado quem a tomou.
+          await tx.insert(auditLogs).values({
+            tenantId: auth!.tenantId, userId: auth!.userId, action: "AI_DOCUMENT_TEXT", resource: "organizations",
+            resourceId: auth!.tenantId, metadata: JSON.stringify({ enabled: updates.aiDocumentText }),
+          });
+        }
         return { org };
       });
       if ("locked" in result) {
@@ -259,6 +267,7 @@ export const tenantsModule = new (Elysia as any)({ prefix: "/tenants" })
     body: t.Object({
       name: t.Optional(t.String()),
       identifierPrefix: t.Optional(t.String({ maxLength: 6 })),
+      aiDocumentText: t.Optional(t.Boolean()),
     }),
     detail: { summary: "Actualizar organização", tags: ["Organizações"] },
   });

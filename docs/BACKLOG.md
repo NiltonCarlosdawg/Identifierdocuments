@@ -897,6 +897,9 @@ aplicadas posteriormente a itens aqui marcados como completos)*
 - [x] **P1** Campos do documento (outra parte, NIF, valor, validade; migração 0041), pesquisa e
   filtro de validade, e aviso por e-mail de "documento a expirar" a 30 e 7 dias e ao expirar
   (`docs/CAMPOS_DOCUMENTO.md`)
+- [x] **P1** Assistente nos campos do documento: sugere a outra parte, o NIF, o valor e a
+  validade a partir do texto (regras e, se a organização permitir, IA), verificadas contra o
+  texto; a pessoa confirma (migração 0042)
 - [ ] **P1** Avisos por WhatsApp (API oficial do WhatsApp Business)
 - [ ] **P2** Página pública de estado do serviço (90 dias)
 - [ ] **P2** Tirar o texto "Mischief Games" do componente do rodapé do site

@@ -41,3 +41,26 @@ identificador, a quem carregou o documento e ao supervisor do sector:
 - Preferência própria: Configurações → Notificações → "Documento a expirar"
   (`email_document_expiring`).
 - Sem Redis (BullMQ) não há verificação diária, tal como para os avisos de licença.
+
+## Sugestões (assistente)
+
+`POST /identifiers/:identifier/fields/suggest` (só quem pode editar os campos; 20 por minuto):
+lê o texto guardado da versão actual do documento principal (extraído pela API ou do OCR do
+desktop) e devolve sugestões. **Não grava nada**: o painel preenche os campos vazios, mostra
+"Sugerido de: «frase»" em cada um, e a pessoa confirma ao guardar.
+
+- **Regras** (sempre, no servidor): NIF a seguir a "NIF"/"Contribuinte", o último "Total",
+  "válido até"/"validade" com a data.
+- **IA** (Groq, `KAMBA_AI_*`) só se a organização o permitir: Configurações → Organização →
+  "Assistente de IA" (`organizations.ai_document_text`, migração 0042, desligado por omissão;
+  a alteração é auditada `AI_DOCUMENT_TEXT`). Vai o início do texto (5000 caracteres) e o fim
+  (1500), com o nome da organização para a IA não a confundir com a outra parte. A IA manda e
+  as regras preenchem o que ela não encontrou.
+- **Nada inventado passa**: cada sugestão tem de trazer a frase exacta do documento, que tem de
+  estar no texto (sem distinguir acentos, maiúsculas e espaços) e conter o valor; a data tem de
+  ser a que está na frase (`verifySuggestions`).
+- Auditoria `AI_FIELDS_SUGGEST`: só os nomes dos campos sugeridos e se o texto foi à IA, nunca
+  os valores.
+- Testes: `ai-fields.test.ts` (regras, IA falsa que inventa valores, permissões) e
+  `e2e/ai-fields.spec.ts`. Com a IA real (Groq), uma factura e um contrato fictícios saíram com
+  os quatro campos certos, em cerca de 1 s.

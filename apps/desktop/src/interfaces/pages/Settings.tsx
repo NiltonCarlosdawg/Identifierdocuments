@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import AiPrivacySettings from "../components/AiPrivacySettings";
 import OcrSettings from "../components/OcrSettings";
 import { useNavigate } from "react-router-dom";
 import { useAuthStore } from "../stores/authStore";
@@ -311,6 +312,8 @@ function OrganizationTab() {
           {saved && <span className="text-sm text-docid-secondary">Guardado!</span>}
         </div>
       </div>
+
+      <AiPrivacySettings />
 
       <div className="docid-panel p-6 space-y-4">
         <h3 className="text-sm font-semibold text-docid-text">Exportar Dados</h3>

@@ -1,4 +1,5 @@
 import Elysia from "elysia";
+import { suggestIdentifierFields } from "../services/ai-fields.service";
 import { updateIdentifierFields } from "../services/identifier-fields.service";
 import { Type as t } from "@sinclair/typebox";
 import { db } from "../db";
@@ -362,6 +363,23 @@ export const identifiersModule = new (Elysia as any)({ prefix: "/identifiers" })
       validUntil: t.Optional(t.Union([t.String({ maxLength: 10 }), t.Null()])),
     }),
     detail: { summary: "Editar os campos do documento", tags: ["Identificadores"] },
+  })
+
+  // Sugestões para os campos (regras e, se a organização permitir, IA). Não grava nada.
+  .post("/:identifier/fields/suggest", async ({ auth, params, set, clientIp, tenantId }) => {
+    if (!(await checkRateLimit(`ai-fields:${auth!.userId}`, 20, 60_000))) {
+      set.status = 429;
+      return { error: { code: "RATE_LIMITED", message: "Demasiados pedidos. Tente daqui a um minuto." } };
+    }
+    const r = await withTenant(tenantId, (tx) => suggestIdentifierFields(tx, auth!, params.identifier, clientIp));
+    if ("error" in r) {
+      set.status = r.error === "NOT_FOUND" ? 404 : 403;
+      return { error: { code: r.error, message: r.error === "NOT_FOUND" ? "Identificador não encontrado." : "Sem permissão para editar este documento." } };
+    }
+    return { data: r.data };
+  }, {
+    params: t.Object({ identifier: t.String() }),
+    detail: { summary: "Sugerir os campos do documento a partir do texto", tags: ["Identificadores"] },
   })
 
   .patch("/:identifier/cancel", async ({ auth, params, body, set, clientIp, tenantId }) => {

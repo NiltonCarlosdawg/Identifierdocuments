@@ -30,6 +30,8 @@ export const organizations = pgTable("organizations", {
   isActive: boolean("is_active").notNull().default(true),
   termsAccepted: boolean("terms_accepted").notNull().default(false),
   termsAcceptedAt: timestamp("terms_accepted_at"),
+  /** O assistente de IA pode ler o texto dos documentos (migração 0042; enviado para a Groq, EUA). */
+  aiDocumentText: boolean("ai_document_text").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
