@@ -11,6 +11,7 @@ import DocumentAccessRequestsPanel from "../DocumentAccessRequestsPanel";
 import RequestAccessModal from "./RequestAccessModal";
 import DocumentPreview from "./DocumentPreview";
 import { QrAuthenticity } from "../QrAuthenticity";
+import DocumentFields from "./DocumentFields";
 import { DOCUMENT_PRESET_TAGS, formatSize, type DocDetail, type DocRow } from "./types";
 import {
   X, ExternalLink, Share2, MoreHorizontal, Printer, History, Paperclip, Copy, Lock, Download, Check, Tag,
@@ -250,6 +251,12 @@ export default function DocumentPanel({ row, onClose, onChanged, onOpen }: Props
               <Field label="Visibilidade">{row.identifier?.visibility === "sector_only" ? "Só o sector" : "Toda a organização"}</Field>
               {row.sharedWithMe && <Field label="Acesso">Partilhado consigo</Field>}
             </dl>
+            {identCode && !needsAccess && row.identifier && (
+              <DocumentFields key={identCode} identifier={identCode} onSaved={onChanged} initial={{
+                counterparty: row.identifier.counterparty, counterpartyNif: row.identifier.counterpartyNif,
+                amount: row.identifier.amount, currency: row.identifier.currency, validUntil: row.identifier.validUntil,
+              }} />
+            )}
             <TagsEditor documentId={row.id} initial={detail?.tags ?? row.tags ?? []} onSaved={onChanged} />
             {identCode && !needsAccess && <QrAuthenticity key={identCode} identifier={identCode} />}
           </div>

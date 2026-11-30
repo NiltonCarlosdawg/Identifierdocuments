@@ -7,6 +7,12 @@ export interface DocIdentifier {
   sectorId?: string;
   issuedTo?: string | null;
   categoryGroup?: string | null;
+  /** Campos do documento (outra parte, NIF, valor, validade). */
+  counterparty?: string | null;
+  counterpartyNif?: string | null;
+  amount?: string | null;
+  currency?: "AOA" | "USD" | "EUR" | null;
+  validUntil?: string | null;
 }
 
 export interface DocRow {
@@ -93,12 +99,14 @@ export interface DocFilters {
   scope: DocScope;
   categoryId: string;
   status: string;
+  /** Validade: "expiring" (30 dias), "expired", "valid", "none" ou "" (todas). */
+  validity: string;
   from: string;
   to: string;
   page: number;
 }
 
-export const EMPTY_FILTERS: DocFilters = { view: "lista", person: "", q: "", scope: "all", categoryId: "", status: "", from: "", to: "", page: 1 };
+export const EMPTY_FILTERS: DocFilters = { view: "lista", person: "", q: "", scope: "all", categoryId: "", status: "", validity: "", from: "", to: "", page: 1 };
 
 /** Filtros ↔ query string da API (só os preenchidos). */
 export function filtersToQuery(f: DocFilters, limit: number): string {
@@ -107,6 +115,7 @@ export function filtersToQuery(f: DocFilters, limit: number): string {
   if (f.scope !== "all") p.set("scope", f.scope);
   if (f.categoryId) p.set("categoryId", f.categoryId);
   if (f.status) p.set("status", f.status);
+  if (f.validity) p.set("validity", f.validity);
   if (f.from) p.set("from", f.from);
   if (f.to) p.set("to", f.to);
   if (f.view === "perfis" && f.person) { p.set("group", "RH"); p.set("issuedTo", f.person); }
@@ -114,7 +123,7 @@ export function filtersToQuery(f: DocFilters, limit: number): string {
 }
 
 export function activeFilterCount(f: DocFilters): number {
-  return [f.categoryId, f.status, f.from || f.to].filter(Boolean).length;
+  return [f.categoryId, f.status, f.validity, f.from || f.to].filter(Boolean).length;
 }
 
 export function formatSize(bytes: number | null | undefined): string {

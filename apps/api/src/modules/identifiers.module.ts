@@ -1,4 +1,5 @@
 import Elysia from "elysia";
+import { updateIdentifierFields } from "../services/identifier-fields.service";
 import { Type as t } from "@sinclair/typebox";
 import { db } from "../db";
 import { generateIdentifier, listIdentifiers, getIdentifier, cancelIdentifier } from "../services/identifier.service";
@@ -334,6 +335,33 @@ export const identifiersModule = new (Elysia as any)({ prefix: "/identifiers" })
     params: t.Object({ identifier: t.String() }),
     body: t.Object({ by: t.Union([t.String({ maxLength: 64 }), t.Null()]) }),
     detail: { summary: "Indicar o documento que substitui este", tags: ["Identificadores"] },
+  })
+
+  // Campos do documento (outra parte, NIF, valor, validade): quem pode escrever no identificador.
+  .patch("/:identifier/fields", async ({ auth, params, body, set, clientIp, tenantId }) => {
+    const r = await withTenant(tenantId, (tx) => updateIdentifierFields(tx, auth!, params.identifier, body, clientIp));
+    if ("error" in r) {
+      const status = { NOT_FOUND: 404, FORBIDDEN: 403, CANCELLED: 409 } as Record<string, number>;
+      const message: Record<string, string> = {
+        NOT_FOUND: "Identificador não encontrado.", FORBIDDEN: "Sem permissão para editar este documento.",
+        CANCELLED: "O identificador está anulado.", INVALID_NIF: "NIF inválido: 10 algarismos (empresa) ou o número do BI.",
+        INVALID_AMOUNT: "Valor inválido.", INVALID_CURRENCY: "Moeda inválida.", INVALID_DATE: "Data de validade inválida.",
+        INVALID_COUNTERPARTY: "Nome demasiado longo (máximo 200 caracteres).",
+      };
+      set.status = status[r.error] ?? 400;
+      return { error: { code: r.error, message: message[r.error] } };
+    }
+    return { data: r.data };
+  }, {
+    params: t.Object({ identifier: t.String() }),
+    body: t.Object({
+      counterparty: t.Optional(t.Union([t.String({ maxLength: 300 }), t.Null()])),
+      counterpartyNif: t.Optional(t.Union([t.String({ maxLength: 40 }), t.Null()])),
+      amount: t.Optional(t.Union([t.Number(), t.String({ maxLength: 40 }), t.Null()])),
+      currency: t.Optional(t.Union([t.String({ maxLength: 3 }), t.Null()])),
+      validUntil: t.Optional(t.Union([t.String({ maxLength: 10 }), t.Null()])),
+    }),
+    detail: { summary: "Editar os campos do documento", tags: ["Identificadores"] },
   })
 
   .patch("/:identifier/cancel", async ({ auth, params, body, set, clientIp, tenantId }) => {

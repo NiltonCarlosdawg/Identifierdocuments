@@ -325,6 +325,7 @@ export function renderEmail(eventType: string, data: Record<string, unknown>): R
     case "device_registered":
     case "identifier_cancelled":
     case "license_alert":
+    case "document_expiring":
       return renderAttention(data as unknown as AttentionData);
     default: throw new Error(`Template desconhecido: ${eventType}`);
   }

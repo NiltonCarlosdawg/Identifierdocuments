@@ -720,6 +720,7 @@ export const EMAIL_PREFERENCES: Array<{ key: string; label: string; desc: string
   { key: "email_role_granted", label: "Nova função", desc: "Recebe uma nova função ou permissão" },
   { key: "email_device_registered", label: "Novo computador", desc: "Um computador novo é registado na organização", adminOnly: true },
   { key: "email_identifier_cancelled", label: "Identificador anulado", desc: "Alguém anula um identificador (incluindo facturas)", adminOnly: true },
+  { key: "email_document_expiring", label: "Documento a expirar", desc: "Um documento seu ou do seu sector expira daqui a 30 dias, daqui a 7 dias, ou expirou" },
 ];
 
 function NotificationsTab({ isAdmin = false }: { isAdmin?: boolean }) {

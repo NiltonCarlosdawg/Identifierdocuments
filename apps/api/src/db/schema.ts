@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, integer, boolean, timestamp, jsonb, uniqueIndex, index, primaryKey, bigserial, real, date } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, integer, boolean, timestamp, jsonb, uniqueIndex, index, primaryKey, bigserial, real, date, numeric, smallint } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
 
 export const plans = pgTable("plans", {
@@ -183,6 +183,15 @@ export const identifiers = pgTable("identifiers", {
   revokedReasonPublic: boolean("revoked_reason_public").notNull().default(false),
   revokedBy: uuid("revoked_by").references(() => users.id),
   supersededBy: text("superseded_by"),
+  // Campos do documento (migração 0041): identifier-fields.service.ts
+  counterparty: text("counterparty"),
+  counterpartyNif: text("counterparty_nif"),
+  /** Decimal em texto ("125000.00"): o pg devolve numeric como string, sem perder cêntimos. */
+  amount: numeric("amount", { precision: 18, scale: 2 }),
+  currency: text("currency", { enum: ["AOA", "USD", "EUR"] }),
+  /** AAAA-MM-DD */
+  validUntil: date("valid_until", { mode: "string" }),
+  expiryStage: smallint("expiry_stage").notNull().default(0),
 }, (t) => ({ indexes: [
   index("identifiers_tenant_idx").on(t.tenantId),
   index("identifiers_status_idx").on(t.status),
@@ -540,6 +549,7 @@ export const EMAIL_EVENT_TYPES = [
   "approval_requested", "access_requested", "document_rejected",
   "password_changed", "role_granted", "device_registered", "identifier_cancelled",
   "license_alert", // 0032: licença a terminar / tolerância / só consulta (aos administradores)
+  "document_expiring", // 0041: documento a expirar (30 dias, 7 dias, expirado)
 ] as const;
 export type EmailEventType = (typeof EMAIL_EVENT_TYPES)[number];
 export type EmailStatus = "queued" | "sending" | "sent" | "failed" | "skipped";

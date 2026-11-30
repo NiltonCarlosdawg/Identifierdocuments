@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ValidityBadge } from "../components/documents/DocumentFields";
 import { useSearchParams } from "react-router-dom";
 import { api, sync, watcher } from "../../infrastructure/di/container";
 import { OfflineNotice } from "../components/docid-ui";
@@ -17,8 +18,9 @@ const SCOPES: Array<[DocScope, string]> = [["all", "Todos"], ["mine", "Carregado
 const CHIP_ON = "bg-docid-primary/20 text-docid-text ring-1 ring-docid-primary/50";
 const CHIP_OFF = "text-docid-muted hover:bg-docid-surface-high hover:text-docid-text";
 const STATUSES: Array<[string, string]> = [["", "Todos os estados"], ["active", "Activo"], ["attached", "Anexado"], ["cancelled", "Anulado"]];
+const VALIDITIES: Array<[string, string]> = [["", "Qualquer validade"], ["expiring", "A expirar (30 dias)"], ["expired", "Expirados"], ["valid", "Válidos"], ["none", "Sem validade"]];
 
-/** Filtros ↔ URL (?view=&person=&q=&scope=&cat=&status=&from=&to=&page=&doc=): voltar atrás e recarregar mantêm a vista. */
+/** Filtros ↔ URL (?view=&person=&q=&scope=&cat=&status=&validity=&from=&to=&page=&doc=): voltar atrás e recarregar mantêm a vista. */
 function readFilters(sp: URLSearchParams): DocFilters {
   const scope = sp.get("scope");
   return {
@@ -28,6 +30,7 @@ function readFilters(sp: URLSearchParams): DocFilters {
     scope: scope === "mine" || scope === "shared" ? scope : "all",
     categoryId: sp.get("cat") || "",
     status: sp.get("status") || "",
+    validity: sp.get("validity") || "",
     from: sp.get("from") || "",
     to: sp.get("to") || "",
     page: Math.max(1, Number(sp.get("page")) || 1),
@@ -77,7 +80,7 @@ export default function Documents() {
     if (opts.resetPage) next.delete("page");
     setSearchParams(next, { replace: true });
   };
-  const setFilter = (key: "scope" | "cat" | "status" | "from" | "to", value: string) =>
+  const setFilter = (key: "scope" | "cat" | "status" | "validity" | "from" | "to", value: string) =>
     setParams({ [key]: value && value !== "all" ? value : null }, { resetPage: true });
 
   // Pesquisa com atraso (300 ms) para não pedir à API a cada tecla.
@@ -235,7 +238,7 @@ export default function Documents() {
         </div>
 
         {showFilters && !profileGrid && (
-          <div className="docid-panel grid grid-cols-1 gap-3 p-3 sm:grid-cols-4" data-testid="documents-filters">
+          <div className="docid-panel grid grid-cols-1 gap-3 p-3 sm:grid-cols-5" data-testid="documents-filters">
             <label className="text-[11px] text-docid-muted">Categoria
               <select value={filters.categoryId} onChange={e => setFilter("cat", e.target.value)} className="docid-input mt-1 w-full text-sm" data-testid="documents-filter-category">
                 <option value="">Todas as categorias</option>
@@ -245,6 +248,11 @@ export default function Documents() {
             <label className="text-[11px] text-docid-muted">Estado
               <select value={filters.status} onChange={e => setFilter("status", e.target.value)} className="docid-input mt-1 w-full text-sm">
                 {STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+            </label>
+            <label className="text-[11px] text-docid-muted">Validade
+              <select value={filters.validity} onChange={e => setFilter("validity", e.target.value)} className="docid-input mt-1 w-full text-sm" data-testid="documents-filter-validity">
+                {VALIDITIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select>
             </label>
             <label className="text-[11px] text-docid-muted">Desde
@@ -329,6 +337,7 @@ function DocItem({ row, selected, onSelect }: { row: DocRow; selected: boolean; 
             <span className={`truncate text-sm font-medium ${cancelled ? "text-docid-muted line-through" : "text-docid-text"}`}>{title}</span>
             {restricted && <Lock className="h-3 w-3 shrink-0 text-docid-muted" aria-label="Só o sector" />}
             {row.sharedWithMe && <span className="shrink-0 rounded-full bg-docid-primary/15 px-1.5 text-[10px] text-docid-primary-soft">partilhado</span>}
+            <ValidityBadge validUntil={row.identifier?.validUntil} />
             {row.matchedInText && <span className="shrink-0 rounded-full bg-docid-secondary/15 px-1.5 text-[10px] text-docid-secondary" data-testid="matched-in-text" title="A pesquisa encontrou estas palavras dentro do documento">no texto</span>}
           </span>
           <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-docid-muted">

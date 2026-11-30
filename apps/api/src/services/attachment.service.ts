@@ -7,6 +7,7 @@ import { identifiers, documents, documentVersions, documentShares, auditLogs } f
 import { eq, and, or, isNull, desc } from "drizzle-orm";
 import { extractDocumentText, verifyDocumentContainsIdentifier } from "./document.service";
 import { findTextMatches, searchWords, textColumns } from "./document-text.service";
+import { amountText, matchesValidity, todayIn, type ValidityFilter } from "./identifier-fields.service";
 import { getSharedDocIds } from "./identifier.service";
 import type { AuthPayload } from "../middleware/auth";
 import { getFreshRoles } from "../middleware/auth";
@@ -643,6 +644,8 @@ export interface DocumentListFilters {
   group?: string;
   /** Colaborador/destinatário ("Emitido para"), sem distinguir acentos nem maiúsculas. NO_PERSON = sem nome. */
   issuedTo?: string;
+  /** Validade (campos do documento): a expirar em 30 dias, expirados, válidos, sem validade. */
+  validity?: ValidityFilter;
 }
 
 export const NO_PERSON = "__sem_colaborador__";
@@ -658,10 +661,12 @@ export function matchesDocumentFilters(d: {
   categoryId: string | null; categoryName: string | null; status: string; uploadedBy: string | null;
   uploaderName: string | null; createdAt: Date; sharedWithMe: boolean;
   issuedTo?: string | null; categoryGroup?: string | null;
+  counterparty?: string | null; counterpartyNif?: string | null; validUntil?: string | null;
 }, f: DocumentListFilters, userId: string,
   /** A palavra aparece no texto do documento (OCR ou extraído): ver findTextMatches. */
   inText: (word: string) => boolean = () => false): boolean {
   if (f.group && d.categoryGroup !== f.group) return false;
+  if (f.validity && !matchesValidity(d.validUntil, f.validity, todayIn(new Date()))) return false;
   if (f.issuedTo) {
     const person = normalizeSearch(d.issuedTo ?? "");
     if (f.issuedTo === NO_PERSON ? person !== "" : person !== normalizeSearch(f.issuedTo)) return false;
@@ -675,7 +680,7 @@ export function matchesDocumentFilters(d: {
   if (f.from && day < f.from) return false;
   if (f.to && day > f.to) return false;
   if (f.q) {
-    const hay = normalizeSearch([d.filename, d.label, d.identifier, d.categoryName, d.uploaderName, d.issuedTo, ...d.tags].filter(Boolean).join(" "));
+    const hay = normalizeSearch([d.filename, d.label, d.identifier, d.categoryName, d.uploaderName, d.issuedTo, d.counterparty, d.counterpartyNif, ...d.tags].filter(Boolean).join(" "));
     // Todas as palavras têm de aparecer (em qualquer ordem), nos dados ou no texto do documento.
     if (!normalizeSearch(f.q).split(/\s+/).filter(Boolean).every((w) => hay.includes(w) || inText(w))) return false;
   }
@@ -753,6 +758,9 @@ export async function listDocumentsForApi(
     sharedWithMe: sharedDocIds.has(d.id),
     issuedTo: d.identifier?.issuedTo ?? null,
     categoryGroup: d.identifier?.category?.group ?? null,
+    counterparty: d.identifier?.counterparty ?? null,
+    counterpartyNif: d.identifier?.counterpartyNif ?? null,
+    validUntil: d.identifier?.validUntil ?? null,
   }, opts, auth.userId, (w) => !!textHits.get(indexWord(w))?.has(d.id)));
 
   const total = filtered.length;
@@ -783,6 +791,11 @@ export async function listDocumentsForApi(
         sectorId: d.identifier.sectorId,
         issuedTo: d.identifier.issuedTo ?? null,
         categoryGroup: d.identifier.category?.group ?? null,
+        counterparty: d.identifier.counterparty ?? null,
+        counterpartyNif: d.identifier.counterpartyNif ?? null,
+        amount: amountText(d.identifier.amount),
+        currency: d.identifier.currency ?? null,
+        validUntil: d.identifier.validUntil ?? null,
       } : null,
       uploadedBy: d.uploader?.fullName || null,
       uploadedById: d.uploadedBy ?? null,

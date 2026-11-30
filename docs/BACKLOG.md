@@ -894,7 +894,9 @@ aplicadas posteriormente a itens aqui marcados como completos)*
 - [x] **P1** OCR dos digitalizados no desktop (Tesseract, português, sem rede), texto completo
   guardado e pesquisável (migração 0040), OCR em segundo plano dos documentos antigos e dos que
   vieram da fila, sugestão de categoria também para scans (`docs/OCR.md`)
-- [ ] **P1** Data de validade nos documentos e aviso de "documento a expirar"
+- [x] **P1** Campos do documento (outra parte, NIF, valor, validade; migração 0041), pesquisa e
+  filtro de validade, e aviso por e-mail de "documento a expirar" a 30 e 7 dias e ao expirar
+  (`docs/CAMPOS_DOCUMENTO.md`)
 - [ ] **P1** Avisos por WhatsApp (API oficial do WhatsApp Business)
 - [ ] **P2** Página pública de estado do serviço (90 dias)
 - [ ] **P2** Tirar o texto "Mischief Games" do componente do rodapé do site
