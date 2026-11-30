@@ -1,4 +1,5 @@
 import { fileURLToPath, URL } from "node:url";
+import { verifyPwa } from "./verify-pwa";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { FAQ } from "./src/content/faq";
@@ -23,7 +24,7 @@ const faqJsonLd = {
 };
 
 export default defineConfig({
-  plugins: [react(), faqJsonLd],
+  plugins: [react(), faqJsonLd, verifyPwa()],
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
