@@ -17,6 +17,23 @@ export interface ReleaseNotes {
 
 export const CHANGELOG: ReleaseNotes[] = [
   {
+    version: "2.0.0",
+    date: "2026-11-30",
+    summary: "O DocID passa a ler os seus documentos, a lembrar-se das validades e a responder às suas perguntas.",
+    features: [
+      "Leitura de digitalizações (OCR): o texto dos PDF digitalizados e das imagens é lido em português, neste computador e sem enviar ficheiros para fora. A pesquisa dos Documentos passa a encontrar palavras dentro dos documentos, marcadas com \"no texto\".",
+      "Dados do documento: outra parte, NIF, valor e data de validade em cada documento, no painel do documento. Filtre por validade (a expirar, expirados) e receba um e-mail 30 dias antes, 7 dias antes e no dia em que um documento expira.",
+      "\"Sugerir\": o DocID lê o documento e preenche a outra parte, o NIF, o valor e a validade, mostrando a frase de onde tirou cada um. Confirme antes de guardar.",
+      "Assistente (no menu): pergunte, por exemplo, \"Que contratos expiram este ano?\". A resposta indica os documentos de onde veio, e só usa os que pode abrir.",
+      "Verificar QR (no menu): cole a ligação ou escolha uma imagem ou PDF para confirmar se um documento com QR do DocID é autêntico, também sem internet.",
+      "Ao anexar um PDF, pode carimbar o QR de autenticidade no canto da primeira página.",
+      "Administradores: em Configurações → Organização decidem se o assistente de inteligência artificial pode ler o texto dos documentos (desligado por omissão).",
+    ],
+    fixes: [
+      "A sugestão de categoria passa a funcionar também com documentos digitalizados.",
+    ],
+  },
+  {
     version: "1.2.12",
     date: "2026-11-30",
     summary: "QR de autenticidade: qualquer pessoa confirma com o telemóvel que um documento é verdadeiro.",

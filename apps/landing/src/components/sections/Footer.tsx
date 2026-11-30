@@ -46,7 +46,7 @@ export function Footer() {
             { label: "Funcionalidades", href: "#funcionalidades" },
             { label: "QR de autenticidade", href: "#autenticidade" },
             { label: "Segurança", href: "#seguranca" },
-            { label: "Novidades da 2.0", href: "#novidades" },
+            { label: "Novo no DocID 2.0", href: "#novidades" },
             { label: "Planos", href: "#planos" },
             { label: "Perguntas", href: "#perguntas" },
           ],

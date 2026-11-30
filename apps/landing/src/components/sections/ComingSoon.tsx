@@ -2,8 +2,8 @@ import { BellRing, MessageCircle, MessageSquareText, ScanText, Sparkles, Stamp }
 import { Reveal } from "@/components/Reveal";
 
 /**
- * O que chega com o DocID 2.0. Enquanto a 2.0 não estiver publicada, fica com a etiqueta
- * "brevemente"; quando sair, estas funcionalidades passam para as secções principais.
+ * Novidades do DocID 2.0 (publicado a 30/11/2026). O WhatsApp continua "brevemente": está pronto
+ * mas depende da aprovação da conta na Meta (docs/WHATSAPP.md).
  */
 const ITEMS = [
   {
@@ -33,7 +33,7 @@ const ITEMS = [
   },
   {
     icon: MessageCircle,
-    title: "Avisos por WhatsApp",
+    title: "Avisos por WhatsApp (brevemente)",
     body: "Documentos a expirar, aprovações pendentes e a licença, também no WhatsApp de quem o pedir, pela API oficial da Meta.",
   },
 ];
@@ -44,14 +44,14 @@ export function ComingSoon() {
       <div className="shell py-24 sm:py-28">
         <Reveal className="max-w-2xl">
           <p className="inline-flex items-center gap-2 rounded-full border border-docid-primary/40 bg-docid-primary/10 px-3 py-1 font-mono text-[11px] uppercase tracking-[0.14em] text-docid-primary">
-            DocID 2.0 · brevemente
+            Novo no DocID 2.0
           </p>
           <h2 id="novidades-titulo" className="mt-4 text-[clamp(1.9rem,3.8vw,2.9rem)] font-semibold text-docid-text">
-            A próxima versão lê, lembra e responde por si.
+            O DocID agora lê, lembra e responde por si.
           </h2>
           <p className="mt-5 text-base leading-relaxed text-docid-muted">
-            A versão 2.0 chega como actualização automática da aplicação. A inteligência artificial só lê o texto dos
-            documentos se o administrador da organização o permitir.
+            Disponível já: a aplicação actualiza-se sozinha, ou descarregue o instalador mais abaixo. A inteligência
+            artificial só lê o texto dos documentos se o administrador da organização o permitir.
           </p>
         </Reveal>
         <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
