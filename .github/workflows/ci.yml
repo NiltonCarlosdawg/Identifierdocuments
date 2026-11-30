@@ -61,7 +61,7 @@ jobs:
           fi
           sudo apt-get update -qq
           sudo apt-get install -y -qq postgresql-client-16 >/dev/null
-          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
+          echo PG_BIN=/usr/lib/postgresql/16/bin >> "$GITHUB_ENV"
       - name: Migrations
         run: bun src/db/migrate.ts
       - name: Seed (categorias, roles de sistema, plano free)
