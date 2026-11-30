@@ -108,6 +108,8 @@ export async function sampleMetrics(now = new Date()) {
 }
 
 export async function purgeOld(now = new Date()) {
+  // Antes de apagar as sondagens antigas, o resumo por dia da página pública (90 dias).
+  await (await import("./status-page.service")).rollupDays(now);
   const cutoff = new Date(now.getTime() - RETENTION_DAYS * 24 * 60 * MINUTE);
   await platformTx(async (tx) => {
     await tx.delete(serviceProbes).where(lt(serviceProbes.ts, cutoff));
@@ -196,6 +198,7 @@ export function startMonitoring() {
       await sampleMetrics();
       await ingestMonitorFiles();
       if (++ticks % 60 === 1) await purgeOld();
+      else if (ticks % 10 === 0) await (await import("./status-page.service")).rollupDays();
     } catch (err) {
       logger.warn({ err }, "[MONITOR] falha na recolha");
     }

@@ -309,6 +309,13 @@
       "when": 1797400000000,
       "tag": "0043_whatsapp",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797500000000,
+      "tag": "0044_service_daily",
+      "breakpoints": true
     }
   ]
 }

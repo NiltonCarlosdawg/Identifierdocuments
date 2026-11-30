@@ -906,7 +906,8 @@ aplicadas posteriormente a itens aqui marcados como completos)*
   (migração 0043: número com consentimento e código, fila, worker, webhook, "PARAR",
   documento a expirar, aprovação pendente, licença). **Falta**: conta da Meta aprovada, modelos
   aprovados e as variáveis no servidor (`docs/WHATSAPP.md`)
-- [ ] **P2** Página pública de estado do serviço (90 dias)
+- [x] **P2** Página pública de estado do serviço (90 dias): `docid.milvendas.ao/estado/`,
+  resumos por dia (migração 0044), sem motivos internos (`docs/ESTADO_SERVICO.md`)
 - [ ] **P2** Tirar o texto "Mischief Games" do componente do rodapé do site
 
 ---
