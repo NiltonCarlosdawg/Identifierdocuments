@@ -7,27 +7,39 @@ export type FaqItem = { q: string; a: string };
 
 export const FAQ: FaqItem[] = [
   {
-    q: "Preciso de internet para usar o DocID?",
-    a: "Só para entrar pela primeira vez e para sincronizar. Sem rede, a aplicação continua a gerar identificadores (incluindo a numeração das facturas), anexar e consultar documentos; quando a ligação volta envia tudo sozinha, sem números duplicados entre computadores.",
-  },
-  {
-    q: "Onde ficam os dados da minha empresa?",
-    a: "Na base de dados da organização, com cada registo separado por organização. Cada pedido é autenticado e limitado à organização a que pertence.",
-  },
-  {
-    q: "Quantas pessoas podem usar?",
-    a: "Depende do plano: 3, 10 ou 30 utilizadores. O período de teste gratuito de 14 dias permite até 5 utilizadores.",
-  },
-  {
-    q: "Funciona em Mac ou Linux?",
-    a: "Sim, em Linux: há um pacote .deb para Ubuntu 22.04 e compatíveis (64 bits). No Windows 10 e 11, 64 bits, há o instalador normal e um instalador completo para instalar sem internet. A versão para macOS está em preparação e será publicada na mesma página.",
-  },
-  {
-    q: "Como actualizo a aplicação?",
-    a: "A aplicação verifica actualizações ao arrancar e instala a versão mais recente. Também pode descarregar o instalador por cima da versão antiga: os dados ficam no servidor e a sessão mantém-se.",
+    q: "O que é o DocID?",
+    a: "É um software de gestão documental para empresas angolanas. Cada documento (contrato, factura, proposta, declaração, acta) recebe um identificador único, fica visível só para o sector certo, passa por aprovação quando sai do sector e deixa registado quem o emitiu, aprovou, abriu e descarregou. Cada documento pode ainda levar um QR que qualquer pessoa verifica no telemóvel.",
   },
   {
     q: "O que é um identificador DocID?",
-    a: "Um código único com o prefixo da organização, a categoria, a data de emissão e um número de série. Por exemplo, VL-PROP-2026-1118-001: organização VL, categoria Propostas, emitido a 18 de Novembro de 2026, número 1 da série de propostas.",
+    a: "Um código único com o prefixo da organização, a categoria, a data de emissão e um número de série. Por exemplo, VL-PROP-2026-1118-001: organização VL, categoria Proposta Comercial, emitido a 18 de Novembro de 2026, número 1 da série. A numeração nunca recomeça nem se repete.",
+  },
+  {
+    q: "Como se verifica se um documento é verdadeiro?",
+    a: "Lendo o QR do documento com a câmara do telemóvel. Abre a página docid.milvendas.ao/v, que mostra se o documento é válido, revogado ou substituído, quem o emitiu, o tipo e a data, sem instalar nada e sem mostrar o conteúdo. Quem recebeu o ficheiro pode também confirmar que é igual ao original registado. O QR é assinado digitalmente com a mesma tecnologia do certificado digital COVID da União Europeia.",
+  },
+  {
+    q: "Preciso de internet para usar o DocID?",
+    a: "Só para entrar pela primeira vez e para sincronizar. Sem rede, a aplicação continua a gerar identificadores (incluindo a numeração das facturas), anexar e consultar documentos; quando a ligação volta envia tudo sozinha, sem números duplicados entre computadores. A página de verificação do QR, instalada no telemóvel, também funciona sem internet.",
+  },
+  {
+    q: "Onde ficam os dados da minha empresa e estão seguros?",
+    a: "Na base de dados do DocID, com cada registo separado por organização e regras de acesso na própria base de dados. Todas as noites é feita uma cópia de segurança encriptada, guardada fora do servidor, e todos os meses uma cópia é reposta para confirmar que funciona.",
+  },
+  {
+    q: "O DocID usa inteligência artificial com os meus documentos?",
+    a: "Hoje, a IA sugere a categoria de um documento a partir de um excerto do texto, e a pessoa confirma. Na versão 2.0, o assistente que preenche os campos e responde a perguntas só lê o texto dos documentos se o administrador da organização o permitir, e só usa os documentos que cada pessoa pode abrir.",
+  },
+  {
+    q: "Quantas pessoas podem usar e quanto custa?",
+    a: "Depende do plano: 3, 10 ou 30 utilizadores, com preços em Kwanzas (veja a tabela de planos nesta página). O período de teste gratuito de 14 dias permite até 5 utilizadores.",
+  },
+  {
+    q: "Funciona em Windows, Linux ou Mac?",
+    a: "Em Windows 10 e 11 (64 bits) há o instalador normal e um instalador completo para instalar sem internet. Em Linux há um pacote .deb para Ubuntu 22.04 e compatíveis (64 bits). A versão para macOS está em preparação e será publicada na mesma página.",
+  },
+  {
+    q: "Como actualizo a aplicação?",
+    a: "A aplicação verifica actualizações ao arrancar, instala a versão mais recente e mostra o que mudou. Também pode descarregar o instalador por cima da versão antiga: os dados ficam no servidor e a sessão mantém-se.",
   },
 ];

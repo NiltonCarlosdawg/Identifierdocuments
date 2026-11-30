@@ -2,10 +2,10 @@ import { Reveal } from "@/components/Reveal";
 import { cn } from "@/lib/utils";
 
 const ROWS = [
-  { id: "VL-PROP-2026-1118-001", file: "proposta-comercial.pdf", sector: "Jurídico", state: "Aprovado", date: "18.11.2026" },
-  { id: "VL-CONTR-2026-1118-004", file: "contrato-servico.pdf", sector: "Comercial", state: "Pendente", date: "18.11.2026" },
-  { id: "VL-ACT-2026-1117-012", file: "acta-reuniao.pdf", sector: "Direcção", state: "Restrito", date: "17.11.2026" },
-  { id: "VL-FACT-2026-1117-003", file: "factura-2026-118.pdf", sector: "Financeiro", state: "Aprovado", date: "17.11.2026" },
+  { id: "VL-PROP-2026-1118-001", file: "proposta-comercial.pdf", sector: "Comercial", state: "Aprovado", date: "18.11.2026" },
+  { id: "VL-CPS-2026-1118-004", file: "contrato-manutencao.pdf", sector: "Jurídico", state: "Pendente", date: "18.11.2026" },
+  { id: "VL-ATA-2026-1117-012", file: "acta-conselho.pdf", sector: "Direcção", state: "Restrito", date: "17.11.2026" },
+  { id: "VL-FAT-2026-1117-003", file: "factura-118.pdf", sector: "Financeiro", state: "Aprovado", date: "17.11.2026" },
 ];
 
 const TONE: Record<string, string> = {
@@ -20,11 +20,12 @@ export function Product() {
       <div className="shell py-24 sm:py-28">
         <Reveal className="max-w-3xl">
           <h2 id="produto-titulo" className="text-[clamp(1.9rem,3.8vw,2.9rem)] font-semibold text-docid-text">
-            O ficheiro é o anexo. O&nbsp;registo é o documento.
+            Acabe com os documentos perdidos no WhatsApp e nas pastas partilhadas.
           </h2>
           <p className="mt-6 max-w-[62ch] text-base leading-relaxed text-docid-muted">
-            Uma pasta partilhada diz onde está o ficheiro. Não diz quem o emitiu, que sector o pode abrir, nem se
-            alguém o aprovou. No DocID cada documento tem uma linha própria, com identificador, sector, estado e data.
+            Uma pasta partilhada ou uma conversa de WhatsApp diz onde está o ficheiro. Não diz quem o emitiu, que versão
+            vale, quem o pode abrir nem se alguém o aprovou. No DocID cada documento tem um registo próprio, com
+            identificador, sector, estado, versões e todo o histórico, e encontra-se em segundos.
           </p>
         </Reveal>
 
@@ -79,9 +80,9 @@ export function Product() {
 
         <Reveal delay={0.16} className="mt-14 grid gap-8 border-t border-docid-border pt-10 sm:grid-cols-3">
           {[
-            { title: "Identificador na emissão", body: "Gerado no momento em que o documento entra, com prefixo da organização e da categoria." },
-            { title: "Sector define o acesso", body: "Quem está fora do sector vê que o documento existe, não o conteúdo." },
-            { title: "Aprovação antes do acesso", body: "Documentos restritos só abrem depois de um pedido aprovado, com registo." },
+            { title: "Identificador desde o primeiro minuto", body: "Gerado antes de o documento sair, com o prefixo da organização e da categoria. Vai impresso no documento e liga-o ao registo para sempre." },
+            { title: "O sector decide quem vê", body: "Os Recursos Humanos vêem os contratos de trabalho; o resto da empresa não. Quem está fora do sector só sabe que o documento existe." },
+            { title: "Aprovação antes de sair", body: "Partilhar fora do sector ou abrir um documento restrito exige a aprovação do responsável, e fica tudo registado." },
           ].map((item) => (
             <div key={item.title}>
               <h3 className="font-display text-base font-semibold tracking-tight text-docid-text">{item.title}</h3>

@@ -3,15 +3,15 @@ import { Reveal } from "@/components/Reveal";
 const FACTS = [
   {
     title: "Isolamento por organização",
-    body: "Cada organização tem o seu próprio espaço na base de dados, com regras de acesso por registo. Uma consulta de outra organização não devolve registos.",
+    body: "Cada organização tem o seu espaço na base de dados, com regras de acesso em cada registo. Um pedido de outra organização não devolve nada, mesmo que a aplicação falhe.",
   },
   {
-    title: "Permissões por sector",
-    body: "Documentos restritos exigem um pedido aprovado. A permissão fica registada com autor, data e documento.",
+    title: "Cópias de segurança diárias",
+    body: "Todas as noites a base de dados é copiada, encriptada e guardada fora do servidor. Todos os meses repomos uma cópia para confirmar que funciona.",
   },
   {
-    title: "Registo de auditoria",
-    body: "Emissões, aprovações, downloads e alterações ficam guardados por organização e consultáveis na aplicação.",
+    title: "Sessões e acessos sob controlo",
+    body: "Termine a sessão de um computador perdido à distância, veja quem abriu cada documento e acompanhe o estado do serviço em docid.milvendas.ao/estado.",
   },
 ];
 
@@ -25,10 +25,11 @@ export function Security() {
       <div className="shell py-24 sm:py-28">
         <Reveal className="max-w-3xl">
           <h2 id="seguranca-titulo" className="text-[clamp(1.9rem,3.8vw,2.9rem)] font-semibold text-docid-text">
-            O isolamento está na base de dados, não só na aplicação.
+            Os documentos da sua empresa protegidos em várias camadas.
           </h2>
           <p className="mt-6 max-w-[60ch] text-base leading-relaxed text-docid-muted">
-            A aplicação autentica o pedido e a base de dados limita o que esse pedido pode ler. Duas barreiras, não uma.
+            A aplicação confirma quem é a pessoa, a base de dados limita o que ela pode ler e a auditoria regista o que
+            fez. Três barreiras, não uma.
           </p>
         </Reveal>
 
