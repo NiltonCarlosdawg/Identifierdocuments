@@ -23,7 +23,7 @@ const faqJsonLd = {
   },
 };
 
-export default defineConfig({
+export default defineConfig(({ isSsrBuild }) => ({
   plugins: [react(), faqJsonLd, verifyPwa()],
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
@@ -32,6 +32,7 @@ export default defineConfig({
     outDir: "dist",
     assetsInlineLimit: 2048,
     // /v: página de verificação dos QR de autenticidade (docid.milvendas.ao/v#DID1:…).
-    rollupOptions: { input: { main: "index.html", verify: "v/index.html", status: "estado/index.html" } },
+    // No build SSR (pré-geração da página inicial) a entrada é só src/entry-server.tsx.
+    ...(isSsrBuild ? {} : { rollupOptions: { input: { main: "index.html", verify: "v/index.html", status: "estado/index.html" } } }),
   },
-});
+}));

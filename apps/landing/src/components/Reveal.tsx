@@ -1,5 +1,6 @@
 import { motion, useReducedMotion } from "framer-motion";
 import type { ReactNode } from "react";
+import { STATIC_RENDER } from "@/lib/prerender";
 
 export function Reveal({
   children,
@@ -11,7 +12,7 @@ export function Reveal({
   className?: string;
 }) {
   const reduced = useReducedMotion();
-  if (reduced) return <div className={className}>{children}</div>;
+  if (reduced || STATIC_RENDER) return <div className={className}>{children}</div>;
 
   return (
     <motion.div

@@ -18,3 +18,4 @@ apps/api/thumbnails/
 
 # Monitorização local (scripts/monitor.sh e alertas da API): nunca no repositório.
 apps/api/monitor/
+apps/landing/dist-ssr/
