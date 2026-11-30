@@ -49,3 +49,14 @@ describe("verificação sem rede (packages/qr-verify)", () => {
     expect(extractQrText("https://docid.milvendas.ao/v#%E0%A4%A")).toBeNull(); // fragmento estragado
   });
 });
+
+describe("lista de revogados desactualizada (semana 5)", () => {
+  test("mais de 7 dias, sem data ou data estragada", async () => {
+    const { revocationsStale } = await import("../../../../packages/qr-verify/src");
+    const now = new Date("2026-12-10T12:00:00Z");
+    expect(revocationsStale("2026-12-05T12:00:00Z", now)).toBe(false);
+    expect(revocationsStale("2026-12-02T12:00:00Z", now)).toBe(true);
+    expect(revocationsStale(null, now)).toBe(true);
+    expect(revocationsStale("ontem", now)).toBe(true);
+  });
+});

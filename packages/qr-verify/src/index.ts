@@ -136,6 +136,19 @@ export function extractQrText(input: string): string | null {
 
 /* ───────────────────────────── verificação ───────────────────────────── */
 
+/** Dias a partir dos quais a lista de revogados guardada já não serve sem aviso (semana 5). */
+export const REVOCATIONS_MAX_AGE_DAYS = 7;
+
+/**
+ * A lista de revogados guardada é antiga? Sem rede, um documento revogado depois dessa data
+ * continua a parecer válido: o verificador tem de o dizer.
+ */
+export function revocationsStale(asOf: string | null | undefined, now = new Date(), maxDays = REVOCATIONS_MAX_AGE_DAYS): boolean {
+  if (!asOf) return true;
+  const t = Date.parse(asOf);
+  return !Number.isFinite(t) || now.getTime() - t > maxDays * DAY;
+}
+
 export interface PublicKeyEntry {
   kid: string;
   jwk: JsonWebKey;

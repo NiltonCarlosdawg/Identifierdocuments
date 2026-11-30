@@ -593,6 +593,13 @@ export const serviceProbes = pgTable("service_probes", {
 });
 
 /** Passagens em baixo/em cima, reinícios, arranques da API e alertas enviados. */
+/** Verificações públicas de QR falhadas, por dia e motivo (migração 0045, semana 5). */
+export const qrVerifyFailures = pgTable("qr_verify_failures", {
+  day: date("day", { mode: "string" }).notNull(),
+  reason: text("reason", { enum: ["malformed", "bad_signature", "unknown_key", "not_registered", "identifier_mismatch"] }).notNull(),
+  count: integer("count").notNull().default(0),
+}, (t) => ({ pk: primaryKey({ columns: [t.day, t.reason] }) }));
+
 export const serviceEvents = pgTable("service_events", {
   id: bigserial("id", { mode: "number" }).primaryKey(),
   ts: timestamp("ts", { withTimezone: true }).notNull(),

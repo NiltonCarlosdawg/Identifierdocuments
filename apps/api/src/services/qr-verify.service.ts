@@ -8,6 +8,7 @@
  *  - devolve o mínimo: estado, organização, tipo, data, versão. Nunca o conteúdo, o ficheiro,
  *    utilizadores ou sectores.
  */
+import { failureReason, recordVerifyFailure } from "./qr-security.service";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { and, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
@@ -63,14 +64,21 @@ export async function verifyPublic(input: { qr: string; fileSha256?: string }, n
   const first = checkQr(input.qr, await trustList());
   // Chave desconhecida: pode ser uma rotação recente; relê a lista uma vez.
   const r = "reason" in first && first.reason === "unknown_key" ? checkQr(input.qr, await trustList(true)) : first;
-  if (!r.ok) return { status: "invalid", checkedAt };
+  if (!r.ok) {
+    const reason = failureReason((r as Extract<QrCheck, { ok: false }>).reason);
+    await qrVerifyTx((tx) => recordVerifyFailure(tx, reason, {}, now)).catch(() => {});
+    return { status: "invalid", checkedAt };
+  }
   const ok = r as Extract<QrCheck, { ok: true }>;
 
   return qrVerifyTx(async (tx) => {
     // O registo decide: uma assinatura válida que não foi emitida por nós (chave roubada) é inválida.
     const [issue] = await tx.select({ identifierId: identifierQrIssues.identifierId, tenantId: identifierQrIssues.tenantId })
       .from(identifierQrIssues).where(eq(identifierQrIssues.sigSha256, ok.sigSha256)).limit(1);
-    if (!issue) return { status: "invalid" as const, checkedAt };
+    if (!issue) {
+      await recordVerifyFailure(tx, "not_registered", { kid: ok.kid, identifier: ok.claims.identifier }, now);
+      return { status: "invalid" as const, checkedAt };
+    }
 
     const [row] = await tx.select({
       id: identifiers.id, identifier: identifiers.identifier, status: identifiers.status,
@@ -81,7 +89,10 @@ export async function verifyPublic(input: { qr: string; fileSha256?: string }, n
       .innerJoin(organizations, eq(organizations.id, identifiers.tenantId))
       .innerJoin(categories, eq(categories.id, identifiers.categoryId))
       .where(eq(identifiers.id, issue.identifierId)).limit(1);
-    if (!row || row.identifier !== ok.claims.identifier) return { status: "invalid" as const, checkedAt };
+    if (!row || row.identifier !== ok.claims.identifier) {
+      await recordVerifyFailure(tx, "identifier_mismatch", { kid: ok.kid, identifier: ok.claims.identifier }, now);
+      return { status: "invalid" as const, checkedAt };
+    }
 
     const docIds = (await tx.select({ id: documents.id }).from(documents)
       .where(eq(documents.identifierId, row.id))).map((d) => d.id);

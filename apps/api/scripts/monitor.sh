@@ -15,6 +15,8 @@
 #   events.jsonl  medições e eventos, lidos e apagados pela API (service_probes / service_events)
 #   state         "up|down <desde> <último alerta> <motivo>"
 #   maintenance   epoch até quando dura a manutenção
+#   api-alerts/   alertas da própria API (ex.: QR com a chave roubada, qr-security.service.ts):
+#                 um ficheiro *.alert por alerta (nível, título, texto), entregue e apagado aqui
 #
 # Alertas (cada canal só se estiver configurado no .env):
 #   MONITOR_NTFY_URL     https://ntfy.sh/<tópico>  (notificação no telemóvel, app ntfy)
@@ -114,6 +116,19 @@ check_backup_age() {
   alert urgent "Cópia de segurança do DocID atrasada" "A última cópia tem $(human "$age"). A cópia diária (scripts/backup.sh run, cron 03:15) não está a correr."
 }
 
+deliver_api_alerts() {
+  # Em manutenção ficam à espera (não se perdem): saem na primeira volta depois.
+  in_maintenance && return 0
+  local f level title body
+  for f in "$DIR"/api-alerts/*.alert; do
+    [ -f "$f" ] || continue
+    level=$(sed -n 1p "$f"); title=$(sed -n 2p "$f"); body=$(sed -n '3,$p' "$f")
+    case "$level" in urgent|info) ;; *) level=info ;; esac
+    alert "$level" "${title:-$NAME}" "$body"
+    rm -f "$f"
+  done
+}
+
 observe() {
   local result=$1 ms=$2 action=${3:-none} reason=${4:-} t
   t=$(now)
@@ -147,7 +162,7 @@ observe() {
 }
 
 case "${1:-}" in
-  observe) shift; observe "$@"; check_backup_age ;;
+  observe) shift; observe "$@"; check_backup_age; deliver_api_alerts ;;
   notify) shift; alert "${1:-info}" "${2:-$NAME}" "${3:-}" ;;
   maintenance)
     case "${2:-status}" in
