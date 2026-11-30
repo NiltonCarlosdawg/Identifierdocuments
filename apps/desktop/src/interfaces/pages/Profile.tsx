@@ -4,6 +4,7 @@ import { useAppConfigStore } from "../stores/configStore";
 import { api } from "../../infrastructure/di/container";
 import { mapError, friendlyRole } from "../../shared/errors/mapError";
 import { PageHeader } from "../components/docid-ui";
+import WhatsAppSettings from "../components/WhatsAppSettings";
 import { useNavigate } from "react-router-dom";
 import { User, Lock, Save, Sun, Moon, LogOut } from "lucide-react";
 
@@ -117,6 +118,8 @@ export default function Profile() {
           <button type="submit" disabled={pwLoading || !currentPassword || !newPassword || !confirmPassword} className="docid-button-primary">{pwLoading ? "A alterar..." : "Alterar palavra-passe"}</button>
         </form>
       </div>
+
+      <WhatsAppSettings />
 
       <div className="docid-panel p-6">
         <h2 className="flex items-center gap-2 text-base font-semibold mb-2"><LogOut className="h-4 w-4" /> Sessões</h2>

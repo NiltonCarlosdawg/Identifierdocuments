@@ -902,7 +902,10 @@ aplicadas posteriormente a itens aqui marcados como completos)*
   texto; a pessoa confirma (migração 0042)
 - [x] **P1** Assistente: perguntas sobre os documentos com respostas que citam as fontes, só com
   os documentos que a pessoa pode abrir (`docs/ASSISTENTE.md`)
-- [ ] **P1** Avisos por WhatsApp (API oficial do WhatsApp Business)
+- [~] **P1** Avisos por WhatsApp (API oficial do WhatsApp Business): estrutura pronta e testada
+  (migração 0043: número com consentimento e código, fila, worker, webhook, "PARAR",
+  documento a expirar, aprovação pendente, licença). **Falta**: conta da Meta aprovada, modelos
+  aprovados e as variáveis no servidor (`docs/WHATSAPP.md`)
 - [ ] **P2** Página pública de estado do serviço (90 dias)
 - [ ] **P2** Tirar o texto "Mischief Games" do componente do rodapé do site
 
