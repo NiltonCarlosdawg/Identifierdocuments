@@ -12,6 +12,7 @@ import WhatsNewDialog from "./WhatsNewDialog";
 import { markSeen, notesToShow, readLastSeen } from "../../shared/whatsNew";
 import { CHANGELOG, type ReleaseNotes } from "../../content/changelog";
 import { refreshTrust } from "../../infrastructure/qr/qrTrust";
+import { startOcrSweeper } from "../../infrastructure/ocr/ocrSweeper";
 import { useSyncStatus, syncStatusLabel } from "../hooks/useSyncStatus";
 import { useQueueStore } from "../stores/queueStore";
 
@@ -42,6 +43,8 @@ export default function Layout() {
   const [menuOpen, setMenuOpen] = useState(false);
   // Chaves e revogados dos QR guardados para verificar sem rede (Verificar QR).
   useEffect(() => { void refreshTrust(); }, []);
+  // OCR em segundo plano dos digitalizados sem texto (pára ao sair da sessão).
+  useEffect(() => startOcrSweeper(), []);
   // Novidades: abre sozinha na primeira vez depois de uma actualização (shared/whatsNew.ts).
   const [whatsNew, setWhatsNew] = useState<ReleaseNotes[] | null>(() => {
     const notes = notesToShow(readLastSeen(), __APP_VERSION__);

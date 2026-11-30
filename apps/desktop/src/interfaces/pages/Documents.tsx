@@ -206,7 +206,7 @@ export default function Documents() {
           <div className="relative min-w-[16rem] flex-1">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-docid-outline" />
             <input value={searchText} onChange={e => setSearchText(e.target.value)} className="docid-input w-full pl-9 pr-8"
-              placeholder={profileGrid ? "Procurar colaborador..." : "Pesquisar por nome, identificador, categoria, etiqueta ou pessoa..."} data-testid="documents-search" aria-label="Pesquisar documentos" />
+              placeholder={profileGrid ? "Procurar colaborador..." : "Pesquisar por nome, identificador, pessoa ou palavras dentro do documento..."} data-testid="documents-search" aria-label="Pesquisar documentos" />
             {searchText && <button onClick={() => setSearchText("")} aria-label="Limpar pesquisa" className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-docid-muted hover:text-docid-text"><X className="h-3.5 w-3.5" /></button>}
           </div>
           {!profileGrid && <button onClick={() => setShowFilters(s => !s)} aria-expanded={showFilters}
@@ -329,6 +329,7 @@ function DocItem({ row, selected, onSelect }: { row: DocRow; selected: boolean; 
             <span className={`truncate text-sm font-medium ${cancelled ? "text-docid-muted line-through" : "text-docid-text"}`}>{title}</span>
             {restricted && <Lock className="h-3 w-3 shrink-0 text-docid-muted" aria-label="Só o sector" />}
             {row.sharedWithMe && <span className="shrink-0 rounded-full bg-docid-primary/15 px-1.5 text-[10px] text-docid-primary-soft">partilhado</span>}
+            {row.matchedInText && <span className="shrink-0 rounded-full bg-docid-secondary/15 px-1.5 text-[10px] text-docid-secondary" data-testid="matched-in-text" title="A pesquisa encontrou estas palavras dentro do documento">no texto</span>}
           </span>
           <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-docid-muted">
             <span className="truncate font-mono">{row.identifier?.identifier || "—"}</span>

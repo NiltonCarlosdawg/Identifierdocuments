@@ -8,6 +8,22 @@ import ClassifierSuggestion from "../ClassifierSuggestion";
 import type { ClassifierResult } from "../../hooks/useClassifier";
 import { Upload } from "lucide-react";
 import { stampQr } from "../../../shared/pdfStamp";
+import { isOcrFile, needsOcr, ocrFile } from "../../../shared/ocr";
+import { kickOcr } from "../../../infrastructure/ocr/ocrSweeper";
+
+/**
+ * Texto de um ficheiro do disco para a sugestão de categoria: o que o Rust extrai e, num
+ * digitalizado (PDF só com imagens, PNG, JPEG), o OCR em português feito neste computador.
+ */
+async function readTextForClassifier(path: string, onOcr: (msg: string) => void): Promise<string> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  const text = await invoke<string>("extract_text_command", { path }).catch(() => "");
+  const name = path.split(/[\\/]/).pop() || path;
+  if (!needsOcr(text) || !isOcrFile(name)) return text;
+  onOcr("A ler o texto da digitalização (OCR)…");
+  const bytes = await invoke<ArrayBuffer>("read_local_document", { path });
+  return ocrFile(new Blob([bytes]), name, ({ page, pages }) => onOcr(pages > 1 ? `A ler o texto da digitalização (OCR), página ${page} de ${pages}…` : "A ler o texto da digitalização (OCR)…"));
+}
 
 /** Anexar documentos a identificadores (vários de uma vez, ou anexos ao mesmo documento). */
 interface UploadRow {
@@ -46,19 +62,19 @@ export default function UploadModal({ onClose, onDone, initialPath = "", initial
   const [classifierResult, setClassifierResult] = useState<ClassifierResult | null>(null);
   const [feedbackSent, setFeedbackSent] = useState(!!initialIdentifier);
   const [extracting, setExtracting] = useState(false);
+  const [extractMsg, setExtractMsg] = useState("");
 
   useEffect(() => {
     if (!isTauri || !initialPath) return;
     setExtracting(true);
     (async () => {
       try {
-        const { invoke } = await import("@tauri-apps/api/core");
-        const text = await invoke<string>("extract_text_command", { path: initialPath });
+        const text = await readTextForClassifier(initialPath, setExtractMsg);
         setClassifierText(text.slice(0, 4000));
       } catch (err: unknown) {
         setError(mapError(err, "Não foi possível ler o ficheiro."));
       } finally {
-        setExtracting(false);
+        setExtracting(false); setExtractMsg("");
       }
     })();
   }, []);
@@ -72,7 +88,7 @@ export default function UploadModal({ onClose, onDone, initialPath = "", initial
       const { open } = await import("@tauri-apps/plugin-dialog");
       const selected = await open({
         multiple: true,
-        filters: [{ name: "Documentos", extensions: ["pdf", "txt", "md", "csv", "docx"] }],
+        filters: [{ name: "Documentos", extensions: ["pdf", "txt", "md", "csv", "docx", "png", "jpg", "jpeg"] }],
       });
       if (!selected) return;
       const paths = Array.isArray(selected) ? selected : [selected];
@@ -86,14 +102,13 @@ export default function UploadModal({ onClose, onDone, initialPath = "", initial
       setRows(prev => [...prev, ...next]);
       if (paths[0]) {
         setExtracting(true);
-        const { invoke } = await import("@tauri-apps/api/core");
-        const text = await invoke<string>("extract_text_command", { path: paths[0] });
+        const text = await readTextForClassifier(paths[0], setExtractMsg);
         setClassifierText(text.slice(0, 4000));
-        setExtracting(false);
+        setExtracting(false); setExtractMsg("");
         if (!initialIdentifier && mode === "batch") setFeedbackSent(false);
       }
     } catch (err: any) {
-      setExtracting(false);
+      setExtracting(false); setExtractMsg("");
       setError(mapError(err, "Não foi possível seleccionar ou ler o ficheiro."));
     }
   };
@@ -141,7 +156,7 @@ export default function UploadModal({ onClose, onDone, initialPath = "", initial
       let original: ArrayBuffer | Uint8Array;
       if (row.path) {
         const { invoke } = await import("@tauri-apps/api/core");
-        original = await invoke<ArrayBuffer>("read_local_pdf", { path: row.path });
+        original = await invoke<ArrayBuffer>("read_local_document", { path: row.path });
       } else if (row.file) {
         original = await row.file.arrayBuffer();
       } else throw new Error("Ficheiro em falta.");
@@ -228,6 +243,8 @@ export default function UploadModal({ onClose, onDone, initialPath = "", initial
     if (firstError) setError(firstError);
     setLoading(false);
     setDoneSummary(true);
+    // Digitalizados enviados: o OCR em segundo plano devolve já o texto à API (para a pesquisa).
+    if (rows.some(r => isOcrFile(r.filename))) setTimeout(() => void kickOcr(), 1500);
   };
 
   const canSubmit = rows.length > 0
@@ -272,7 +289,7 @@ export default function UploadModal({ onClose, onDone, initialPath = "", initial
           <div><label className="mb-1.5 block text-xs font-semibold text-docid-muted">Ficheiros</label><input type="file" multiple onChange={handleFileChange} className="docid-input w-full text-sm file:mr-3 file:rounded file:border-0 file:bg-docid-primary file:px-3 file:py-1 file:text-xs file:font-medium file:text-white" /></div>
         )}
 
-        {extracting && <p className="text-xs text-docid-muted">A extrair texto do ficheiro...</p>}
+        {extracting && <p className="text-xs text-docid-muted" role="status">{extractMsg || "A extrair texto do ficheiro..."}</p>}
 
         {classifierText && !feedbackSent && mode === "batch" && (
           <ClassifierSuggestion

@@ -5,7 +5,8 @@ import { fileURLToPath } from "node:url";
 import type { DB } from "../db";
 import { identifiers, documents, documentVersions, documentShares, auditLogs } from "../db/schema";
 import { eq, and, or, isNull, desc } from "drizzle-orm";
-import { verifyDocumentContainsIdentifier } from "./document.service";
+import { extractDocumentText, verifyDocumentContainsIdentifier } from "./document.service";
+import { findTextMatches, searchWords, textColumns } from "./document-text.service";
 import { getSharedDocIds } from "./identifier.service";
 import type { AuthPayload } from "../middleware/auth";
 import { getFreshRoles } from "../middleware/auth";
@@ -250,6 +251,7 @@ export async function attachDocument(
           fileSize: file.size,
           sha256,
           extractedText: verification?.excerpt ?? null,
+          ...textColumns(verification?.text, file.type || "application/octet-stream", safeName),
           uploadedBy: auth.userId,
           uploadSource,
           isCurrent: true,
@@ -349,6 +351,7 @@ export async function createDocumentVersion(
         fileSize: file.size,
         sha256,
         extractedText: verification?.excerpt ?? null,
+          ...textColumns(verification?.text, file.type || "application/octet-stream", safeName),
         uploadedBy: auth.userId,
         uploadSource,
         isCurrent: true,
@@ -408,6 +411,8 @@ export async function attachAttachment(
     if (!primary) throw new Error("O identificador ainda não tem documento principal. Associe o documento principal primeiro.");
 
     const { finalPath, safeName, sha256 } = await writeUploadFile(file, identifier);
+    // Os anexos não são verificados (o identificador vai no principal), mas o texto conta na pesquisa.
+    const attachmentText = await extractDocumentText(finalPath, file.type || "application/octet-stream").then((r) => r.text, () => "");
 
     const [doc] = await tx.insert(documents).values({
       tenantId: auth.tenantId,
@@ -427,6 +432,7 @@ export async function attachAttachment(
       fileSize: file.size,
       sha256,
       extractedText: null,
+      ...textColumns(attachmentText, file.type || "application/octet-stream", safeName),
       uploadedBy: auth.userId,
       uploadSource,
       isCurrent: true,
@@ -533,6 +539,8 @@ export async function getDocumentMeta(tx: DB, auth: AuthPayload, docId: string) 
     with: {
       versions: {
         where: eq(documentVersions.isCurrent, true),
+        // O texto completo pode ter 100 000 caracteres por documento: aqui não é preciso.
+        columns: { contentText: false },
       },
     },
     orderBy: [desc(documents.createdAt)],
@@ -650,7 +658,9 @@ export function matchesDocumentFilters(d: {
   categoryId: string | null; categoryName: string | null; status: string; uploadedBy: string | null;
   uploaderName: string | null; createdAt: Date; sharedWithMe: boolean;
   issuedTo?: string | null; categoryGroup?: string | null;
-}, f: DocumentListFilters, userId: string): boolean {
+}, f: DocumentListFilters, userId: string,
+  /** A palavra aparece no texto do documento (OCR ou extraído): ver findTextMatches. */
+  inText: (word: string) => boolean = () => false): boolean {
   if (f.group && d.categoryGroup !== f.group) return false;
   if (f.issuedTo) {
     const person = normalizeSearch(d.issuedTo ?? "");
@@ -666,8 +676,8 @@ export function matchesDocumentFilters(d: {
   if (f.to && day > f.to) return false;
   if (f.q) {
     const hay = normalizeSearch([d.filename, d.label, d.identifier, d.categoryName, d.uploaderName, d.issuedTo, ...d.tags].filter(Boolean).join(" "));
-    // Todas as palavras têm de aparecer (em qualquer ordem).
-    if (!normalizeSearch(f.q).split(/\s+/).filter(Boolean).every((w) => hay.includes(w))) return false;
+    // Todas as palavras têm de aparecer (em qualquer ordem), nos dados ou no texto do documento.
+    if (!normalizeSearch(f.q).split(/\s+/).filter(Boolean).every((w) => hay.includes(w) || inText(w))) return false;
   }
   return true;
 }
@@ -687,10 +697,17 @@ export async function listDocumentsForApi(
       uploader: true,
       versions: {
         where: eq(documentVersions.isCurrent, true),
+        // O texto completo pode ter 100 000 caracteres por documento: aqui não é preciso.
+        columns: { contentText: false },
       },
     },
     orderBy: [desc(documents.createdAt)],
   });
+
+  const words = opts.q ? searchWords(opts.q) : [];
+  const textHits = words.length ? await findTextMatches(tx, words) : new Map<string, Set<string>>();
+  // Palavra da pesquisa → forma do índice (só letras e números), para perguntar ao textHits.
+  const indexWord = (w: string) => w.replace(/[^a-z0-9]/g, "");
 
   const roles = opts.roleNames ?? (allRows.some((d) => (d.identifier?.visibility ?? "public") !== "public")
     ? await getFreshRoles(auth.userId, auth.tenantId, tx)
@@ -736,7 +753,7 @@ export async function listDocumentsForApi(
     sharedWithMe: sharedDocIds.has(d.id),
     issuedTo: d.identifier?.issuedTo ?? null,
     categoryGroup: d.identifier?.category?.group ?? null,
-  }, opts, auth.userId));
+  }, opts, auth.userId, (w) => !!textHits.get(indexWord(w))?.has(d.id)));
 
   const total = filtered.length;
   const offset = (opts.page - 1) * opts.limit;
@@ -770,6 +787,9 @@ export async function listDocumentsForApi(
       uploadedBy: d.uploader?.fullName || null,
       uploadedById: d.uploadedBy ?? null,
       sharedWithMe: sharedDocIds.has(d.id),
+      /** A pesquisa encontrou pelo menos uma palavra no texto do documento (não só no nome). */
+      matchedInText: words.some((w) => textHits.get(w)?.has(d.id)),
+      textSource: current?.textSource ?? null,
     };
   });
 

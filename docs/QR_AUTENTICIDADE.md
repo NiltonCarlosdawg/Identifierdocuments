@@ -123,7 +123,7 @@ também a pode falsificar. É o registo na base de dados que decide.
   direito da página 1, com o identificador e "Verificar em docid.milvendas.ao/v", sobre um fundo
   branco (`shared/pdfStamp.ts`, pdf-lib). O ficheiro registado, e o SHA-256 que a página compara,
   é o PDF carimbado. Precisa de rede: o QR é assinado no servidor. No desktop o PDF é lido pelo
-  comando nativo `read_local_pdf` (só `.pdf` que comece por `%PDF-`, até 50 MB).
+  comando nativo `read_local_document` (PDF, PNG ou JPEG confirmados pelos primeiros bytes, até 50 MB).
 - **Verificar QR** (menu lateral): colar a ligação ou o texto, ou escolher uma imagem ou um PDF
   (jsQR; o PDF é desenhado pelo pdf.js a 3× e 5×). A assinatura confere-se sempre no aparelho
   (`packages/qr-verify`, WebCrypto, sem dependências); com rede junta o estado actual de
