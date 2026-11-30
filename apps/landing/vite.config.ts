@@ -32,6 +32,6 @@ export default defineConfig({
     outDir: "dist",
     assetsInlineLimit: 2048,
     // /v: página de verificação dos QR de autenticidade (docid.milvendas.ao/v#DID1:…).
-    rollupOptions: { input: { main: "index.html", verify: "v/index.html" } },
+    rollupOptions: { input: { main: "index.html", verify: "v/index.html", status: "estado/index.html" } },
   },
 });

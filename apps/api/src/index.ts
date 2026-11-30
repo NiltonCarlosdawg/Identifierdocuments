@@ -14,6 +14,8 @@ import { categoriesModule } from "./modules/categories.module";
 import { identifiersModule } from "./modules/identifiers.module";
 import { documentsModule } from "./modules/documents.module";
 import { assistantModule } from "./modules/assistant.module";
+import { whatsappMeModule, whatsappWebhookModule } from "./modules/whatsapp.module";
+import { startWhatsAppWorker } from "./jobs/whatsapp-worker";
 import { providerModule } from "./modules/provider.module";
 import { plansModule } from "./modules/plans.module";
 import { subscriptionsModule } from "./modules/subscriptions.module";
@@ -139,6 +141,8 @@ app
   .use(identifiersModule)
   .use(documentsModule)
   .use(assistantModule)
+  .use(whatsappMeModule)
+  .use(whatsappWebhookModule)
   .use(providerModule)
   .use(plansModule)
   .use(subscriptionsModule)
@@ -187,6 +191,7 @@ void startWorkers().catch((err) => {
 
 // Fila de e-mails em PostgreSQL: não depende do Redis.
 startEmailWorker();
+startWhatsAppWorker();
 
 // Monitorização própria: métricas por minuto e importação dos registos do watchdog.
 startMonitoring();
