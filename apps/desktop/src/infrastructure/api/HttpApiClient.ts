@@ -4,7 +4,7 @@ import type { ISyncService } from "../../application/ports/ISyncService";
 import { friendlyMessage, statusMessage } from "../../shared/errors/mapError";
 
 /** Escritas que nunca vão para a fila sem rede (falham logo, e quem chamou decide). */
-export const NEVER_QUEUE = [/^\/public\//, /^\/documents\/ocr\//];
+export const NEVER_QUEUE = [/^\/public\//, /^\/documents\/ocr\//, /^\/assistant\//];
 
 export class HttpApiClient implements IApiClient {
   private defaultBaseUrl = "https://didall.milvendas.ao";
