@@ -16,11 +16,11 @@ function TileTitle({ children }: { children: React.ReactNode }) {
 
 const LOG = [
   { time: "09:42", text: "Ana M. emitiu VL-PROP-2026-1118-001" },
-  { time: "09:51", text: "Júri aprovou pedido de acesso · Direcção" },
-  { time: "10:03", text: "Carlos T. descarregou contrato-servico.pdf" },
+  { time: "09:51", text: "João P. aprovou o acesso · Direcção" },
+  { time: "10:03", text: "Carlos T. descarregou contrato-manutencao.pdf" },
 ];
 
-const CHIPS = ["VL-PROP-2026-1118-001", "VL-CONTR-2026-1118-004", "VL-ACT-2026-1117-012"];
+const CHIPS = ["VL-FAT-2026-1118-118", "VL-CPS-2026-1118-004", "VL-ATA-2026-1117-012"];
 
 export function Features() {
   return (
@@ -28,20 +28,21 @@ export function Features() {
       <div className="shell py-24 sm:py-28">
         <Reveal className="max-w-2xl">
           <h2 id="funcionalidades-titulo" className="text-[clamp(1.9rem,3.8vw,2.9rem)] font-semibold text-docid-text">
-            O que fica registado
+            Tudo o que a sua empresa precisa para controlar os documentos
           </h2>
           <p className="mt-5 text-base leading-relaxed text-docid-muted">
-            Seis coisas acontecem quando um documento entra na organização. Todas deixam rasto.
+            Do momento em que o documento é criado até ao dia em que alguém o confirma lá fora, o DocID guarda cada
+            passo. Sem papéis perdidos, sem versões trocadas, sem dúvidas sobre quem fez o quê.
           </p>
         </Reveal>
 
         <div className="mt-12 grid grid-cols-1 gap-4 lg:grid-cols-12">
           <Reveal className="lg:col-span-7">
             <Tile className="h-full">
-              <TileTitle>Identificadores por organização e categoria</TileTitle>
+              <TileTitle>Um identificador único em cada documento</TileTitle>
               <p className="mt-3 max-w-[46ch] text-sm leading-relaxed text-docid-muted">
-                O prefixo vem da organização e da categoria; a sequência é diária e não repete. Copiar, pesquisar ou
-                restringir um identificador leva um clique.
+                Prefixo da organização, categoria, data de emissão e número de série. A numeração nunca recomeça nem se
+                repete, incluindo a das facturas e recibos, mesmo com vários computadores a emitir ao mesmo tempo.
               </p>
               <ul className="mt-6 space-y-2">
                 {CHIPS.map((chip, i) => (
@@ -66,10 +67,11 @@ export function Features() {
             <Tile className="h-full">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="h-4 w-4 text-docid-primary" aria-hidden="true" />
-                <TileTitle>Auditoria de tudo o que acontece</TileTitle>
+                <TileTitle>Auditoria completa</TileTitle>
               </div>
               <p className="mt-3 text-sm leading-relaxed text-docid-muted">
-                Emissões, aprovações, downloads e alterações ficam registados por organização.
+                Quem emitiu, quem aprovou, quem abriu e quem descarregou, com data e hora. O registo não se apaga nem se
+                altera, e exporta-se para a auditoria externa.
               </p>
               <ul className="mt-6 divide-y divide-docid-border border-y border-docid-border">
                 {LOG.map((entry) => (
@@ -86,7 +88,8 @@ export function Features() {
             <Tile className="h-full">
               <TileTitle>Acesso por sector</TileTitle>
               <p className="mt-3 text-sm leading-relaxed text-docid-muted">
-                Cada documento pertence a um sector. Fora dele, vê-se o identificador e o estado, não o conteúdo.
+                Cada documento pertence a um sector. Quem está fora vê que ele existe, mas não o conteúdo: os salários
+                ficam nos Recursos Humanos e as actas na Direcção.
               </p>
             </Tile>
           </Reveal>
@@ -98,7 +101,8 @@ export function Features() {
                 <TileTitle>Aprovações</TileTitle>
               </div>
               <p className="mt-3 text-sm leading-relaxed text-docid-muted">
-                Pedidos de acesso e aprovações ficam no mesmo sítio. Aprovar concede acesso e fecha o pedido.
+                Pedir acesso, aprovar ou recusar, com aviso por e-mail ao responsável. Aprovar abre o documento e deixa
+                a decisão registada.
               </p>
               <div className="mt-5 flex flex-wrap items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-docid-muted">
                 <span className="rounded border border-docid-border px-1.5 py-1">pedido</span>
@@ -114,10 +118,11 @@ export function Features() {
             <Tile className="h-full">
               <div className="flex items-center gap-2">
                 <ScanLine className="h-4 w-4 text-docid-primary" aria-hidden="true" />
-                <TileTitle>Digitalização</TileTitle>
+                <TileTitle>Digitalização e IA</TileTitle>
               </div>
               <p className="mt-3 text-sm leading-relaxed text-docid-muted">
-                Scanner ligado ao PC. As páginas entram direitas no documento, sem passar por outra pasta.
+                Do scanner directamente para o documento, ou de uma pasta vigiada no computador. A inteligência
+                artificial sugere a categoria; a pessoa só confirma.
               </p>
             </Tile>
           </Reveal>
@@ -126,25 +131,26 @@ export function Features() {
             <Tile>
               <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
                 <div className="max-w-[52ch]">
-                  <TileTitle>Sincronização com reserva automática</TileTitle>
+                  <TileTitle>Funciona quando a internet falha</TileTitle>
                   <p className="mt-3 text-sm leading-relaxed text-docid-muted">
-                    Rede instável não trava o trabalho. O DocID reserva o documento, sincroniza as alterações e liberta
-                    a reserva. Dois postos não gravam por cima um do outro.
+                    Sem rede, continua a emitir identificadores (incluindo facturas), anexar e consultar documentos. Cada
+                    computador trabalha com uma reserva de números própria e, quando a ligação volta, o DocID envia tudo
+                    sozinho, sem números duplicados.
                   </p>
                 </div>
                 <ol className="flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase tracking-[0.12em] sm:justify-end">
-                  {["reservado", "sincronizado", "libertado"].map((state, i) => (
+                  {["sem rede", "em fila", "sincronizado"].map((state, i) => (
                     <li key={state} className="flex items-center gap-2">
                       {i > 0 && <span aria-hidden="true" className="text-docid-outline">→</span>}
                       <span
                         className={cn(
                           "inline-flex items-center gap-1.5 rounded border px-2 py-1",
-                          i === 1
+                          i === 2
                             ? "border-docid-secondary/60 text-docid-secondary"
                             : "border-docid-border text-docid-muted",
                         )}
                       >
-                        {i === 1 && <Check className="h-3 w-3" aria-hidden="true" />}
+                        {i === 2 && <Check className="h-3 w-3" aria-hidden="true" />}
                         {state}
                       </span>
                     </li>

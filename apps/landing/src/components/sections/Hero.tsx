@@ -47,9 +47,9 @@ function Scramble({ text, className }: { text: string; className?: string }) {
 
 
 const ROWS = [
-  { id: "VL-PROP-2026-1118-001", sector: "Jurídico", date: "18.11.2026", state: "aprovado" },
-  { id: "VL-CONTR-2026-1118-004", sector: "Comercial", date: "18.11.2026", state: "pendente" },
-  { id: "VL-ACT-2026-1117-012", sector: "Direcção", date: "17.11.2026", state: "restrito" },
+  { id: "VL-PROP-2026-1118-001", sector: "Comercial", date: "18.11.2026", state: "aprovado" },
+  { id: "VL-CTR-2026-1118-004", sector: "Recursos Humanos", date: "18.11.2026", state: "pendente" },
+  { id: "VL-ATA-2026-1117-012", sector: "Direcção", date: "17.11.2026", state: "restrito" },
 ] as const;
 
 const STATE_TONE: Record<string, string> = {
@@ -88,12 +88,13 @@ export function Hero() {
             {...fade(0.05)}
             className="max-w-[17ch] text-[clamp(2.4rem,4.4vw,3.6rem)] font-semibold text-docid-text"
           >
-            Quem emitiu, quem aprovou, quem consultou.
+            Cada documento com dono, rasto e prova de origem.
           </motion.h1>
 
-          <motion.p {...fade(0.15)} className="mt-6 max-w-[46ch] text-base leading-relaxed text-docid-muted sm:text-lg">
-            Cada documento tem um identificador único, acesso restrito por sector e registo de todas as acções da
-            organização.
+          <motion.p {...fade(0.15)} className="mt-6 max-w-[54ch] text-base leading-relaxed text-docid-muted sm:text-lg">
+            O DocID é a gestão documental feita para as empresas angolanas. Cada contrato, factura ou declaração ganha
+            um identificador único, fica visível só para o sector certo e regista quem o emitiu, aprovou e abriu. E leva
+            um QR que qualquer pessoa confirma com o telemóvel, mesmo sem internet.
           </motion.p>
 
           <motion.div {...fade(0.24)} className="mt-8 flex flex-wrap items-center gap-3">

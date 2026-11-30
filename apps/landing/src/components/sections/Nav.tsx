@@ -5,6 +5,7 @@ import { DOWNLOADS } from "@/components/ui/download-section";
 const LINKS = [
   { href: "#produto", label: "Produto" },
   { href: "#funcionalidades", label: "Funcionalidades" },
+  { href: "#autenticidade", label: "Autenticidade" },
   { href: "#seguranca", label: "Segurança" },
   { href: "#planos", label: "Planos" },
   { href: "#perguntas", label: "Perguntas" },

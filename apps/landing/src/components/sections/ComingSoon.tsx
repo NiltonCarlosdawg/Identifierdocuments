@@ -1,0 +1,71 @@
+import { BellRing, MessageCircle, MessageSquareText, ScanText, Sparkles, Stamp } from "lucide-react";
+import { Reveal } from "@/components/Reveal";
+
+/**
+ * O que chega com o DocID 2.0. Enquanto a 2.0 não estiver publicada, fica com a etiqueta
+ * "brevemente"; quando sair, estas funcionalidades passam para as secções principais.
+ */
+const ITEMS = [
+  {
+    icon: ScanText,
+    title: "Leitura de digitalizações (OCR)",
+    body: "O texto dos documentos digitalizados é lido em português no próprio computador, sem enviar ficheiros para fora. Uma factura em papel passa a encontrar-se pela pesquisa, palavra a palavra.",
+  },
+  {
+    icon: BellRing,
+    title: "Validades e aviso antes de expirar",
+    body: "Cliente, NIF, valor e data de validade em cada documento. O DocID avisa por e-mail 30 dias antes, 7 dias antes e no dia em que um contrato ou licença expira.",
+  },
+  {
+    icon: Sparkles,
+    title: "Campos preenchidos pela IA",
+    body: "A inteligência artificial lê o documento e propõe a outra parte, o NIF, o valor e a validade, mostrando a frase de onde tirou cada um. A pessoa confirma antes de gravar.",
+  },
+  {
+    icon: MessageSquareText,
+    title: "Pergunte aos seus documentos",
+    body: "\"Que contratos com a Construtora Kwanza Norte expiram este ano?\" O assistente responde e indica os documentos de onde veio a resposta, usando só os que cada pessoa pode abrir.",
+  },
+  {
+    icon: Stamp,
+    title: "QR carimbado no PDF",
+    body: "Ao anexar um PDF, o QR de autenticidade pode ir já impresso no canto da primeira página. E o computador verifica QR mesmo sem internet.",
+  },
+  {
+    icon: MessageCircle,
+    title: "Avisos por WhatsApp",
+    body: "Documentos a expirar, aprovações pendentes e a licença, também no WhatsApp de quem o pedir, pela API oficial da Meta.",
+  },
+];
+
+export function ComingSoon() {
+  return (
+    <section id="novidades" aria-labelledby="novidades-titulo" className="relative bg-docid-surface-low">
+      <div className="shell py-24 sm:py-28">
+        <Reveal className="max-w-2xl">
+          <p className="inline-flex items-center gap-2 rounded-full border border-docid-primary/40 bg-docid-primary/10 px-3 py-1 font-mono text-[11px] uppercase tracking-[0.14em] text-docid-primary">
+            DocID 2.0 · brevemente
+          </p>
+          <h2 id="novidades-titulo" className="mt-4 text-[clamp(1.9rem,3.8vw,2.9rem)] font-semibold text-docid-text">
+            A próxima versão lê, lembra e responde por si.
+          </h2>
+          <p className="mt-5 text-base leading-relaxed text-docid-muted">
+            A versão 2.0 chega como actualização automática da aplicação. A inteligência artificial só lê o texto dos
+            documentos se o administrador da organização o permitir.
+          </p>
+        </Reveal>
+        <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {ITEMS.map((it, i) => (
+            <Reveal key={it.title} delay={(i % 3) * 0.06}>
+              <div className="h-full rounded-[14px] border border-docid-border bg-docid-surface p-6">
+                <it.icon className="h-5 w-5 text-docid-primary" aria-hidden="true" />
+                <h3 className="mt-4 font-display text-lg font-semibold tracking-tight text-docid-text">{it.title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-docid-muted">{it.body}</p>
+              </div>
+            </Reveal>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}

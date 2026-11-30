@@ -37,14 +37,16 @@ export function Footer() {
       wordmark="DOCID"
       brand="DocID"
       blurb="Gestão documental para empresas angolanas. Identificadores únicos, acesso por sector e auditoria por organização."
-      tagline="Um identificador único para cada documento, encontrado em segundos."
+      tagline="Gestão documental para empresas angolanas: cada documento com dono, rasto e prova de origem."
       columns={[
         {
           title: "Produto",
           links: [
             { label: "Produto", href: "#produto" },
             { label: "Funcionalidades", href: "#funcionalidades" },
+            { label: "QR de autenticidade", href: "#autenticidade" },
             { label: "Segurança", href: "#seguranca" },
+            { label: "Novidades da 2.0", href: "#novidades" },
             { label: "Planos", href: "#planos" },
             { label: "Perguntas", href: "#perguntas" },
           ],
@@ -53,6 +55,7 @@ export function Footer() {
           title: "Descarregar",
           links: [
             { label: "Windows · instalador", href: DOWNLOADS.installer.href },
+            { label: "Verificar um documento", href: "/v/" },
             { label: "Estado do serviço", href: STATUS_PAGE },
           ],
         },
