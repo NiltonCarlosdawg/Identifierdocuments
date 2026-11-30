@@ -19,7 +19,8 @@ set -euo pipefail
 
 APP_DIR="${BACKUP_APP_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
 cd "$APP_DIR"
-export PATH=/opt/alt/alt-nodejs22/root/usr/bin:/usr/local/bin:/usr/bin:/bin:$PATH
+# PG_BIN (opcional): outra versão do pg_dump/pg_restore à frente (o CI usa a 16; o cPanel não precisa).
+export PATH=${PG_BIN:+$PG_BIN:}/opt/alt/alt-nodejs22/root/usr/bin:/usr/local/bin:/usr/bin:/bin:$PATH
 set -a; . ./.env; set +a
 DIR="${BACKUP_DIR:-./backups}"
 KEEP="${BACKUP_KEEP_LOCAL:-7}"
