@@ -13,6 +13,7 @@ import { rolesModule } from "./modules/roles.module";
 import { categoriesModule } from "./modules/categories.module";
 import { identifiersModule } from "./modules/identifiers.module";
 import { documentsModule } from "./modules/documents.module";
+import { assistantModule } from "./modules/assistant.module";
 import { providerModule } from "./modules/provider.module";
 import { plansModule } from "./modules/plans.module";
 import { subscriptionsModule } from "./modules/subscriptions.module";
@@ -137,6 +138,7 @@ app
   .use(categoriesModule)
   .use(identifiersModule)
   .use(documentsModule)
+  .use(assistantModule)
   .use(providerModule)
   .use(plansModule)
   .use(subscriptionsModule)

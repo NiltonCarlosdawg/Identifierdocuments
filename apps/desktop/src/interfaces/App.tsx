@@ -22,6 +22,7 @@ import Scanner from "./pages/Scanner";
 import Profile from "./pages/Profile";
 import UserProfile from "./pages/UserProfile";
 import VerifyQr from "./pages/VerifyQr";
+import Assistant from "./pages/Assistant";
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const token = useAuthStore(s => s.token);
@@ -112,6 +113,7 @@ export default function App() {
           <Route path="auditoria" element={<RoleProtectedRoute roles={["ORG_ADMIN"]}><Audit /></RoleProtectedRoute>} />
           <Route path="digitalizar" element={<Scanner />} />
           <Route path="verificar" element={<VerifyQr />} />
+          <Route path="assistente" element={<Assistant />} />
           <Route path="configuracoes" element={<Settings />} />
           <Route path="perfil" element={<Profile />} />
         </Route>
