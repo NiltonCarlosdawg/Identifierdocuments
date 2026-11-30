@@ -51,6 +51,17 @@ jobs:
       - name: Install
         working-directory: .
         run: bun install --frozen-lockfile
+      - name: Cliente PostgreSQL 16 (backup.sh; o da imagem é o 14 e o pg_dump recusa servidores mais novos)
+        working-directory: .
+        run: |
+          if ! grep -rqs apt.postgresql.org /etc/apt/sources.list.d/; then
+            sudo install -d /usr/share/postgresql-common/pgdg
+            sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+            echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-16 >/dev/null
+          echo PG_BIN=/usr/lib/postgresql/16/bin >> "$GITHUB_ENV"
       - name: Migrations
         run: bun src/db/migrate.ts
       - name: Seed (categorias, roles de sistema, plano free)
@@ -58,7 +69,7 @@ jobs:
       - name: Typecheck
         run: bunx tsc --noEmit
       - name: Unit tests
-        run: bun test src/__tests__/classifier-cache.test.ts src/__tests__/notification.service.test.ts src/__tests__/document-tags.test.ts src/__tests__/document-tags-route.test.ts src/__tests__/access-decision.test.ts src/__tests__/attachment-admin.test.ts src/__tests__/migrate-fresh.test.ts src/__tests__/auth-lookup.integration.test.ts src/__tests__/rls-coverage.integration.test.ts src/__tests__/rls-app-role.integration.test.ts src/__tests__/session-hardening.test.ts src/__tests__/cors-origins.test.ts src/__tests__/identifier-prefix.test.ts src/__tests__/identifier-match.test.ts src/__tests__/identifier-date.test.ts src/__tests__/email-notifications.test.ts src/__tests__/license-enforcement.test.ts src/__tests__/license.integration.test.ts src/__tests__/license-flow.test.ts src/__tests__/license-unified.test.ts src/__tests__/license-suspended.test.ts src/__tests__/subscription-checks.test.ts src/__tests__/reminders.test.ts src/__tests__/lease-budget.test.ts src/__tests__/monitor-watchdog.test.ts src/__tests__/monitoring.test.ts src/__tests__/monitoring-actions.test.ts src/__tests__/backup.test.ts src/__tests__/qr-primitives.test.ts src/__tests__/qr-service.test.ts src/__tests__/qr-issue.test.ts src/__tests__/qr-verify.test.ts src/__tests__/qr-offline-interop.test.ts src/__tests__/session-revocation.test.ts
+        run: bun test src/__tests__/classifier-cache.test.ts src/__tests__/notification.service.test.ts src/__tests__/document-tags.test.ts src/__tests__/document-tags-route.test.ts src/__tests__/access-decision.test.ts src/__tests__/attachment-admin.test.ts src/__tests__/migrate-fresh.test.ts src/__tests__/auth-lookup.integration.test.ts src/__tests__/rls-coverage.integration.test.ts src/__tests__/rls-app-role.integration.test.ts src/__tests__/session-hardening.test.ts src/__tests__/cors-origins.test.ts src/__tests__/identifier-prefix.test.ts src/__tests__/identifier-match.test.ts src/__tests__/identifier-date.test.ts src/__tests__/email-notifications.test.ts src/__tests__/license-enforcement.test.ts src/__tests__/license.integration.test.ts src/__tests__/license-flow.test.ts src/__tests__/license-unified.test.ts src/__tests__/license-suspended.test.ts src/__tests__/subscription-checks.test.ts src/__tests__/reminders.test.ts src/__tests__/lease-budget.test.ts src/__tests__/monitor-watchdog.test.ts src/__tests__/monitoring.test.ts src/__tests__/monitoring-actions.test.ts src/__tests__/backup.test.ts src/__tests__/qr-primitives.test.ts src/__tests__/qr-service.test.ts src/__tests__/qr-issue.test.ts src/__tests__/qr-verify.test.ts src/__tests__/qr-offline-interop.test.ts src/__tests__/document-text.test.ts src/__tests__/session-revocation.test.ts
 
   desktop:
     name: Desktop (typecheck + unit tests)

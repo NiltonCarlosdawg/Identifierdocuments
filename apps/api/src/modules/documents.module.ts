@@ -17,6 +17,7 @@ import { onApprovalRequested, onDocumentApproved, onDocumentRejected, onDocument
 import { withTenant } from "../db/withTenant";
 import { safeError } from "../lib/errors";
 import { isTenantAdmin, shouldCreateShare, syncCounterpart } from "../services/access-decision.service";
+import { claimOcrBatch, saveOcrText } from "../services/document-text.service";
 
 
 async function resolveIdentifierPrimary(tx: any, tenantId: string, code: string, extraWith: Record<string, boolean> = {}) {
@@ -40,6 +41,40 @@ async function canShareDocument(tx: any, auth: any, docSectorId: string | null, 
 
 export const documentsModule = new (Elysia as any)({ prefix: "/documents" })
   .use(requireAuth())
+
+  /**
+   * OCR nos computadores (docs/OCR.md): o desktop reserva digitalizados à espera de texto, lê-os
+   * com o Tesseract e devolve o texto. A reserva dura 15 minutos.
+   */
+  .post("/ocr/claim", async ({ tenantId, auth, body, set }) => {
+    try {
+      return { data: await withTenant(tenantId, (tx) => claimOcrBatch(tx, auth!, body?.limit ?? 3)) };
+    } catch (err: any) {
+      set.status = 500;
+      return { error: { code: "OCR_ERROR", message: safeError(err) } };
+    }
+  }, {
+    body: t.Optional(t.Object({ limit: t.Optional(t.Integer({ minimum: 1, maximum: 10 })) })),
+    detail: { summary: "Reservar documentos digitalizados para OCR", tags: ["Documentos"] },
+  })
+
+  .put("/ocr/:versionId", async ({ tenantId, auth, params, body, set, clientIp }) => {
+    try {
+      const r = await withTenant(tenantId, (tx) => saveOcrText(tx, auth!, params.versionId, body.text, clientIp));
+      if ("error" in r) {
+        set.status = r.error === "NOT_FOUND" ? 404 : 409;
+        return { error: { code: r.error, message: r.error === "NOT_FOUND" ? "Versão não encontrada." : "Esta versão já tem texto." } };
+      }
+      return { data: r };
+    } catch (err: any) {
+      set.status = 500;
+      return { error: { code: "OCR_ERROR", message: safeError(err) } };
+    }
+  }, {
+    params: t.Object({ versionId: t.String({ format: "uuid" }) }),
+    body: t.Object({ text: t.String({ maxLength: 120_000 }) }),
+    detail: { summary: "Guardar o texto lido por OCR", tags: ["Documentos"] },
+  })
 
   .post("/attach", async ({ auth, body, set, clientIp, tenantId }) => {
     try {

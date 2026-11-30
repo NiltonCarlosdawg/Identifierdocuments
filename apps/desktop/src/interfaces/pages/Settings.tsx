@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import OcrSettings from "../components/OcrSettings";
 import { useNavigate } from "react-router-dom";
 import { useAuthStore } from "../stores/authStore";
 import { useAppConfigStore } from "../stores/configStore";
@@ -865,6 +866,7 @@ function WatcherTab() {
 
   return (
     <div className="space-y-6">
+      <OcrSettings />
       {error && <div className="rounded-lg border border-docid-error/30 bg-docid-error/10 p-3 text-sm text-docid-error">{error}</div>}
       {actionInfo && <div className="rounded-lg border border-docid-secondary/30 bg-docid-secondary/10 p-3 text-sm text-docid-secondary">{actionInfo}</div>}
       <div className="flex items-center gap-3">

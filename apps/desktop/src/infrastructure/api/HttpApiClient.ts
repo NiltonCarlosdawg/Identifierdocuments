@@ -3,6 +3,9 @@ import type { IAuthRepository } from "../../domain/repositories/IAuthRepository"
 import type { ISyncService } from "../../application/ports/ISyncService";
 import { friendlyMessage, statusMessage } from "../../shared/errors/mapError";
 
+/** Escritas que nunca vão para a fila sem rede (falham logo, e quem chamou decide). */
+export const NEVER_QUEUE = [/^\/public\//, /^\/documents\/ocr\//];
+
 export class HttpApiClient implements IApiClient {
   private defaultBaseUrl = "https://didall.milvendas.ao";
   constructor(
@@ -43,6 +46,8 @@ export class HttpApiClient implements IApiClient {
 
   private async enqueueOfflineWrite(method: string, path: string, body: unknown): Promise<boolean> {
     if (!this.sync?.isAvailable()) return false;
+    // Pedidos que só fazem sentido no momento: verificar um QR, reservar ou devolver um OCR.
+    if (NEVER_QUEUE.some((re) => re.test(path))) return false;
     if (body instanceof FormData) return false;
     try {
       const bodyText = this.bodyTextForQueue(body);

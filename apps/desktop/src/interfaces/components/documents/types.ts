@@ -25,6 +25,9 @@ export interface DocRow {
   uploadedBy: string | null;
   uploadedById?: string | null;
   sharedWithMe?: boolean;
+  /** A pesquisa encontrou palavras no texto do documento (extraído ou lido por OCR). */
+  matchedInText?: boolean;
+  textSource?: "extracted" | "ocr" | "none" | null;
 }
 
 export interface DocVersionMeta {

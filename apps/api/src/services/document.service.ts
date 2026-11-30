@@ -7,6 +7,8 @@ export interface VerificationResult {
   mimeType: string;
   method: string;
   excerpt?: string;
+  /** Texto completo extraído ("" num digitalizado sem texto: o desktop faz o OCR). */
+  text?: string;
 }
 
 const MAX_EXTRACT_BYTES = Number(process.env.MAX_FILE_SIZE) || 52_428_800; // 50MB
@@ -32,6 +34,32 @@ function extractPlainText(filePath: string): string {
   const stat = fs.statSync(filePath);
   if (stat.size > MAX_EXTRACT_BYTES) throw new Error("Ficheiro de texto demasiado grande para leitura (máx. 50MB).");
   return fs.readFileSync(filePath, "utf-8");
+}
+
+/** Imagens (digitalizações) e PDF: os únicos ficheiros em que o OCR do desktop pode ler texto. */
+export function isOcrCandidate(mimeType: string, filename: string): boolean {
+  return mimeType === "application/pdf" || mimeType.startsWith("image/") || /\.(pdf|png|jpe?g|tiff?|bmp|webp)$/i.test(filename);
+}
+
+/** Texto do ficheiro, sem procurar o identificador. Imagens: "" (sem OCR no servidor). */
+export async function extractDocumentText(filePath: string, mimeType: string): Promise<{ text: string; method: string }> {
+  const ext = path.extname(filePath).toLowerCase();
+  if (mimeType === "application/pdf" || ext === ".pdf") return { text: await extractPdfText(filePath), method: "pdf-parse" };
+  if (mimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" || ext === ".docx") {
+    return { text: await extractDocxText(filePath), method: "mammoth" };
+  }
+  if (["text/plain", "text/markdown", "text/csv"].includes(mimeType) || [".txt", ".md", ".csv"].includes(ext)) {
+    return { text: extractPlainText(filePath), method: "plain-text" };
+  }
+  if (mimeType.startsWith("image/") || [".jpg", ".jpeg", ".png"].includes(ext)) return { text: "", method: "image" };
+  throw new Error(`Tipo de ficheiro não suportado: ${mimeType || ext}`);
+}
+
+/** Excerto à volta do identificador (o que a API guarda em extracted_text), ou undefined. */
+export function identifierExcerpt(text: string, identifier: string): string | undefined {
+  const idx = findIdentifierIndex(text, identifier);
+  if (idx < 0) return undefined;
+  return text.slice(Math.max(0, idx - 40), Math.min(text.length, idx + identifier.length + 40)).replace(/\n+/g, " ").trim();
 }
 
 export async function verifyDocumentContainsIdentifier(
@@ -63,7 +91,7 @@ export async function verifyDocumentContainsIdentifier(
     } else if (isPhysical) {
       // CORREÇÃO (Fix 5): Scans físicos (imagens) ainda não têm OCR. 
       // Permitimos o anexo marcando como verificação manual pendente.
-      return { found: true, identifier, mimeType, method: "manual-verify-required", excerpt: "[Imagem: Verificação manual necessária]" };
+      return { found: true, identifier, mimeType, method: "manual-verify-required", excerpt: "[Imagem: Verificação manual necessária]", text: "" };
     } else {
       throw new Error(`Tipo de ficheiro não suportado: ${mimeType || ext}. Formatos aceites: PDF, DOCX, TXT, MD, CSV.`);
     }
@@ -83,7 +111,7 @@ export async function verifyDocumentContainsIdentifier(
     excerpt = text.slice(start, end).replace(/\n+/g, " ").trim();
   }
 
-  return { found, identifier, mimeType, method, excerpt };
+  return { found, identifier, mimeType, method, excerpt, text };
 }
 
 /** Posição da primeira ocorrência isolada do identificador no texto, ou -1. */

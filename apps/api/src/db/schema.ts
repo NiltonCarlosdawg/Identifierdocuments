@@ -225,6 +225,10 @@ export const documentVersions = pgTable("document_versions", {
   filePath: text("file_path").notNull(),
   fileSize: integer("file_size").notNull(),
   extractedText: text("extracted_text"),
+  /** Texto completo (migração 0040), até 100 000 caracteres; pesquisável por content_tsv. */
+  contentText: text("content_text"),
+  textSource: text("text_source", { enum: ["extracted", "ocr", "none"] }),
+  ocrClaimedAt: timestamp("ocr_claimed_at", { withTimezone: true }),
   uploadedBy: uuid("uploaded_by").references(() => users.id),
   uploadSource: text("upload_source", { enum: ["manual", "scanner", "sync"] }).notNull().default("manual"),
   isCurrent: boolean("is_current").notNull().default(false),

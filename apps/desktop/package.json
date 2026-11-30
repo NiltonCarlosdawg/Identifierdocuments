@@ -19,6 +19,7 @@
     "@tauri-apps/plugin-sql": "^2.0.0",
     "@tauri-apps/plugin-store": "^2.0.0",
     "@tauri-apps/plugin-updater": "^2.10.1",
+    "@tesseract.js-data/por": "^1.0.0",
     "@verano/qr-verify": "workspace:*",
     "clsx": "^2.1.0",
     "jsqr": "^1.4.0",
@@ -31,6 +32,7 @@
     "react-dom": "^18.3.0",
     "react-router-dom": "^6.26.0",
     "tailwind-merge": "^2.4.0",
+    "tesseract.js": "^7.0.0",
     "zustand": "^4.5.0"
   },
   "devDependencies": {

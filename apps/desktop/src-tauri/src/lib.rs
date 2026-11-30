@@ -62,7 +62,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            files::read_local_pdf,
+            files::read_local_document,
             identifiers::cache_categories,
             identifiers::cache_tenant_state,
             identifiers::get_pending_identifiers,

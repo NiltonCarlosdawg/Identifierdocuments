@@ -891,6 +891,9 @@ aplicadas posteriormente a itens aqui marcados como completos)*
   0039), revogar e indicar substituto, lista de revogados para verificar sem rede. Semana 4 feita:
   carimbo opcional do QR nos PDF ao anexar e ecrã "Verificar QR" no desktop, que funciona sem rede
   (`packages/qr-verify`)
+- [x] **P1** OCR dos digitalizados no desktop (Tesseract, português, sem rede), texto completo
+  guardado e pesquisável (migração 0040), OCR em segundo plano dos documentos antigos e dos que
+  vieram da fila, sugestão de categoria também para scans (`docs/OCR.md`)
 - [ ] **P1** Data de validade nos documentos e aviso de "documento a expirar"
 - [ ] **P1** Avisos por WhatsApp (API oficial do WhatsApp Business)
 - [ ] **P2** Página pública de estado do serviço (90 dias)
