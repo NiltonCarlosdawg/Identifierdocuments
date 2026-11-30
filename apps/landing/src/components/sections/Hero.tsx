@@ -4,6 +4,7 @@ import { ArrowDown, Download } from "lucide-react";
 import { AnimatedGridPattern } from "@/components/ui/animated-grid-pattern";
 import { DOWNLOADS } from "@/components/ui/download-section";
 import { cn } from "@/lib/utils";
+import { STATIC_RENDER } from "@/lib/prerender";
 
 const CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 
@@ -61,7 +62,7 @@ const STATE_TONE: Record<string, string> = {
 export function Hero() {
   const reduced = useReducedMotion();
   const fade = (delay: number) =>
-    reduced
+    reduced || STATIC_RENDER
       ? {}
       : {
           initial: { opacity: 0, y: 18, filter: "blur(6px)" },

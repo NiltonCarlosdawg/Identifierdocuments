@@ -77,7 +77,7 @@ export default function ElsewhereHero({
         color: COL_TEXT,
       }}
     >
-      <style>{css}</style>
+      <style dangerouslySetInnerHTML={{ __html: css }} />
 
       {/* BACKGROUND — day grade over night grade, cross-faded */}
       <img
