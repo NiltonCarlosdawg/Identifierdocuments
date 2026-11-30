@@ -302,6 +302,13 @@
       "when": 1797300000000,
       "tag": "0042_ai_document_text",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797500000000,
+      "tag": "0044_service_daily",
+      "breakpoints": true
     }
   ]
 }

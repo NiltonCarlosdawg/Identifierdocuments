@@ -593,6 +593,18 @@ export const serviceProbes = pgTable("service_probes", {
 });
 
 /** Passagens em baixo/em cima, reinícios, arranques da API e alertas enviados. */
+/** Resumo por dia (migração 0044) para a página pública de estado: 90 dias. */
+export const serviceDaily = pgTable("service_daily", {
+  day: date("day", { mode: "string" }).primaryKey(),
+  probes: integer("probes").notNull(),
+  ok: integer("ok").notNull(),
+  downMinutes: integer("down_minutes").notNull().default(0),
+  incidents: integer("incidents").notNull().default(0),
+  maintenanceMinutes: integer("maintenance_minutes").notNull().default(0),
+  p50Ms: integer("p50_ms"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const serviceEvents = pgTable("service_events", {
   id: bigserial("id", { mode: "number" }).primaryKey(),
   ts: timestamp("ts", { withTimezone: true }).notNull(),
