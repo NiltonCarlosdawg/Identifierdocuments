@@ -53,7 +53,11 @@ save 300 100
 appendonly no
 EOF
   rm -f "$SOCK"
-  "$BIN" "$DIR/redis.conf"
+  # Fecha os descritores herdados (3–9): quem chama (run.sh, deploy-server.sh) tem o
+  # watchdog.lock aberto no fd 9, e o redis-server (daemon) ficava com ele para sempre. Assim
+  # o run.sh nunca mais conseguia o bloqueio (a API deixava de ser vigiada) e os deploys
+  # falhavam com "watchdog ocupado há mais de 3 minutos" (30/11/2026).
+  "$BIN" "$DIR/redis.conf" 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&-
   for _ in 1 2 3 4 5 6 7 8 9 10; do ping && return 0; sleep 1; done
   return 1
 }

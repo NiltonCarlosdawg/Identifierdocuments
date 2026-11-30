@@ -34,7 +34,8 @@ fi
 
 # Redis (socket privado, ver scripts/redis.sh): repõe-o mesmo com a API saudável,
 # senão a verificação diária das subscrições (BullMQ) deixava de correr sem ninguém notar.
-[ -f scripts/redis.sh ] && bash scripts/redis.sh ensure >/dev/null 2>&1
+# 9>&-: o Redis fica a correr como daemon e não pode herdar o watchdog.lock (ver redis.sh).
+[ -f scripts/redis.sh ] && bash scripts/redis.sh ensure >/dev/null 2>&1 9>&-
 
 # Reinício pedido no painel da provedora (POST /platform/service/restart): a API não se consegue
 # reiniciar a si própria de forma limpa, por isso deixa este ficheiro e é o watchdog que reinicia.
