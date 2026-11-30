@@ -1,7 +1,7 @@
 import DoodleCrewFooter from "@/components/ui/doodle-crew-footer";
 import { DOWNLOADS } from "@/components/ui/download-section";
 
-const API_HEALTH = "https://didall.milvendas.ao/health";
+const STATUS_PAGE = "/estado/";
 
 const CREW = [
   {
@@ -53,7 +53,7 @@ export function Footer() {
           title: "Descarregar",
           links: [
             { label: "Windows · instalador", href: DOWNLOADS.installer.href },
-            { label: "Estado do serviço", href: API_HEALTH },
+            { label: "Estado do serviço", href: STATUS_PAGE },
           ],
         },
       ]}

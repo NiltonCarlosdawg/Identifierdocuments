@@ -107,6 +107,14 @@ export const users = pgTable("users", {
   fullName: text("full_name").notNull(),
   isActive: boolean("is_active").notNull().default(true),
   notificationPreferences: jsonb("notification_preferences").notNull().default("{}"),
+  // WhatsApp (migração 0043): número com consentimento e confirmado por código.
+  whatsappPhone: text("whatsapp_phone"),
+  whatsappOptInAt: timestamp("whatsapp_opt_in_at", { withTimezone: true }),
+  whatsappVerifiedAt: timestamp("whatsapp_verified_at", { withTimezone: true }),
+  whatsappOptOutAt: timestamp("whatsapp_opt_out_at", { withTimezone: true }),
+  whatsappCodeHash: text("whatsapp_code_hash"),
+  whatsappCodeExpiresAt: timestamp("whatsapp_code_expires_at", { withTimezone: true }),
+  whatsappCodeAttempts: smallint("whatsapp_code_attempts").notNull().default(0),
   /** Tokens emitidos antes deste instante já não podem ser renovados (mudança/reposição de password). */
   tokensValidAfter: timestamp("tokens_valid_after", { withTimezone: true }).notNull().defaultNow(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -557,6 +565,30 @@ export type EmailEventType = (typeof EMAIL_EVENT_TYPES)[number];
 export type EmailStatus = "queued" | "sending" | "sent" | "failed" | "skipped";
 
 /** Histórico de envios e fila de saída (outbox) de e-mails. */
+/** Fila de saída do WhatsApp (migração 0043; services/whatsapp/). */
+export const whatsappMessages = pgTable("whatsapp_messages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => organizations.id),
+  userId: uuid("user_id").references(() => users.id),
+  toPhone: text("to_phone").notNull(),
+  eventType: text("event_type").notNull(),
+  template: text("template").notNull(),
+  params: jsonb("params").notNull().default([]),
+  status: text("status", { enum: ["queued", "sending", "sent", "delivered", "read", "failed", "skipped"] }).notNull().default("queued"),
+  waMessageId: text("wa_message_id"),
+  dedupeKey: text("dedupe_key"),
+  attempts: integer("attempts").notNull().default(0),
+  maxAttempts: integer("max_attempts").notNull().default(5),
+  nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
+  lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  lastError: text("last_error"),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+  deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+  readAt: timestamp("read_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const emailLogs = pgTable("email_logs", {
   id: uuid("id").primaryKey().defaultRandom(),
   tenantId: uuid("tenant_id").notNull().references(() => organizations.id),
@@ -592,7 +624,18 @@ export const serviceProbes = pgTable("service_probes", {
   ms: integer("ms").notNull(),
 });
 
-/** Passagens em baixo/em cima, reinícios, arranques da API e alertas enviados. */
+/** Resumo por dia (migração 0044) para a página pública de estado: 90 dias. */
+export const serviceDaily = pgTable("service_daily", {
+  day: date("day", { mode: "string" }).primaryKey(),
+  probes: integer("probes").notNull(),
+  ok: integer("ok").notNull(),
+  downMinutes: integer("down_minutes").notNull().default(0),
+  incidents: integer("incidents").notNull().default(0),
+  maintenanceMinutes: integer("maintenance_minutes").notNull().default(0),
+  p50Ms: integer("p50_ms"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 /** Verificações públicas de QR falhadas, por dia e motivo (migração 0045, semana 5). */
 export const qrVerifyFailures = pgTable("qr_verify_failures", {
   day: date("day", { mode: "string" }).notNull(),
@@ -600,6 +643,7 @@ export const qrVerifyFailures = pgTable("qr_verify_failures", {
   count: integer("count").notNull().default(0),
 }, (t) => ({ pk: primaryKey({ columns: [t.day, t.reason] }) }));
 
+/** Passagens em baixo/em cima, reinícios, arranques da API e alertas enviados. */
 export const serviceEvents = pgTable("service_events", {
   id: bigserial("id", { mode: "number" }).primaryKey(),
   ts: timestamp("ts", { withTimezone: true }).notNull(),

@@ -8,6 +8,7 @@ import { decryptSecret } from "../../lib/secret-box";
 import { resolveSafeSmtpHost } from "../../lib/smtp-guard";
 import { isValidEmail, type ResolvedSender } from "./transport";
 import type { AttentionData, DocumentApprovedData, DocumentSharedData } from "./templates";
+import { enqueueWhatsApp } from "../whatsapp.service";
 
 /* ───────────────────────── Configuração do remetente ───────────────────────── */
 
@@ -384,6 +385,11 @@ export async function onApprovalRequested(tx: DB, e: {
   const who = await userName(tx, e.requesterId);
   const target = e.targetName ?? (e.targetUserId ? await userName(tx, e.targetUserId) : null);
   const share = e.kind === "share";
+  if (share) {
+    // Também por WhatsApp, a quem o ligou (services/whatsapp.service.ts).
+    await enqueueWhatsApp(tx, { tenantId: e.tenantId, userIds: [e.supervisorId], event: "approval_requested",
+      params: ["{nome}", who, info.identifier], dedupe: `approval-req:${e.approvalId}` });
+  }
   return enqueueAttention(tx, {
     tenantId: e.tenantId,
     event: share ? "approval_requested" : "access_requested",
@@ -616,6 +622,9 @@ export async function onDocumentExpiring(tx: DB, e: {
   const when = shortDate(new Date(`${e.validUntil}T12:00:00Z`));
   const expired = e.stage === 3;
   const left = e.daysLeft === 0 ? "expira hoje" : e.daysLeft === 1 ? "expira amanhã" : `expira daqui a ${e.daysLeft} dias`;
+  await enqueueWhatsApp(tx, { tenantId: e.tenantId, userIds: e.recipientIds, event: "document_expiring",
+    params: ["{nome}", e.identifier, e.categoryName ?? "documento", expired ? `expirou a ${when}` : `${left} (${when})`],
+    dedupe: `expiry:${e.identifier}:${e.validUntil}:${e.stage}` });
   return enqueueAttention(tx, {
     tenantId: e.tenantId,
     event: "document_expiring",
@@ -717,10 +726,16 @@ export async function onLicenseAlert(tx: DB, e: {
       action: `${renew} Assim que a renovação for aprovada, tudo volta a funcionar.`,
     };
   }
+  const admins = await adminIds(tx, e.tenantId);
+  const waState = m.kind === "expiring" ? `termina a ${until}`
+    : m.kind === "read_only" ? "está em só consulta"
+    : `terminou a ${until} e está em tolerância até ${shortDate(m.graceUntil)}`;
+  await enqueueWhatsApp(tx, { tenantId: e.tenantId, userIds: admins, event: "license_alert",
+    params: ["{nome}", org.name, waState], dedupe: `license:${e.validUntil.toISOString().slice(0, 10)}:${e.key}` });
   return enqueueAttention(tx, {
     tenantId: e.tenantId,
     event: "license_alert",
-    recipientIds: await adminIds(tx, e.tenantId),
+    recipientIds: admins,
     dedupe: `license:${e.validUntil.toISOString().slice(0, 10)}:${e.key}`,
     build: { ...build, at: e.now.toISOString() },
   });

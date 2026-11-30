@@ -1,0 +1,5 @@
+# Página pública do estado do serviço: CSP completa. Só scripts e estilos do próprio site, e só
+# fala com a API do DocID. Substitui a CSP mínima do .htaccess da raiz.
+<IfModule mod_headers.c>
+  Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://didall.milvendas.ao; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"
+</IfModule>

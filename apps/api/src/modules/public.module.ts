@@ -1,4 +1,5 @@
 import Elysia from "elysia";
+import { getPublicStatus } from "../services/status-page.service";
 import { Type as t } from "@sinclair/typebox";
 import { publicKeyList } from "../services/qr.service";
 import { revocationList, verifyPublic } from "../services/qr-verify.service";
@@ -10,6 +11,12 @@ import { getClientIp } from "../lib/ip";
  * verificar um QR que se tem na mão: nada aqui deixa listar documentos, organizações ou pessoas.
  */
 export const publicModule = new (Elysia as any)({ prefix: "/public" })
+  // Estado do serviço para a página pública docid.milvendas.ao/estado (90 dias, sem detalhes internos).
+  .get("/status", async ({ set }: any) => {
+    set.headers["cache-control"] = "public, max-age=60";
+    return { data: await getPublicStatus() };
+  }, { detail: { summary: "Estado do serviço (página pública)", tags: ["Público"] } })
+
   // Chaves públicas que assinam os QR. Os verificadores guardam-nas para verificar sem rede.
   .get("/keys", async ({ set }: any) => {
     set.headers["cache-control"] = "public, max-age=3600";
