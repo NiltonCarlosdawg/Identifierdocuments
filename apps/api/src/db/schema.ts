@@ -624,7 +624,6 @@ export const serviceProbes = pgTable("service_probes", {
   ms: integer("ms").notNull(),
 });
 
-/** Passagens em baixo/em cima, reinícios, arranques da API e alertas enviados. */
 /** Resumo por dia (migração 0044) para a página pública de estado: 90 dias. */
 export const serviceDaily = pgTable("service_daily", {
   day: date("day", { mode: "string" }).primaryKey(),
@@ -637,6 +636,14 @@ export const serviceDaily = pgTable("service_daily", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** Verificações públicas de QR falhadas, por dia e motivo (migração 0045, semana 5). */
+export const qrVerifyFailures = pgTable("qr_verify_failures", {
+  day: date("day", { mode: "string" }).notNull(),
+  reason: text("reason", { enum: ["malformed", "bad_signature", "unknown_key", "not_registered", "identifier_mismatch"] }).notNull(),
+  count: integer("count").notNull().default(0),
+}, (t) => ({ pk: primaryKey({ columns: [t.day, t.reason] }) }));
+
+/** Passagens em baixo/em cima, reinícios, arranques da API e alertas enviados. */
 export const serviceEvents = pgTable("service_events", {
   id: bigserial("id", { mode: "number" }).primaryKey(),
   ts: timestamp("ts", { withTimezone: true }).notNull(),

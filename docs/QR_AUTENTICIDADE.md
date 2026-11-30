@@ -134,6 +134,26 @@ também a pode falsificar. É o registo na base de dados que decide.
 - `packages/qr-verify` é o mesmo código para a futura app de telemóvel (semana 6).
   `qr-offline-interop.test.ts` confirma que aceita os QR que a API emite e recusa os mesmos casos.
 
+## Reforço (semana 5)
+
+- **Falhas contadas** por dia e motivo em `qr_verify_failures` (migração 0045): `malformed`,
+  `bad_signature`, `unknown_key`, `not_registered`, `identifier_mismatch`
+  (`services/qr-security.service.ts`).
+- **Chave roubada**: um QR com assinatura válida de uma chave nossa que não está em
+  `identifier_qr_issues` só pode vir de quem tem a chave privada. Alerta **urgente** imediato
+  (no máximo um por hora e por chave), com o `kid` e o identificador que o QR diz ter. Seguir
+  "Chave comprometida" acima.
+- **Tentativas de falsificação**: ao chegar a `QR_FORGERY_ALERT_THRESHOLD` assinaturas inválidas
+  num dia (50 por omissão), um alerta.
+- Os alertas da API são ficheiros em `MONITOR_DIR/api-alerts/` que o `scripts/monitor.sh` entrega
+  pelos canais da monitorização (Telegram, ntfy, e-mail) na volta seguinte; em manutenção
+  ficam à espera.
+- **Sem rede**, o verificador avisa quando a lista de revogados guardada tem mais de 7 dias
+  (`revocationsStale` em `packages/qr-verify`): um documento revogado depois disso pareceria
+  válido.
+- **CSP completa** em `/v/` (`apps/landing/public/v/.htaccess`): só scripts do site, só fala com
+  `didall.milvendas.ao`, `Referrer-Policy: no-referrer`. Testada no Chromium sem violações.
+
 ## Activar em produção
 
 1. Gerar `QR_SIGNING_KEY_PASSPHRASE` no `.env` do servidor (20+ caracteres).

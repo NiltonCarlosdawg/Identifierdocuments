@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { verifyOffline, type OfflineResult } from "@verano/qr-verify";
+import { revocationsStale, REVOCATIONS_MAX_AGE_DAYS, verifyOffline, type OfflineResult } from "@verano/qr-verify";
 import { api } from "../../infrastructure/di/container";
 import { loadTrust, refreshTrust, type TrustStore } from "../../infrastructure/qr/qrTrust";
 import { readQrFromFile } from "../../shared/qrImage";
@@ -104,6 +104,11 @@ export default function VerifyQr() {
             <p className="text-lg font-bold">{h.title}</p>
             <p className="mt-1 text-sm text-docid-text">{h.text}</p>
             {on?.reissueRecommended && <p className="mt-1 text-sm text-docid-text">Por segurança, a organização deve reemitir este QR.</p>}
+            {!on && off.status === "valid" && revocationsStale(off.revocationsAsOf) && (
+              <p className="mt-2 text-sm font-semibold text-docid-tertiary" data-testid="verify-stale">
+                A lista de documentos revogados guardada neste computador tem mais de {REVOCATIONS_MAX_AGE_DAYS} dias. Um documento revogado depois disso continua a parecer válido: confirme com rede antes de aceitar.
+              </p>
+            )}
           </div>
           {claims && (on?.status !== "invalid") && (
             <dl className="docid-panel grid grid-cols-2 gap-x-4 gap-y-3 p-5 text-sm">
