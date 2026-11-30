@@ -12,6 +12,10 @@ AddDefaultCharset utf-8
   <FilesMatch "\.html$">
     Header set Cache-Control "no-cache"
   </FilesMatch>
+  # Service worker do verificador de QR (semana 6): tem de ser sempre revalidado.
+  <Files "v-sw.js">
+    Header set Cache-Control "no-cache"
+  </Files>
 </IfModule>
 
 # Cabeçalhos de segurança (aplicam-se também a /admin/ e /downloads/).

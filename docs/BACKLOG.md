@@ -881,14 +881,15 @@ aplicadas posteriormente a itens aqui marcados como completos)*
 - [x] **P0** Cópias de segurança diárias, encriptadas e fora do servidor (Backblaze B2), com teste
   de reposição mensal automático e alerta se falharem ou se atrasarem. Antes não havia nenhuma
   cópia válida: o `pg_dump` falhava nas tabelas com RLS forçado (política `backup_read`, migração 0036)
-- [ ] **P0** QR de autenticidade (COSE + base45), página pública de verificação, estado
+- [x] **P0** QR de autenticidade (COSE + base45), página pública de verificação, estado
   "revogado", verificação sem internet. Semana 1 feita: CBOR, COSE_Sign1 ES256 e base45 sem
   dependências, chaves da plataforma (`signing_keys`, migração 0037, `scripts/qr-keygen.mjs`),
   `GET /public/keys`; testado com um QR real da UE (`docs/QR_AUTENTICIDADE.md`). Semana 2 feita:
   QR por identificador (`identifier_qr_issues`, migração 0038), reemissão pelo administrador e o QR
   no desktop (imprimir, PNG, SVG, copiar); domínio decidido: `docid.milvendas.ao/v`. Semana 3
   feita: página pública `/v`, `POST /public/verify`, comparação de ficheiros por SHA-256 (migração
-  0039), revogar e indicar substituto, lista de revogados para verificar sem rede. Semana 5 feita:
+  0039), revogar e indicar substituto, lista de revogados para verificar sem rede. Semana 6 feita:
+  /v instalável no telemóvel, lê o QR com a câmara e verifica sem rede. Semana 5 feita:
   falhas contadas, alerta de chave roubada e de tentativas de falsificação, aviso de lista de
   revogados antiga, CSP completa em /v (migração 0045). Semana 4 feita:
   carimbo opcional do QR nos PDF ao anexar e ecrã "Verificar QR" no desktop, que funciona sem rede

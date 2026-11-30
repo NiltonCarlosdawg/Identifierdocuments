@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import Scanner from "./Scanner";
+import { refreshTrust, verifyLocal, type LocalVerification } from "./offline";
 
 /**
  * docid.milvendas.ao/v#DID1:…  — página que o QR de autenticidade abre.
@@ -67,10 +69,42 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
+/** Resultado sem rede: só a assinatura e a lista de revogados guardada neste telemóvel. */
+function OfflineCard({ v }: { v: LocalVerification }) {
+  const r = v.result;
+  const claims = "claims" in r ? r.claims : null;
+  const view = r.status === "valid" ? { tone: "ok" as const, title: "Assinatura válida (sem internet)", text: "O QR foi emitido pelo DocID e não consta da lista de revogados guardada neste telemóvel." }
+    : r.status === "revoked" ? { tone: "bad" as const, title: "Documento revogado", text: "Consta da lista de revogados guardada neste telemóvel. Não deve ser aceite." }
+    : r.status === "compromised_key" ? { tone: "warn" as const, title: "Não confirmado sem internet", text: "A chave que assinou este QR foi comprometida. Ligue-se à internet para confirmar." }
+    : r.status === "unknown_key" ? { tone: "warn" as const, title: v.hasTrust ? "Chave desconhecida neste telemóvel" : "Sem dados para verificar sem internet", text: "Abra esta página uma vez com internet para guardar as chaves do DocID, e volte a ler o QR." }
+    : { tone: "bad" as const, title: STATUS.invalid.title, text: STATUS.invalid.text };
+  return (
+    <section aria-live="polite">
+      <div className={`mb-4 rounded-xl border-2 p-5 ${TONE[view.tone]}`} data-testid="verify-status" data-status={`offline-${r.status}`}>
+        <p className="text-xl font-bold">{view.title}</p>
+        <p className="mt-1 text-sm text-docid-text">{view.text}</p>
+        {r.status === "valid" && v.stale && (
+          <p className="mt-2 text-sm font-semibold text-docid-text" data-testid="verify-stale">A lista de revogados guardada tem mais de 7 dias: confirme com internet antes de aceitar.</p>
+        )}
+        {r.status === "valid" && <p className="mt-2 text-sm text-docid-text">Sem internet não se vê se foi substituído nem a versão actual.</p>}
+      </div>
+      {claims && r.status !== "unknown_key" && (
+        <dl className="mb-4 rounded-xl border border-docid-border bg-docid-surface px-5">
+          <Row label="Identificador"><span className="font-mono">{claims.identifier}</span></Row>
+          <Row label="Emitido por">{claims.orgName}</Row>
+          <Row label="Tipo de documento">{claims.category}</Row>
+          <Row label="Data de emissão">{fmtDate(claims.issueDate)}</Row>
+          {claims.title && <Row label="Título">{claims.title}</Row>}
+        </dl>
+      )}
+    </section>
+  );
+}
+
 export default function VerifyPage() {
   // O QR vem codificado no endereço ("%25", "%20"). Um endereço estragado não pode deixar a
   // página em branco: segue tal como está e a API responde "não é um QR válido".
-  const [qr] = useState(() => {
+  const [qr, setQr] = useState(() => {
     const raw = window.location.hash.replace(/^#/, "");
     try { return decodeURIComponent(raw); } catch { return raw; }
   });
@@ -79,6 +113,26 @@ export default function VerifyPage() {
   const [loading, setLoading] = useState(Boolean(qr));
   const [fileBusy, setFileBusy] = useState(false);
   const [fileName, setFileName] = useState("");
+  const [offline, setOffline] = useState<LocalVerification | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const [install, setInstall] = useState<any>(null);
+
+  // Chaves e revogados guardados para verificar sem rede; o Android oferece instalar a página.
+  useEffect(() => {
+    void refreshTrust();
+    const onPrompt = (e: Event) => { e.preventDefault(); setInstall(e); };
+    window.addEventListener("beforeinstallprompt", onPrompt);
+    return () => window.removeEventListener("beforeinstallprompt", onPrompt);
+  }, []);
+
+  // QR lido na página: verifica sem recarregar e deixa o endereço com o QR (para partilhar).
+  const onScan = useCallback((text: string) => {
+    setScanning(false);
+    const hash = text.indexOf("#");
+    const value = hash >= 0 ? (() => { try { return decodeURIComponent(text.slice(hash + 1)); } catch { return text.slice(hash + 1); } })() : text;
+    history.replaceState(null, "", `/v/#${encodeURIComponent(value).replace(/%3A/gi, ":")}`);
+    setResult(null); setOffline(null); setError(""); setLoading(true); setQr(value);
+  }, []);
 
   // Outro QR lido com esta página já aberta muda só o que vem depois do #, e o navegador não
   // recarrega: sem isto ficava à vista o resultado do QR anterior.
@@ -92,7 +146,11 @@ export default function VerifyPage() {
     if (!qr) return;
     verify(qr)
       .then(setResult)
-      .catch((e) => setError(navigator.onLine ? e.message : "Sem ligação à internet. Ligue-se e volte a abrir o QR."))
+      // Sem rede (ou a API não responde): verifica aqui, com o que está guardado.
+      .catch(async (e) => {
+        if (e instanceof TypeError || !navigator.onLine) setOffline(await verifyLocal(qr));
+        else setError(e.message);
+      })
       .finally(() => setLoading(false));
   }, [qr]);
 
@@ -112,6 +170,17 @@ export default function VerifyPage() {
         <h1 className="mb-1 text-2xl font-bold">Verificar documento</h1>
         <p className="mb-6 text-sm text-docid-muted">Confirmação de autenticidade do QR impresso ou incluído no documento.</p>
 
+        {scanning && <Scanner onResult={onScan} onClose={() => setScanning(false)} />}
+        <div className="mb-4 flex flex-wrap gap-2">
+          <button onClick={() => setScanning(true)} className="rounded-lg bg-docid-text px-4 py-2 text-sm font-semibold text-white" data-testid="scan-button">
+            {qr ? "Ler outro QR" : "Ler QR com a câmara"}
+          </button>
+          {install && (
+            <button onClick={async () => { install.prompt(); await install.userChoice.catch(() => null); setInstall(null); }}
+              className="rounded-lg border border-docid-border px-4 py-2 text-sm font-semibold" data-testid="install-button">Instalar no telemóvel</button>
+          )}
+        </div>
+
         {!qr && (
           <div className="rounded-xl border border-docid-border bg-docid-surface p-5 text-sm">
             <p className="font-semibold">Para verificar um documento, leia o QR com a câmara do telemóvel.</p>
@@ -121,6 +190,8 @@ export default function VerifyPage() {
 
         {loading && <p className="rounded-xl border border-docid-border bg-docid-surface p-5 text-sm" role="status">A verificar…</p>}
         {error && <p className="mb-4 rounded-xl border border-docid-error bg-docid-error/10 p-4 text-sm text-docid-error" role="alert">{error}</p>}
+
+        {offline && !result && <OfflineCard v={offline} />}
 
         {result && s && (
           <section aria-live="polite">
@@ -165,6 +236,10 @@ export default function VerifyPage() {
         )}
 
         <p className="mt-8 text-xs text-docid-muted">
+          Depois da primeira visita, esta página funciona sem internet: confirma a assinatura do QR e a lista de documentos revogados guardada no telemóvel.
+          No iPhone, para a ter no ecrã principal: Partilhar → Adicionar ao ecrã principal.
+        </p>
+        <p className="mt-2 text-xs text-docid-muted">
           Esta página só mostra o estado do documento, a organização, o tipo e as datas. O conteúdo nunca é mostrado.
           A verificação não substitui uma assinatura electrónica qualificada.
         </p>

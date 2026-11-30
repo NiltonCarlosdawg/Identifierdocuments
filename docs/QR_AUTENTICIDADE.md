@@ -131,7 +131,7 @@ também a pode falsificar. É o registo na base de dados que decide.
   arranque e antes de cada verificação.
 - Sem rede: "Assinatura válida (sem rede)" com a data da lista de revogados; substituições e a
   versão actual só com rede. Chave comprometida ou desconhecida: pede rede.
-- `packages/qr-verify` é o mesmo código para a futura app de telemóvel (semana 6).
+- `packages/qr-verify` é o mesmo código do verificador no telemóvel (semana 6, abaixo).
   `qr-offline-interop.test.ts` confirma que aceita os QR que a API emite e recusa os mesmos casos.
 
 ## Reforço (semana 5)
@@ -153,6 +153,26 @@ também a pode falsificar. É o registo na base de dados que decide.
   válido.
 - **CSP completa** em `/v/` (`apps/landing/public/v/.htaccess`): só scripts do site, só fala com
   `didall.milvendas.ao`, `Referrer-Policy: no-referrer`. Testada no Chromium sem violações.
+
+## Telemóvel, sem rede (semana 6)
+
+A página `docid.milvendas.ao/v` passa a ser uma aplicação web instalável (PWA):
+
+- **Ler o QR na página**: "Ler QR com a câmara" (BarcodeDetector no Android/Chrome, jsQR nos
+  outros, incluindo o iPhone). A imagem da câmara não sai do aparelho. A página tem
+  `Permissions-Policy: camera=(self)`; o resto do site continua sem câmara.
+- **Sem rede depois da primeira visita**: o service worker `/v-sw.js` (gerado no build por
+  `apps/landing/verify-pwa.ts`, com a lista exacta dos ficheiros) guarda a página. Está na raiz
+  com âmbito `/v` para apanhar o endereço impresso no QR (`/v#…`, sem barra); um âmbito `/v/`
+  não o apanhava sem rede.
+- **Verificação**: com rede, `POST /public/verify` como antes. Sem rede (ou a API não responde),
+  a assinatura confere-se no telemóvel com as chaves e a lista de revogados guardadas
+  (`src/verify/offline.ts`, actualizadas sempre que a página abre com rede), com aviso se a lista
+  tiver mais de 7 dias. Sem rede não se vê a substituição nem a versão actual.
+- **Instalar**: botão "Instalar no telemóvel" no Android (quando o Chrome o oferece); no iPhone,
+  Partilhar → Adicionar ao ecrã principal. Manifesto em `/v/manifest.webmanifest`.
+- Teste: `e2e/landing-verify-offline.spec.ts` (com rede, sem rede pelo endereço exacto do QR,
+  QR alterado sem rede, manifesto e service worker).
 
 ## Activar em produção
 

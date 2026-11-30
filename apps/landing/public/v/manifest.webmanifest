@@ -1,0 +1,15 @@
+{
+  "name": "Verificar documento · DocID",
+  "short_name": "DocID Verificar",
+  "description": "Confirme se um documento com QR do DocID é autêntico, mesmo sem internet.",
+  "lang": "pt-AO",
+  "start_url": "/v/",
+  "scope": "/v/",
+  "display": "standalone",
+  "background_color": "#f6f7f9",
+  "theme_color": "#0b0d12",
+  "icons": [
+    { "src": "/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}
