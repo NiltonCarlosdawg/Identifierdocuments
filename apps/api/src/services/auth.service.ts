@@ -2,10 +2,11 @@ import { hashPassword, verifyPassword } from "../lib/password";
 import { db } from "../db";
 import { withTenant } from "../db/withTenant";
 import { onPasswordChanged } from "./email/tenant-email.service";
-import { users, organizations, userRoles, roles, passwordResetTokens } from "../db/schema";
+import { users, organizations, userRoles, roles, passwordResetTokens, devices } from "../db/schema";
 import { eq, and, gt, isNull, sql } from "drizzle-orm";
 import { signToken, verifyTokenWithGrace, getFreshRoles, sessionExpired, invalidateUserSession } from "../middleware/auth";
 import type { AuthPayload } from "../middleware/auth";
+import { upsertWebDevice, type WebDeviceInfo } from "./web-device.service";
 import { enqueueResetPasswordEmail } from "../jobs/queues";
 import { randomBytes, createHash } from "node:crypto";
 
@@ -19,7 +20,7 @@ function generateResetToken(): string {
   return randomBytes(32).toString("base64url");
 }
 
-export async function login(email: string, password: string, organizationSlug?: string) {
+export async function login(email: string, password: string, organizationSlug?: string, webDevice?: WebDeviceInfo, ip?: string | null) {
   // Lookup por email via SECURITY DEFINER — o contexto de tenant ainda não existe.
   const emailRows = (await db.execute(sql`SELECT * FROM auth_find_user_by_email(${email})`)) as unknown as Array<{
     id: string; tenant_id: string; email: string; password_hash: string;
@@ -63,12 +64,17 @@ export async function login(email: string, password: string, organizationSlug?: 
   }
 
   const userRolesList = user.userRoles.map((ur) => ur.role.name);
+  // Versão web: o navegador conta como dispositivo e o token fica ligado a ele.
+  const deviceId = webDevice
+    ? await withTenant(user.tenantId, (tx) => upsertWebDevice(tx, { tenantId: user.tenantId, userId: user.id, sectorId: user.sectorId, info: webDevice, ip }))
+    : undefined;
   const payload: AuthPayload = {
     userId: user.id,
     tenantId: user.tenantId,
     sectorId: user.sectorId,
     roles: userRolesList,
     authTime: Math.floor(Date.now() / 1000),
+    deviceId,
   };
 
   const token = await signToken(payload);
@@ -157,6 +163,16 @@ export async function refreshToken(token: string) {
   if (typeof payload.issuedAt !== "number" || payload.issuedAt < validAfterSeconds) {
     throw new Error("Sessão terminada.");
   }
+  // Sessão web: o dispositivo tem de continuar ativo (desativar termina a sessão). Lido da BD, sem cache.
+  if (payload.deviceId) {
+    const device = await withTenant(payload.tenantId, (tx) => tx.query.devices.findFirst({
+      where: eq(devices.id, payload.deviceId!), columns: { status: true, tokensValidAfter: true },
+    }));
+    if (!device || device.status !== "active" || payload.issuedAt < Math.floor(device.tokensValidAfter.getTime() / 1000)) {
+      throw new Error("Sessão terminada.");
+    }
+    await withTenant(payload.tenantId, (tx) => tx.update(devices).set({ lastSeenAt: new Date() }).where(eq(devices.id, payload.deviceId!)));
+  }
 
   const userRolesList = user.userRoles.map((ur) => ur.role.name);
   const newToken = await signToken({
@@ -165,6 +181,7 @@ export async function refreshToken(token: string) {
     sectorId: user.sectorId,
     roles: userRolesList,
     authTime: payload.authTime,
+    deviceId: payload.deviceId,
   });
 
   return {

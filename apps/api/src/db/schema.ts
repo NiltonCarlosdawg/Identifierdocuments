@@ -353,6 +353,14 @@ export const devices = pgTable("devices", {
   registeredByUserId: uuid("registered_by_user_id").references(() => users.id),
   name: text("name").notNull(),
   status: text("status", { enum: ["active", "inactive"] }).notNull().default("active"),
+  /** "desktop" (app instalada) ou "web" (um navegador + utilizador; 0046). */
+  kind: text("kind", { enum: ["desktop", "web"] }).notNull().default("desktop"),
+  /** Web: id aleatório guardado no navegador. */
+  clientId: text("client_id"),
+  /** Web: navegador e sistema, para a lista de dispositivos ("Chrome · Windows"). */
+  userAgent: text("user_agent"),
+  /** Web: tokens desta sessão emitidos antes deste instante já não valem (desativar = terminar sessão). */
+  tokensValidAfter: timestamp("tokens_valid_after").notNull().default(new Date(0)),
   lastSeenAt: timestamp("last_seen_at"),
   deactivatedAt: timestamp("deactivated_at"),
   deactivatedBy: uuid("deactivated_by").references(() => users.id),

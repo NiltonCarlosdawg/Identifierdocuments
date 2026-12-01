@@ -3,7 +3,7 @@ import { jwtVerify } from "jose";
 import { SignJWT } from "jose";
 import { db, type DB } from "../db";
 import { getClientIp } from "../lib/ip";
-import { userRoles, roles, users } from "../db/schema";
+import { userRoles, roles, users, devices } from "../db/schema";
 import { eq, and, or, isNull } from "drizzle-orm";
 import { withTenant } from "../db/withTenant";
 
@@ -27,6 +27,8 @@ export interface AuthPayload {
   authTime?: number;
   /** `iat` do token verificado. Só é preenchido na leitura, nunca enviado em `signToken`. */
   issuedAt?: number;
+  /** Sessão da versão web: o dispositivo (navegador + utilizador) a que o token pertence (claim `did`). */
+  deviceId?: string;
 }
 
 export function sessionExpired(authTime: number | undefined, nowSeconds = Math.floor(Date.now() / 1000)): boolean {
@@ -40,6 +42,7 @@ export function signToken(payload: AuthPayload): Promise<string> {
     sectorId: payload.sectorId,
     roles: payload.roles,
     authTime: payload.authTime ?? Math.floor(Date.now() / 1000),
+    ...(payload.deviceId ? { did: payload.deviceId } : {}),
   };
   return new SignJWT(claims)
     .setProtectedHeader({ alg: "HS256" })
@@ -62,6 +65,7 @@ function validateAuthPayload(raw: unknown): AuthPayload {
     roles: p.roles as string[],
     authTime: typeof p.authTime === "number" ? p.authTime : undefined,
     issuedAt: typeof p.iat === "number" ? p.iat : undefined,
+    deviceId: typeof p.did === "string" && p.did ? p.did : undefined,
   };
 }
 
@@ -109,6 +113,34 @@ async function sessionState(userId: string, tenantId: string): Promise<SessionSt
   return state;
 }
 
+/* ───────── Sessões da versão web, por dispositivo ─────────
+ * Um token com `did` só vale enquanto o dispositivo estiver ativo e tiver sido emitido depois de
+ * devices.tokens_valid_after (desativar o dispositivo = terminar essa sessão). Mesma cache de 10 s. */
+type DeviceSessionState = { isActive: boolean; validAfterSeconds: number };
+const deviceCache = new Map<string, { at: number; state: DeviceSessionState | null }>();
+
+export function invalidateDeviceSession(deviceId?: string) {
+  if (deviceId) deviceCache.delete(deviceId); else deviceCache.clear();
+}
+
+/** Regra pura: o token da sessão web deixou de valer por causa do dispositivo? */
+export function isDeviceSessionRevoked(payload: Pick<AuthPayload, "issuedAt" | "deviceId">, state: DeviceSessionState | null): boolean {
+  if (!payload.deviceId) return false;
+  if (!state || !state.isActive) return true;
+  return typeof payload.issuedAt !== "number" || payload.issuedAt < state.validAfterSeconds;
+}
+
+export async function deviceSessionState(deviceId: string, tenantId: string): Promise<DeviceSessionState | null> {
+  const hit = deviceCache.get(deviceId);
+  if (hit && Date.now() - hit.at < sessionCacheMs()) return hit.state;
+  const [row] = await withTenant(tenantId, (tx: DB) => tx
+    .select({ status: devices.status, tokensValidAfter: devices.tokensValidAfter })
+    .from(devices).where(eq(devices.id, deviceId)).limit(1));
+  const state = row ? { isActive: row.status === "active", validAfterSeconds: Math.floor(row.tokensValidAfter.getTime() / 1000) } : null;
+  deviceCache.set(deviceId, { at: Date.now(), state });
+  return state;
+}
+
 /** Termina todas as sessões do utilizador (os tokens já emitidos deixam de valer). */
 export async function revokeUserSessions(tx: DB, userId: string) {
   // +1 s: também corta tokens emitidos neste mesmo segundo (o iat do JWT é em segundos).
@@ -135,6 +167,10 @@ export const authMiddleware = new (Elysia as any)()
     try {
       if (isTokenRevoked(payload, await sessionState(payload.userId, payload.tenantId))) {
         console.warn("[AUTH] Token revogado (sessão terminada ou utilizador inactivo):", payload.userId);
+        return { auth: null, clientIp };
+      }
+      if (payload.deviceId && isDeviceSessionRevoked(payload, await deviceSessionState(payload.deviceId, payload.tenantId))) {
+        console.warn("[AUTH] Sessão web terminada (dispositivo desativado):", payload.deviceId);
         return { auth: null, clientIp };
       }
     } catch (err) {
