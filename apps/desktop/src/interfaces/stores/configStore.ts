@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { tauriJsonStorage } from "../../infrastructure/storage/TauriStorageAdapter";
-import { DEFAULT_API_URL } from "../../shared/constants";
+import { DEFAULT_API_URL, LOCAL_API_URL, PRODUCTION_API_URL } from "../../shared/constants";
 
 type Theme = "light" | "dark";
 
@@ -50,6 +50,16 @@ export const useAppConfigStore = create<AppConfigState>()(
       setNotificationPrefs: (prefs) => set({ notificationPrefs: prefs ?? {} }),
       patchNotificationPref: (key, value) => set({ notificationPrefs: { ...get().notificationPrefs, [key]: value } }),
     }),
-    { name: "docid-config", storage: tauriJsonStorage },
+    {
+      name: "docid-config",
+      storage: tauriJsonStorage,
+      // Numa build local, o endereço de produção guardado antes troca pelo local (senão o login falha por CORS).
+      merge: (persisted, current) => {
+        const saved = (persisted ?? {}) as Partial<AppConfigState>;
+        const merged = { ...current, ...saved };
+        if (LOCAL_API_URL && saved.apiBaseUrl === PRODUCTION_API_URL) merged.apiBaseUrl = LOCAL_API_URL;
+        return merged;
+      },
+    },
   ),
 );

@@ -17,7 +17,7 @@ const PAGE_SIZE = 25;
 const SCOPES: Array<[DocScope, string]> = [["all", "Todos"], ["mine", "Carregados por mim"], ["shared", "Partilhados comigo"]];
 const CHIP_ON = "bg-docid-primary/20 text-docid-text ring-1 ring-docid-primary/50";
 const CHIP_OFF = "text-docid-muted hover:bg-docid-surface-high hover:text-docid-text";
-const STATUSES: Array<[string, string]> = [["", "Todos os estados"], ["active", "Activo"], ["attached", "Anexado"], ["cancelled", "Anulado"]];
+const STATUSES: Array<[string, string]> = [["", "Todos os estados"], ["active", "Ativo"], ["attached", "Anexado"], ["cancelled", "Anulado"]];
 const VALIDITIES: Array<[string, string]> = [["", "Qualquer validade"], ["expiring", "A expirar (30 dias)"], ["expired", "Expirados"], ["valid", "Válidos"], ["none", "Sem validade"]];
 
 /** Filtros ↔ URL (?view=&person=&q=&scope=&cat=&status=&validity=&from=&to=&page=&doc=): voltar atrás e recarregar mantêm a vista. */
@@ -83,6 +83,12 @@ export default function Documents() {
   const setFilter = (key: "scope" | "cat" | "status" | "validity" | "from" | "to", value: string) =>
     setParams({ [key]: value && value !== "all" ? value : null }, { resetPage: true });
 
+  // A pesquisa pode chegar pelo URL (pesquisa do cabeçalho): a caixa acompanha.
+  useEffect(() => {
+    if (filters.q !== searchText.trim()) setSearchText(filters.q);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filters.q]);
+
   // Pesquisa com atraso (300 ms) para não pedir à API a cada tecla.
   useEffect(() => {
     if (searchText === filters.q) return;
@@ -111,7 +117,7 @@ export default function Documents() {
     setMeta({ total: 0, page: 1, limit: PAGE_SIZE });
   }, [filters.view, filters.person]);
 
-  // O documento seleccionado pode não estar na página actual (ex.: link directo): guardar a última linha conhecida.
+  // O documento selecionado pode não estar na página atual (ex.: link direto): guardar a última linha conhecida.
   useEffect(() => {
     if (!selectedId) { setSelectedRow(null); return; }
     const found = rows.find(r => r.id === selectedId);
@@ -119,6 +125,13 @@ export default function Documents() {
   }, [selectedId, rows]);
 
   useEffect(() => { if (attachPath) setShowUpload(true); }, [attachPath]);
+  // ?anexar=1 (Dashboard → Novo → Anexar documento) abre logo a janela de anexar.
+  useEffect(() => {
+    if (searchParams.get("anexar") !== "1") return;
+    setShowUpload(true);
+    setParams({ anexar: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
 
   const select = (row: DocRow | null) => setParams({ doc: row?.id ?? null });
 
@@ -163,7 +176,7 @@ export default function Documents() {
     await saveBlob();
   };
 
-  // Navegação pelo teclado: ↑/↓ mudam o documento seleccionado, Esc fecha o painel.
+  // Navegação pelo teclado: ↑/↓ mudam o documento selecionado, Esc fecha o painel.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
@@ -335,10 +348,10 @@ function DocItem({ row, selected, onSelect }: { row: DocRow; selected: boolean; 
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
             <span className={`truncate text-sm font-medium ${cancelled ? "text-docid-muted line-through" : "text-docid-text"}`}>{title}</span>
-            {restricted && <Lock className="h-3 w-3 shrink-0 text-docid-muted" aria-label="Só o sector" />}
-            {row.sharedWithMe && <span className="shrink-0 rounded-full bg-docid-primary/15 px-1.5 text-[10px] text-docid-primary-soft">partilhado</span>}
+            {restricted && <Lock className="h-3 w-3 shrink-0 text-docid-muted" aria-label="Só o setor" />}
+            {row.sharedWithMe && <span className="shrink-0 rounded-full bg-docid-primary/15 px-1.5 text-xs text-docid-primary-soft">partilhado</span>}
             <ValidityBadge validUntil={row.identifier?.validUntil} />
-            {row.matchedInText && <span className="shrink-0 rounded-full bg-docid-secondary/15 px-1.5 text-[10px] text-docid-secondary" data-testid="matched-in-text" title="A pesquisa encontrou estas palavras dentro do documento">no texto</span>}
+            {row.matchedInText && <span className="shrink-0 rounded-full bg-docid-secondary/15 px-1.5 text-xs text-docid-secondary" data-testid="matched-in-text" title="A pesquisa encontrou estas palavras dentro do documento">no texto</span>}
           </span>
           <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-docid-muted">
             <span className="truncate font-mono">{row.identifier?.identifier || "—"}</span>
@@ -346,8 +359,8 @@ function DocItem({ row, selected, onSelect }: { row: DocRow; selected: boolean; 
           </span>
           {(row.tags || []).length > 0 && (
             <span className="mt-1 flex flex-wrap gap-1">
-              {(row.tags || []).slice(0, 3).map(t => <span key={t} className="rounded-full bg-docid-surface-high px-1.5 py-px text-[10px] text-docid-muted">{t}</span>)}
-              {(row.tags || []).length > 3 && <span className="text-[10px] text-docid-muted">+{(row.tags || []).length - 3}</span>}
+              {(row.tags || []).slice(0, 3).map(t => <span key={t} className="rounded-full bg-docid-surface-high px-1.5 py-px text-xs text-docid-muted">{t}</span>)}
+              {(row.tags || []).length > 3 && <span className="text-xs text-docid-muted">+{(row.tags || []).length - 3}</span>}
             </span>
           )}
         </span>

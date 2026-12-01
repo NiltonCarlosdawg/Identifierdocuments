@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
+import { plural } from "../../shared/helpers/plural";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../infrastructure/di/container";
-import { PageHeader, Modal, StatusChip, EmptyState, OfflineNotice } from "../components/docid-ui";
+import { PageHeader, Modal, StatusChip, EmptyState, OfflineNotice, askConfirm } from "../components/docid-ui";
 import { useOfflineCache } from "../hooks/useOfflineCache";
 import { useCachedAux } from "../hooks/useCachedAux";
 import { mapError, friendlyRole } from "../../shared/errors/mapError";
@@ -82,7 +83,7 @@ export default function Users() {
       {isStale && <OfflineNotice cachedAt={cachedAt} onRetry={refresh} />}
       <div className="mb-4 flex items-center gap-3">
         <div className="relative flex-1 max-w-xs"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-docid-outline" /><input value={search} onChange={e => setSearch(e.target.value)} className="docid-input w-full pl-9" placeholder="Pesquisar utilizador..." /></div>
-        <select value={sectorFilter} onChange={e => setSectorFilter(e.target.value)} className="docid-input w-48 text-sm"><option value="">Todos os sectores</option>{sectors.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+        <select value={sectorFilter} onChange={e => setSectorFilter(e.target.value)} className="docid-input w-48 text-sm"><option value="">Todos os setores</option>{sectors.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
       </div>
       <div className="docid-panel overflow-hidden">
         {loading ? (
@@ -98,7 +99,7 @@ export default function Users() {
                 <tr>
                   <th className="w-48">Nome</th>
                   <th className="w-48">Email</th>
-                  <th className="w-32">Sector</th>
+                  <th className="w-32">Setor</th>
                   <th className="w-32">Funções de acesso</th>
                   <th className="w-32">Estado</th>
                   <th className="w-32">Criado em</th>
@@ -111,8 +112,8 @@ export default function Users() {
                     <td className="font-medium text-docid-text">{row.fullName}</td>
                     <td className="text-xs text-docid-muted">{row.email}</td>
                     <td className="text-xs text-docid-text">{row.sectorName || "-"}</td>
-                    <td><div className="flex flex-wrap gap-1">{(row.roles || []).map(r => <span key={r.id} className="rounded-full bg-docid-primary/10 px-2 py-0.5 text-[10px] font-medium text-docid-primary-soft">{friendlyRole(r.name)}</span>)}</div></td>
-                    <td><StatusChip tone={row.isActive ? "success" : "error"}>{row.isActive ? "Activo" : "Inactivo"}</StatusChip></td>
+                    <td><div className="flex flex-wrap gap-1">{(row.roles || []).map(r => <span key={r.id} className="rounded-full bg-docid-primary/10 px-2 py-0.5 text-xs font-medium text-docid-primary-soft">{friendlyRole(r.name)}</span>)}</div></td>
+                    <td><StatusChip tone={row.isActive ? "success" : "error"}>{row.isActive ? "Ativo" : "Inativo"}</StatusChip></td>
                     <td className="text-xs text-docid-muted">{new Date(row.createdAt).toLocaleDateString("pt-AO")}</td>
                     <td className="text-right flex gap-1">
                       <button title="Ver perfil" onClick={e => { e.stopPropagation(); navigate(`/utilizadores/${row.id}`); }} className="rounded-lg p-1.5 text-docid-muted hover:text-docid-text hover:bg-docid-surface-high transition-colors"><Eye className="h-4 w-4" /></button>
@@ -123,7 +124,7 @@ export default function Users() {
               </tbody>
             </table>
             <div className="mt-4 flex items-center justify-between border-t border-docid-border px-4 py-3 text-sm text-docid-muted">
-              <span>{meta?.total ?? 0} utilizadores</span>
+              <span>{plural(meta?.total ?? 0, "utilizador", "utilizadores")}</span>
             </div>
           </>
         )}
@@ -160,7 +161,7 @@ function CreateUserModal({ sectors, onClose, onDone }: { sectors: Sector[]; onCl
         <div><label className="mb-1.5 block text-xs font-semibold text-docid-muted">Nome completo</label><input value={fullName} onChange={e => setFullName(e.target.value)} className="docid-input w-full" placeholder="Ex: Maria Santos" autoFocus /></div>
         <div><label className="mb-1.5 block text-xs font-semibold text-docid-muted">E-mail</label><input type="email" value={email} onChange={e => setEmail(e.target.value)} className="docid-input w-full" placeholder="maria@empresa.com" /></div>
         <div><label className="mb-1.5 block text-xs font-semibold text-docid-muted">Palavra-passe <span className="font-normal text-docid-outline">(mín. 6 caracteres)</span></label><input type="password" value={password} onChange={e => setPassword(e.target.value)} className="docid-input w-full" placeholder="••••••••" /></div>
-        <div><label className="mb-1.5 block text-xs font-semibold text-docid-muted">Sector</label><select value={sectorId} onChange={e => setSectorId(e.target.value)} className="docid-input w-full"><option value="">Seleccionar sector...</option>{sectors.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
+        <div><label className="mb-1.5 block text-xs font-semibold text-docid-muted">Setor</label><select value={sectorId} onChange={e => setSectorId(e.target.value)} className="docid-input w-full"><option value="">Selecionar sector...</option>{sectors.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
       </div>
     </Modal>
   );
@@ -197,7 +198,7 @@ function InviteUserModal({ sectors, isAdmin, onClose, onDone }: { sectors: Secto
             <p className="text-sm text-docid-secondary">O convite foi enviado por e-mail com a palavra-passe temporária.</p>
           ) : (
             <>
-              <p className="text-sm text-docid-tertiary">O e-mail ainda não está configurado. Entregue esta palavra-passe ao utilizador directamente:</p>
+              <p className="text-sm text-docid-tertiary">O e-mail ainda não está configurado. Entregue esta palavra-passe ao utilizador diretamente:</p>
               <p className="rounded-lg bg-docid-surface-low p-3 font-mono text-sm">{result.temporaryPassword}</p>
             </>
           )}
@@ -212,12 +213,12 @@ function InviteUserModal({ sectors, isAdmin, onClose, onDone }: { sectors: Secto
         {error && <div className="rounded-lg border border-docid-error/30 bg-docid-error/10 p-3 text-sm text-docid-error">{error}</div>}
         <div><label className="mb-1.5 block text-xs font-semibold text-docid-muted">Nome completo</label><input value={fullName} onChange={e => setFullName(e.target.value)} className="docid-input w-full" placeholder="Ex: Maria Santos" autoFocus /></div>
         <div><label className="mb-1.5 block text-xs font-semibold text-docid-muted">E-mail</label><input type="email" value={email} onChange={e => setEmail(e.target.value)} className="docid-input w-full" placeholder="maria@empresa.com" /></div>
-        <div><label className="mb-1.5 block text-xs font-semibold text-docid-muted">Sector</label><select value={sectorId} onChange={e => setSectorId(e.target.value)} className="docid-input w-full"><option value="">Seleccionar sector...</option>{sectors.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
+        <div><label className="mb-1.5 block text-xs font-semibold text-docid-muted">Setor</label><select value={sectorId} onChange={e => setSectorId(e.target.value)} className="docid-input w-full"><option value="">Selecionar sector...</option>{sectors.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
         {isAdmin && (
           <div><label className="mb-1.5 block text-xs font-semibold text-docid-muted">Tipo de acesso</label>
             <select value={role} onChange={e => setRole(e.target.value)} className="docid-input w-full">
               <option value="MEMBER">Membro</option>
-              <option value="SECTOR_SUPERVISOR">Supervisor de sector</option>
+              <option value="SECTOR_SUPERVISOR">Supervisor de setor</option>
             </select>
           </div>
         )}
@@ -249,14 +250,14 @@ function DetailUserModal({ user, sectors, roles, onClose, onDone }: { user: User
   };
 
   const handleDeactivate = async () => {
-    if (!confirm("Tem a certeza que deseja desactivar este utilizador?")) return;
+    if (!(await askConfirm({ title: "Desativar utilizador?", message: `${user.fullName} deixa de poder entrar no DocID. Os documentos e o histórico ficam guardados.`, confirmLabel: "Desativar utilizador", danger: true }))) return;
     setLoading(true);
-    try { await api.delete(`/users/${user.id}`); onDone(); } catch (err: any) { setError(mapError(err, "Não foi possível desactivar o utilizador.")); setLoading(false); }
+    try { await api.delete(`/users/${user.id}`); onDone(); } catch (err: any) { setError(mapError(err, "Não foi possível desativar o utilizador.")); setLoading(false); }
   };
 
   const [sessionsMsg, setSessionsMsg] = useState("");
   const handleRevokeSessions = async () => {
-    if (!confirm(`Terminar as sessões de ${user.fullName} em todos os computadores? Vai ter de entrar de novo com a palavra-passe.`)) return;
+    if (!(await askConfirm({ title: "Terminar as sessões?", message: `${user.fullName} sai do DocID em todos os computadores e tem de entrar de novo com a palavra-passe.`, confirmLabel: "Terminar sessões" }))) return;
     setLoading(true); setError(""); setSessionsMsg("");
     try { await api.post(`/users/${user.id}/revoke-sessions`, {}); setSessionsMsg("Sessões terminadas."); }
     catch (err: any) { setError(mapError(err, "Não foi possível terminar as sessões.")); }
@@ -279,7 +280,7 @@ function DetailUserModal({ user, sectors, roles, onClose, onDone }: { user: User
   return (
     <Modal title={user.fullName} onClose={onClose} footer={
       <div className="flex gap-2">
-        <button onClick={handleDeactivate} disabled={loading || !user.isActive} className="docid-button-secondary text-docid-error">Desactivar</button>
+        <button onClick={handleDeactivate} disabled={loading || !user.isActive} className="docid-button-secondary text-docid-error">Desativar</button>
         <button onClick={handleRevokeSessions} disabled={loading || !user.isActive} className="docid-button-secondary" title="Ex.: computador perdido" data-testid="revoke-sessions">Terminar sessões</button>
         {editing ? <><button onClick={() => setEditing(false)} className="docid-button-secondary">Cancelar</button><button onClick={handleSave} disabled={loading} className="docid-button-primary">{loading ? "A guardar..." : "Guardar"}</button></> : <button onClick={() => setEditing(true)} className="docid-button-primary">Editar</button>}
       </div>
@@ -291,13 +292,13 @@ function DetailUserModal({ user, sectors, roles, onClose, onDone }: { user: User
           <>
             <div><label className="mb-1.5 block text-xs font-semibold text-docid-muted">Nome completo</label><input value={fullName} onChange={e => setFullName(e.target.value)} className="docid-input w-full" /></div>
             <div><label className="mb-1.5 block text-xs font-semibold text-docid-muted">E-mail</label><input type="email" value={email} onChange={e => setEmail(e.target.value)} className="docid-input w-full" /></div>
-            <div><label className="mb-1.5 block text-xs font-semibold text-docid-muted">Sector</label><select value={sectorId} onChange={e => setSectorId(e.target.value)} className="docid-input w-full"><option value="">Sem sector</option>{sectors.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
+            <div><label className="mb-1.5 block text-xs font-semibold text-docid-muted">Setor</label><select value={sectorId} onChange={e => setSectorId(e.target.value)} className="docid-input w-full"><option value="">Sem setor</option>{sectors.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
           </>
         ) : (
           <div className="grid grid-cols-2 gap-4 text-sm">
             <div><p className="text-xs text-docid-muted">Email</p><p className="font-medium">{user.email}</p></div>
-            <div><p className="text-xs text-docid-muted">Sector</p><p className="font-medium">{user.sectorName || "—"}</p></div>
-            <div><p className="text-xs text-docid-muted">Estado</p><StatusChip tone={user.isActive ? "success" : "error"}>{user.isActive ? "Activo" : "Inactivo"}</StatusChip></div>
+            <div><p className="text-xs text-docid-muted">Setor</p><p className="font-medium">{user.sectorName || "—"}</p></div>
+            <div><p className="text-xs text-docid-muted">Estado</p><StatusChip tone={user.isActive ? "success" : "error"}>{user.isActive ? "Ativo" : "Inativo"}</StatusChip></div>
             <div><p className="text-xs text-docid-muted">Criado em</p><p className="font-medium">{new Date(user.createdAt).toLocaleDateString("pt-AO")}</p></div>
             <div className="col-span-2">
               <p className="text-xs text-docid-muted mb-1">Funções de acesso</p>
@@ -371,7 +372,7 @@ function ImportUsersModal({ onClose, onDone }: { onClose: () => void; onDone: ()
         {!report && (
           <>
             <div className="rounded-lg border border-docid-tertiary/30 bg-docid-tertiary/10 p-3 text-xs text-docid-tertiary">
-              O ficheiro deve ter quatro colunas: e-mail, nome, sector e função de acesso. O sector e a função de acesso são opcionais. E-mails repetidos são ignorados. As palavras-passes geradas aparecem no relatório.
+              O ficheiro deve ter quatro colunas: e-mail, nome, setor e função de acesso. O setor e a função de acesso são opcionais. E-mails repetidos são ignorados. As palavras-passe geradas aparecem no relatório.
             </div>
             <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-docid-border bg-docid-surface-low p-6 text-center text-sm text-docid-muted transition hover:border-docid-primary/50">
               <Upload className="h-6 w-6 text-docid-outline" />
@@ -380,7 +381,7 @@ function ImportUsersModal({ onClose, onDone }: { onClose: () => void; onDone: ()
             </label>
             {csvText && <textarea value={csvText} onChange={e => { setCsvText(e.target.value); setReport(null); }} className="docid-input h-28 w-full resize-none font-mono text-xs" />}
             <div className="flex items-center justify-between text-xs text-docid-muted">
-              <span>{((csvText.match(/\n/g) || []).length)} linha(s) detectada(s)</span>
+              <span>{((csvText.match(/\n/g) || []).length)} linha(s) detetada(s)</span>
               <button type="button" onClick={downloadTemplate} className="flex items-center gap-1 text-docid-primary-soft hover:underline"><Download className="h-3 w-3" /> Baixar modelo</button>
             </div>
           </>

@@ -145,7 +145,7 @@ export default function Scanner() {
           ) : (
             <div className="flex flex-col items-center gap-3 py-16 text-center">
               <Camera className="h-12 w-12 text-docid-outline" />
-              <p className="text-sm text-docid-muted">Seleccione um scanner e clique em "Digitalizar".</p>
+              <p className="text-sm text-docid-muted">Selecione um scanner e clique em "Digitalizar".</p>
             </div>
           )}
         </div>

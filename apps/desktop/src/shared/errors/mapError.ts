@@ -24,11 +24,11 @@ const STATUS_MESSAGES: Record<number, string> = {
 const ROLE_LABELS: Record<string, string> = {
   ORG_ADMIN: "Administrador",
   MEMBER: "Membro",
-  SECTOR_SUPERVISOR: "Supervisor de sector",
+  SECTOR_SUPERVISOR: "Supervisor de setor",
 };
 
 const STATUS_LABELS: Record<string, string> = {
-  draft: "Rascunho", active: "Activo", attached: "Anexado", cancelled: "Cancelado",
+  draft: "Rascunho", active: "Ativo", attached: "Anexado", cancelled: "Cancelado",
   pending: "Pendente", approved: "Aprovado", rejected: "Rejeitado", denied: "Negado",
   applying: "A aplicar", applied: "Aplicado", done: "Concluído", failed: "Falhado",
   conflict: "Conflito", queued: "Na fila", uploading: "A enviar", uploaded: "Enviado",
@@ -36,11 +36,11 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 const LICENSE_STATE_LABELS: Record<string, string> = {
-  active: "Activa", grace: "Em tolerância", expired: "Expirada", suspended: "Suspensa", trial: "Teste",
+  active: "Ativa", grace: "Em tolerância", expired: "Expirada", suspended: "Suspensa", trial: "Teste",
 };
 
 const SUBSCRIPTION_LABELS: Record<string, string> = {
-  free: "Teste", trial: "Teste", paid: "Activa", expired: "Expirada", suspended: "Suspensa", active: "Activa",
+  free: "Teste", trial: "Teste", paid: "Ativa", expired: "Expirada", suspended: "Suspensa", active: "Ativa",
 };
 
 export function isNetworkError(err: unknown): boolean {
@@ -48,9 +48,23 @@ export function isNetworkError(err: unknown): boolean {
   return msg === "Failed to fetch" || msg === "NetworkError when attempting to fetch resource." || NETWORK_PATTERNS.test(msg);
 }
 
+// Mensagens de validação da API (TypeBox) chegam em inglês: traduzir as que se percebem e esconder as outras.
+function validationMessage(text: string): string | null {
+  const min = text.match(/^Expected string length greater (?:or|than or) equal to (\d+)/i);
+  if (min) return `Um dos campos tem de ter pelo menos ${min[1]} caracteres.`;
+  const max = text.match(/^Expected string length less (?:or|than or) equal to (\d+)/i);
+  if (max) return `Um dos campos pode ter no máximo ${max[1]} caracteres.`;
+  if (/^Expected string to match '?email'? format/i.test(text)) return "O e-mail não é válido.";
+  if (/^(Expected|Required property|Unexpected property|Invalid )/i.test(text)) return STATUS_MESSAGES[422];
+  return null;
+}
+
 export function friendlyMessage(message: unknown, fallback = DEFAULT_ERROR_MESSAGE): string {
   const text = (message instanceof Error ? message.message : String(message ?? "")).trim();
-  if (!text || TECHNICAL_MESSAGE.test(text) || UPPERCASE_CODE.test(text)) return fallback;
+  if (!text) return fallback;
+  const validation = validationMessage(text);
+  if (validation) return validation;
+  if (TECHNICAL_MESSAGE.test(text) || UPPERCASE_CODE.test(text)) return fallback;
   return text;
 }
 

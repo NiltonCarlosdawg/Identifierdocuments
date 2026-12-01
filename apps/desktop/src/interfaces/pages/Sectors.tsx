@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
+import { plural } from "../../shared/helpers/plural";
 import { api } from "../../infrastructure/di/container";
-import { PageHeader, Modal, EmptyState, OfflineNotice } from "../components/docid-ui";
+import { PageHeader, Modal, EmptyState, OfflineNotice, askConfirm } from "../components/docid-ui";
 import { useOfflineCache } from "../hooks/useOfflineCache";
 import { useCachedAux } from "../hooks/useCachedAux";
 import { mapError } from "../../shared/errors/mapError";
@@ -58,7 +59,7 @@ export default function Sectors() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Sectores" description="Gerir os sectores da organização" actions={<button onClick={() => setShowCreate(true)} className="docid-button-primary"><Plus className="h-4 w-4" /> Criar sector</button>} />
+      <PageHeader title="Setores" description="Gerir os setores da organização" actions={<button onClick={() => setShowCreate(true)} className="docid-button-primary"><Plus className="h-4 w-4" /> Criar setor</button>} />
       {error && <div className="rounded-lg border border-docid-error/30 bg-docid-error/10 px-4 py-3 text-sm text-docid-error">{error}</div>}
       {isStale && <OfflineNotice cachedAt={cachedAt} onRetry={refresh} />}
       <div className="mb-4 flex items-center gap-3">
@@ -69,7 +70,7 @@ export default function Sectors() {
           {[...Array(3)].map((_, index) => <SkeletonSector key={index} />)}
         </div>
       ) : filtered.length === 0 ? (
-        <EmptyState>Nenhum sector encontrado.</EmptyState>
+        <EmptyState>Nenhum setor encontrado.</EmptyState>
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map(s => (
@@ -78,15 +79,15 @@ export default function Sectors() {
                 <div>
                   <div className="flex items-center gap-2">
                     <p className="font-semibold text-docid-text">{s.name}</p>
-                    <span className="inline-flex items-center rounded-full border border-docid-border px-2 py-0.5 text-[10px] font-medium text-docid-muted">{s.code}</span>
+                    <span className="inline-flex items-center rounded-full border border-docid-border px-2 py-0.5 text-xs font-medium text-docid-muted">{s.code}</span>
                   </div>
                   <p className="text-xs text-docid-muted mt-1">{new Date(s.createdAt).toLocaleDateString("pt-AO")}</p>
                 </div>
-                <button onClick={() => { setSelected(s); }} className="rounded-lg p-2 text-docid-muted hover:bg-docid-surface-high hover:text-docid-text transition-colors"><Pencil className="h-4 w-4" /></button>
+                <button onClick={() => { setSelected(s); }} aria-label={`Editar setor ${s.name}`} title="Editar" className="rounded-lg p-2 text-docid-muted hover:bg-docid-surface-high hover:text-docid-text transition-colors"><Pencil className="h-4 w-4" /></button>
               </div>
               <div className="pt-2">
                 <div className="flex items-center gap-3 text-xs text-docid-muted mb-3">
-                  <div className="flex items-center gap-1.5"><Users className="h-3 w-3" /><span>{s.memberCount} membro(s)</span></div>
+                  <div className="flex items-center gap-1.5"><Users className="h-3 w-3" /><span>{plural(s.memberCount, "membro", "membros")}</span></div>
                   <span className="ml-auto text-xs font-medium">{s.supervisorName || "Sem supervisor"}</span>
                 </div>
                 <button onClick={() => handleViewMembers(s)} className="flex items-center gap-1.5 rounded-lg border border-docid-border bg-docid-surface-low px-3 py-2 text-sm font-medium text-docid-primary-soft transition hover:bg-docid-surface-high">
@@ -120,10 +121,10 @@ function CreateSectorModal({ onClose, onDone }: { onClose: () => void; onDone: (
   };
 
   return (
-    <Modal title="Criar Sector" onClose={onClose} footer={<><button onClick={onClose} className="docid-button-secondary">Cancelar</button><button onClick={handleSubmit} disabled={loading || !name.trim() || !code.trim()} className="docid-button-primary">{loading ? "A criar..." : "Criar"}</button></>}>
+    <Modal title="Criar Setor" onClose={onClose} footer={<><button onClick={onClose} className="docid-button-secondary">Cancelar</button><button onClick={handleSubmit} disabled={loading || !name.trim() || !code.trim()} className="docid-button-primary">{loading ? "A criar..." : "Criar"}</button></>}>
       <div className="space-y-4">
         {error && <div className="rounded-lg border border-docid-error/30 bg-docid-error/10 p-3 text-sm text-docid-error">{error}</div>}
-        <div><label className="mb-1.5 block text-xs font-semibold text-docid-muted">Nome do sector</label><input value={name} onChange={e => setName(e.target.value)} className="docid-input w-full" placeholder="Ex: Jurídico" autoFocus /></div>
+        <div><label className="mb-1.5 block text-xs font-semibold text-docid-muted">Nome do setor</label><input value={name} onChange={e => setName(e.target.value)} className="docid-input w-full" placeholder="Ex: Jurídico" autoFocus /></div>
         <div><label className="mb-1.5 block text-xs font-semibold text-docid-muted">Código <span className="font-normal text-docid-outline">(único na organização)</span></label><input value={code} onChange={e => setCode(e.target.value.toUpperCase())} className="docid-input w-full font-mono uppercase" placeholder="Ex: JUR" maxLength={10} /></div>
       </div>
     </Modal>
@@ -173,11 +174,11 @@ function EditSectorModal({ sector, onClose, onDone }: { sector: SectorRow; onClo
         await api.patch(`/sectors/${sector.id}/supervisor`, { supervisorId: supervisorId || undefined });
       }
       onDone();
-    } catch (err: any) { setError(mapError(err, "Erro ao actualizar sector.")); } finally { setLoading(false); }
+    } catch (err: any) { setError(mapError(err, "Erro ao atualizar sector.")); } finally { setLoading(false); }
   };
 
   const handleDelete = async () => {
-    if (!confirm(`Tem a certeza que deseja eliminar o sector "${sector.name}"?`)) return;
+    if (!(await askConfirm({ title: "Eliminar setor?", message: `O setor «${sector.name}» é eliminado.`, confirmLabel: "Eliminar setor", danger: true }))) return;
     setLoading(true);
     try { await api.delete(`/sectors/${sector.id}`); onDone(); } catch (err: any) { setError(mapError(err, "Erro ao eliminar sector.")); setLoading(false); }
   };
@@ -186,7 +187,7 @@ function EditSectorModal({ sector, onClose, onDone }: { sector: SectorRow; onClo
     <Modal title={`Editar: ${sector.name}`} onClose={onClose} footer={<><button onClick={handleDelete} disabled={loading} className="docid-button-secondary text-docid-error"><Trash2 className="h-4 w-4" /> Eliminar</button><button onClick={onClose} className="docid-button-secondary">Cancelar</button><button onClick={handleSave} disabled={loading} className="docid-button-primary">{loading ? "A guardar..." : "Guardar"}</button></>}>
       <div className="space-y-4">
         {error && <div className="rounded-lg border border-docid-error/30 bg-docid-error/10 p-3 text-sm text-docid-error">{error}</div>}
-        <div><label className="mb-1.5 block text-xs font-semibold text-docid-muted">Nome do sector</label><input value={name} onChange={e => setName(e.target.value)} className="docid-input w-full" /></div>
+        <div><label className="mb-1.5 block text-xs font-semibold text-docid-muted">Nome do setor</label><input value={name} onChange={e => setName(e.target.value)} className="docid-input w-full" /></div>
         <div><label className="mb-1.5 block text-xs font-semibold text-docid-muted">Código</label><input value={code} onChange={e => setCode(e.target.value.toUpperCase())} className="docid-input w-full font-mono uppercase" maxLength={10} /></div>
         <div><label className="mb-1.5 block text-xs font-semibold text-docid-muted">Supervisor</label>
           {memberLoading ? (
@@ -201,7 +202,7 @@ function EditSectorModal({ sector, onClose, onDone }: { sector: SectorRow; onClo
               {members.map(m => <option key={m.id} value={m.id}>{m.fullName}</option>)}
             </select>
           )}
-          {supervisorName && <p className="mt-1 text-xs text-docid-muted">Supervisor actual: {supervisorName}</p>}
+          {supervisorName && <p className="mt-1 text-xs text-docid-muted">Supervisor atual: {supervisorName}</p>}
         </div>
       </div>
     </Modal>

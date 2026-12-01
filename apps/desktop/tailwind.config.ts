@@ -5,50 +5,38 @@ export default {
   content: ["./src/**/*.{ts,tsx}", "./index.html"],
   theme: {
     extend: {
-      colors: {},
+      // As cores vêm das variáveis --docid-*-rgb (styles.css), que mudam com o tema; o <alpha-value>
+      // deixa usar bg-docid-error/10 e afins.
+      colors: {
+        docid: {
+          "bg": "rgb(var(--docid-bg-rgb) / <alpha-value>)",
+          "background": "rgb(var(--docid-bg-rgb) / <alpha-value>)",
+          "surface": "rgb(var(--docid-surface-rgb) / <alpha-value>)",
+          "surface-low": "rgb(var(--docid-surface-low-rgb) / <alpha-value>)",
+          "surface-lowest": "rgb(var(--docid-surface-lowest-rgb) / <alpha-value>)",
+          "surface-high": "rgb(var(--docid-surface-high-rgb) / <alpha-value>)",
+          "surface-highest": "rgb(var(--docid-surface-highest-rgb) / <alpha-value>)",
+          "border": "rgb(var(--docid-border-rgb) / <alpha-value>)",
+          "outline": "rgb(var(--docid-outline-rgb) / <alpha-value>)",
+          "text": "rgb(var(--docid-text-rgb) / <alpha-value>)",
+          "muted": "rgb(var(--docid-muted-rgb) / <alpha-value>)",
+          "primary": "rgb(var(--docid-primary-rgb) / <alpha-value>)",
+          "primary-soft": "rgb(var(--docid-primary-soft-rgb) / <alpha-value>)",
+          "link": "rgb(var(--docid-link-rgb) / <alpha-value>)",
+          "secondary": "rgb(var(--docid-secondary-rgb) / <alpha-value>)",
+          "secondary-container": "rgb(var(--docid-secondary-container-rgb) / <alpha-value>)",
+          "tertiary": "rgb(var(--docid-tertiary-rgb) / <alpha-value>)",
+          "error": "rgb(var(--docid-error-rgb) / <alpha-value>)",
+          "on-secondary": "rgb(var(--docid-on-secondary-rgb) / <alpha-value>)",
+          "on-error": "rgb(var(--docid-on-error-rgb) / <alpha-value>)",
+          "on-tertiary": "rgb(var(--docid-on-tertiary-rgb) / <alpha-value>)",
+          "field": "rgb(var(--docid-field-rgb) / <alpha-value>)",
+        },
+      },
       fontFamily: {
         sans: ["Inter", "ui-sans-serif", "system-ui", "sans-serif"],
         mono: ["JetBrains Mono", "ui-monospace", "SFMono-Regular", "monospace"],
       },
     },
   },
-  plugins: [
-    function ({ addUtilities }: { addUtilities: any }) {
-      const newUtilities: Record<string, Record<string, string>> = {};
-      const shades = [
-        "bg", "background", "surface", "surface-low", "surface-lowest", "surface-high",
-        "surface-highest", "border", "outline", "text", "muted",
-        "primary", "primary-soft", "secondary", "secondary-container",
-        "tertiary", "error",
-      ];
-      const cssVars: Record<string, string> = {
-        bg: "var(--docid-bg)",
-        background: "var(--docid-bg)",
-        surface: "var(--docid-surface)",
-        "surface-low": "var(--docid-surface-low)",
-        "surface-lowest": "var(--docid-surface-lowest)",
-        "surface-high": "var(--docid-surface-high)",
-        "surface-highest": "var(--docid-surface-highest)",
-        border: "var(--docid-border)",
-        outline: "var(--docid-outline)",
-        text: "var(--docid-text)",
-        muted: "var(--docid-muted)",
-        primary: "var(--docid-primary)",
-        "primary-soft": "var(--docid-primary-soft)",
-        secondary: "var(--docid-secondary)",
-        "secondary-container": "var(--docid-secondary-container)",
-        tertiary: "var(--docid-tertiary)",
-        error: "var(--docid-error)",
-      };
-      for (const shade of shades) {
-        newUtilities[`.bg-docid-${shade}`] = { "background-color": cssVars[shade] };
-        newUtilities[`.text-docid-${shade}`] = { color: cssVars[shade] };
-        newUtilities[`.border-docid-${shade}`] = { "border-color": cssVars[shade] };
-        newUtilities[`.divide-docid-${shade} > * + *`] = { "border-color": cssVars[shade] };
-        newUtilities[`.ring-docid-${shade}`] = { "--tw-ring-color": cssVars[shade] };
-        newUtilities[`.fill-docid-${shade}`] = { fill: cssVars[shade] };
-      }
-      addUtilities(newUtilities, ["responsive", "dark"]);
-    },
-  ],
 } satisfies Config;

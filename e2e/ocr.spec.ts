@@ -48,7 +48,7 @@ test("digitalizado lido por OCR em segundo plano e encontrado na pesquisa", asyn
 
   // Configurações → Pastas Vigiadas: desligar e ligar o OCR corre já uma volta.
   await page.goto("/configuracoes");
-  await page.getByRole("button", { name: "Pastas Vigiladas" }).click();
+  await page.getByRole("tab", { name: "Pastas vigiadas" }).click();
   const box = page.getByTestId("ocr-enabled");
   await box.uncheck();
   await box.check();

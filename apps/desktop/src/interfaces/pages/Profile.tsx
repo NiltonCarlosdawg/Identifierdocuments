@@ -3,7 +3,7 @@ import { useAuthStore } from "../stores/authStore";
 import { useAppConfigStore } from "../stores/configStore";
 import { api } from "../../infrastructure/di/container";
 import { mapError, friendlyRole } from "../../shared/errors/mapError";
-import { PageHeader } from "../components/docid-ui";
+import { PageHeader, askConfirm } from "../components/docid-ui";
 import WhatsAppSettings from "../components/WhatsAppSettings";
 import { useNavigate } from "react-router-dom";
 import { User, Lock, Save, Sun, Moon, LogOut } from "lucide-react";
@@ -28,7 +28,7 @@ export default function Profile() {
 
   // Termina as sessões em todos os computadores, incluindo esta (ex.: portátil perdido).
   const handleLogoutAll = async () => {
-    if (!confirm("Terminar a sessão em todos os computadores, incluindo este? Vai ter de entrar de novo.")) return;
+    if (!(await askConfirm({ title: "Sair de todos os computadores?", message: "A sessão termina em todos os computadores, incluindo este. Vai ter de entrar de novo.", confirmLabel: "Sair de todos" }))) return;
     setLogoutAllBusy(true); setLogoutAllError("");
     try {
       await api.post("/auth/logout-all", {});
@@ -49,7 +49,7 @@ export default function Profile() {
       const res = await api.patch<{ data?: { fullName?: string }; fullName?: string }>("/auth/me", { fullName: fullName.trim() });
       const updatedName = res.data?.fullName ?? res.fullName ?? fullName.trim();
       if (user) setUser({ ...user, fullName: updatedName });
-      setSaveMsg("Nome actualizado.");
+      setSaveMsg("Nome atualizado.");
     } catch (err: any) { setSaveMsg(mapError(err, "Não foi possível guardar o nome.")); } finally { setSaving(false); }
   };
 
@@ -88,7 +88,7 @@ export default function Profile() {
             <p className="font-medium">{user.organization || "-"}</p>
           </div>
           <div>
-            <p className="text-xs text-docid-muted">Sector</p>
+            <p className="text-xs text-docid-muted">Setor</p>
             <p className="font-medium">{user.sectorName || "—"}</p>
           </div>
           <div className="col-span-2">
@@ -110,7 +110,7 @@ export default function Profile() {
       <div className="docid-panel p-6">
         <h2 className="flex items-center gap-2 text-base font-semibold mb-4"><Lock className="h-4 w-4" /> Alterar palavra-passe</h2>
         <form onSubmit={handleChangePassword} className="space-y-4 max-w-sm">
-          <div><label className="mb-1.5 block text-xs font-semibold text-docid-muted">Palavra-passe actual</label><input type="password" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} className="docid-input w-full" required /></div>
+          <div><label className="mb-1.5 block text-xs font-semibold text-docid-muted">Palavra-passe atual</label><input type="password" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} className="docid-input w-full" required /></div>
           <div><label className="mb-1.5 block text-xs font-semibold text-docid-muted">Nova palavra-passe</label><input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} className="docid-input w-full" required minLength={6} /></div>
           <div><label className="mb-1.5 block text-xs font-semibold text-docid-muted">Confirmar nova palavra-passe</label><input type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} className="docid-input w-full" required /></div>
           {pwError && <p className="text-xs text-docid-error">{pwError}</p>}

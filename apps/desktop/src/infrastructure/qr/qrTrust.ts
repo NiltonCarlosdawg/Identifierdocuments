@@ -1,6 +1,6 @@
 /**
  * Chaves públicas e lista de revogados dos QR de autenticidade, guardadas no aparelho para
- * verificar sem rede (packages/qr-verify). Actualizadas sempre que há rede: no arranque e antes
+ * verificar sem rede (packages/qr-verify). Atualizadas sempre que há rede: no arranque e antes
  * de cada verificação.
  */
 import type { PublicKeyEntry } from "@verano/qr-verify";

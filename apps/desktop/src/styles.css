@@ -5,41 +5,95 @@
 @tailwind utilities;
 
 :root {
-  --docid-bg: #f8f9fa;
-  --docid-surface: #ffffff;
-  --docid-surface-low: #f1f3f5;
-  --docid-surface-lowest: #e9ecef;
-  --docid-surface-high: #f8f9fa;
-  --docid-surface-highest: #dee2e6;
-  --docid-border: #ced4da;
-  --docid-outline: #868e96;
-  --docid-text: #212529;
-  --docid-muted: #6c757d;
-  --docid-primary: #2563eb;
-  --docid-primary-soft: #4d6fd9;
-  --docid-secondary: #2da44e;
-  --docid-secondary-container: #daf0d8;
-  --docid-tertiary: #c07020;
-  --docid-error: #c9302c;
+  /* Cada cor em canais RGB: o Tailwind precisa deles para as variantes com transparência (bg-docid-error/10).
+     "link" é o azul para texto (o primary só passa 4.5:1 como fundo de botão); "on-*" é o texto sobre fundos cheios. */
+  --docid-bg-rgb: 248 249 250; /* #f8f9fa */
+  --docid-surface-rgb: 255 255 255; /* #ffffff */
+  --docid-surface-low-rgb: 241 243 245; /* #f1f3f5 */
+  --docid-surface-lowest-rgb: 233 236 239; /* #e9ecef */
+  --docid-surface-high-rgb: 248 249 250; /* #f8f9fa */
+  --docid-surface-highest-rgb: 222 226 230; /* #dee2e6 */
+  --docid-border-rgb: 206 212 218; /* #ced4da */
+  --docid-outline-rgb: 134 142 150; /* #868e96 */
+  --docid-text-rgb: 33 37 41; /* #212529 */
+  --docid-muted-rgb: 95 102 112; /* #5f6670 */
+  --docid-primary-rgb: 37 99 235; /* #2563eb */
+  --docid-primary-soft-rgb: 77 111 217; /* #4d6fd9 */
+  --docid-link-rgb: 29 78 216; /* #1d4ed8 */
+  --docid-secondary-rgb: 26 127 55; /* #1a7f37 */
+  --docid-secondary-container-rgb: 218 240 216; /* #daf0d8 */
+  --docid-tertiary-rgb: 154 91 19; /* #9a5b13 */
+  --docid-error-rgb: 201 48 44; /* #c9302c */
+  --docid-on-secondary-rgb: 255 255 255; /* #ffffff */
+  --docid-on-error-rgb: 255 255 255; /* #ffffff */
+  --docid-on-tertiary-rgb: 255 255 255; /* #ffffff */
+  --docid-field-rgb: 255 255 255; /* #ffffff: campos brancos, não parecem desativados */
+  --docid-bg: rgb(var(--docid-bg-rgb));
+  --docid-surface: rgb(var(--docid-surface-rgb));
+  --docid-surface-low: rgb(var(--docid-surface-low-rgb));
+  --docid-surface-lowest: rgb(var(--docid-surface-lowest-rgb));
+  --docid-surface-high: rgb(var(--docid-surface-high-rgb));
+  --docid-surface-highest: rgb(var(--docid-surface-highest-rgb));
+  --docid-border: rgb(var(--docid-border-rgb));
+  --docid-outline: rgb(var(--docid-outline-rgb));
+  --docid-text: rgb(var(--docid-text-rgb));
+  --docid-muted: rgb(var(--docid-muted-rgb));
+  --docid-primary: rgb(var(--docid-primary-rgb));
+  --docid-primary-soft: rgb(var(--docid-primary-soft-rgb));
+  --docid-link: rgb(var(--docid-link-rgb));
+  --docid-secondary: rgb(var(--docid-secondary-rgb));
+  --docid-secondary-container: rgb(var(--docid-secondary-container-rgb));
+  --docid-tertiary: rgb(var(--docid-tertiary-rgb));
+  --docid-error: rgb(var(--docid-error-rgb));
+  --docid-on-secondary: rgb(var(--docid-on-secondary-rgb));
+  --docid-on-error: rgb(var(--docid-on-error-rgb));
+  --docid-on-tertiary: rgb(var(--docid-on-tertiary-rgb));
+  --docid-field: rgb(var(--docid-field-rgb));
 }
 
 html.dark {
-  --docid-bg: #111319;
-  --docid-surface: #1e1f26;
-  --docid-surface-low: #191b22;
-  --docid-surface-lowest: #0c0e14;
-  --docid-surface-high: #282a30;
-  --docid-surface-highest: #33343b;
-  --docid-border: #434655;
-  --docid-outline: #8d90a0;
-  --docid-text: #e2e2eb;
-  --docid-muted: #c3c6d7;
-  --docid-primary: #2563eb;
-  --docid-primary-soft: #b4c5ff;
-  --docid-secondary: #62df7d;
-  --docid-secondary-container: #1ca64d;
-  --docid-tertiary: #ffb77d;
-  --docid-error: #ffb4ab;
+  --docid-bg-rgb: 17 19 25; /* #111319 */
+  --docid-surface-rgb: 30 31 38; /* #1e1f26 */
+  --docid-surface-low-rgb: 25 27 34; /* #191b22 */
+  --docid-surface-lowest-rgb: 12 14 20; /* #0c0e14 */
+  --docid-surface-high-rgb: 40 42 48; /* #282a30 */
+  --docid-surface-highest-rgb: 51 52 59; /* #33343b */
+  --docid-border-rgb: 67 70 85; /* #434655 */
+  --docid-outline-rgb: 141 144 160; /* #8d90a0 */
+  --docid-text-rgb: 226 226 235; /* #e2e2eb */
+  --docid-muted-rgb: 169 173 190; /* #a9adbe */
+  --docid-primary-rgb: 37 99 235; /* #2563eb */
+  --docid-primary-soft-rgb: 180 197 255; /* #b4c5ff */
+  --docid-link-rgb: 157 182 255; /* #9db6ff */
+  --docid-secondary-rgb: 98 223 125; /* #62df7d */
+  --docid-secondary-container-rgb: 28 166 77; /* #1ca64d */
+  --docid-tertiary-rgb: 255 183 125; /* #ffb77d */
+  --docid-error-rgb: 255 180 171; /* #ffb4ab */
+  --docid-on-secondary-rgb: 11 46 21; /* #0b2e15 */
+  --docid-on-error-rgb: 92 15 10; /* #5c0f0a */
+  --docid-on-tertiary-rgb: 61 32 3; /* #3d2003 */
+  --docid-field-rgb: 12 14 20; /* #0c0e14 */
+  --docid-bg: rgb(var(--docid-bg-rgb));
+  --docid-surface: rgb(var(--docid-surface-rgb));
+  --docid-surface-low: rgb(var(--docid-surface-low-rgb));
+  --docid-surface-lowest: rgb(var(--docid-surface-lowest-rgb));
+  --docid-surface-high: rgb(var(--docid-surface-high-rgb));
+  --docid-surface-highest: rgb(var(--docid-surface-highest-rgb));
+  --docid-border: rgb(var(--docid-border-rgb));
+  --docid-outline: rgb(var(--docid-outline-rgb));
+  --docid-text: rgb(var(--docid-text-rgb));
+  --docid-muted: rgb(var(--docid-muted-rgb));
+  --docid-primary: rgb(var(--docid-primary-rgb));
+  --docid-primary-soft: rgb(var(--docid-primary-soft-rgb));
+  --docid-link: rgb(var(--docid-link-rgb));
+  --docid-secondary: rgb(var(--docid-secondary-rgb));
+  --docid-secondary-container: rgb(var(--docid-secondary-container-rgb));
+  --docid-tertiary: rgb(var(--docid-tertiary-rgb));
+  --docid-error: rgb(var(--docid-error-rgb));
+  --docid-on-secondary: rgb(var(--docid-on-secondary-rgb));
+  --docid-on-error: rgb(var(--docid-on-error-rgb));
+  --docid-on-tertiary: rgb(var(--docid-on-tertiary-rgb));
+  --docid-field: rgb(var(--docid-field-rgb));
 }
 
 @layer base {
@@ -62,8 +116,7 @@ html.dark {
   }
 
   ::selection {
-    background: rgba(37, 99, 235, 0.3);
-    color: #fff;
+    background: rgb(var(--docid-primary-rgb) / 0.3);
   }
 }
 
@@ -77,7 +130,7 @@ html.dark {
   }
 
   .docid-input {
-    @apply rounded-lg border border-docid-border bg-docid-surface-lowest px-3 py-2 text-sm text-docid-text outline-none transition focus:border-docid-primary focus:ring-1 placeholder:text-docid-outline;
+    @apply rounded-lg border border-docid-border bg-docid-field px-3 py-2 text-sm text-docid-text outline-none transition focus:border-docid-primary focus:ring-1 focus:ring-docid-primary placeholder:text-docid-muted;
   }
 
   .docid-button-primary {

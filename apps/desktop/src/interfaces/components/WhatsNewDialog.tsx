@@ -27,7 +27,7 @@ export default function WhatsNewDialog({ notes, onClose }: { notes: ReleaseNotes
             )}
             {n.fixes.length > 0 && (
               <div>
-                <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-docid-secondary"><Wrench className="h-3.5 w-3.5" /> Correcções</p>
+                <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-docid-secondary"><Wrench className="h-3.5 w-3.5" /> Correções</p>
                 <ul className="list-disc space-y-1.5 pl-5 text-sm text-docid-text">{n.fixes.map((f) => <li key={f}>{f}</li>)}</ul>
               </div>
             )}

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { askConfirm } from "./docid-ui";
 import QRCode from "qrcode";
 import { api } from "../../infrastructure/di/container";
 import { mapError } from "../../shared/errors/mapError";
@@ -8,7 +9,7 @@ import { Ban, Copy, Download, Printer, QrCode, RefreshCw, Replace } from "lucide
 /** Resposta de POST /identifiers/:identifier/qr (API, qr-issue.service). */
 interface QrView { identifier: string; payload: string; url: string; kid: string; issuedAt: string; reissued: boolean }
 
-/** Correcção de erros M: aguenta papel amarrotado ou um pouco sujo sem aumentar muito o QR. */
+/** Correção de erros M: aguenta papel amarrotado ou um pouco sujo sem aumentar muito o QR. */
 const QR_OPTS = { errorCorrectionLevel: "M" as const, margin: 2 };
 
 function download(href: string, filename: string) {
@@ -106,7 +107,7 @@ export function QrAuthenticity({ identifier, disabledReason }: { identifier: str
   }, [qr]);
 
   const load = async (reissue = false) => {
-    if (reissue && !confirm("Reemitir o QR? O QR actual continua válido (pode já estar impresso), mas passa a ser mostrado o novo.")) return;
+    if (reissue && !(await askConfirm({ title: "Reemitir o QR?", message: "O QR atual continua válido (pode já estar impresso), mas a partir de agora passa a ser mostrado o novo.", confirmLabel: "Reemitir QR" }))) return;
     setBusy(reissue ? "reissue" : "load"); setError("");
     try {
       const path = `/identifiers/${encodeURIComponent(identifier)}/qr${reissue ? "/reissue" : ""}`;
@@ -115,7 +116,7 @@ export function QrAuthenticity({ identifier, disabledReason }: { identifier: str
     } catch (err: any) {
       const code = err?.code ?? err?.body?.error?.code;
       setError(code === "QR_DISABLED"
-        ? "O QR de autenticidade ainda não está activo neste servidor."
+        ? "O QR de autenticidade ainda não está ativo neste servidor."
         : mapError(err, "Não foi possível obter o QR. É preciso estar ligado à internet."));
     } finally { setBusy(""); }
   };

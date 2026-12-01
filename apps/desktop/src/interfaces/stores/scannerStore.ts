@@ -58,7 +58,7 @@ export const useScannerStore = create<ScannerState>((set, get) => ({
 
   scan: async () => {
     const { selectedDevice, options } = get();
-    if (!selectedDevice) { set({ error: "Nenhum scanner seleccionado." }); return; }
+    if (!selectedDevice) { set({ error: "Nenhum scanner selecionado." }); return; }
     set({ scanning: true, error: null });
     try {
       const data = await scanner.scanDocument(selectedDevice, options);

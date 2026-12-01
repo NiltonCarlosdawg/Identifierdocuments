@@ -30,11 +30,11 @@ export default function RequestAccessModal({ identifier, onClose, onDone }: { id
         {error && <div className="rounded-lg border border-docid-error/30 bg-docid-error/10 p-3 text-sm text-docid-error">{error}</div>}
         {success ? (
           <div className="rounded-lg border border-docid-secondary/30 bg-docid-secondary/10 p-3 text-sm text-docid-secondary">
-            Pedido de acesso enviado. O supervisor do sector emitente será notificado.
+            Pedido de acesso enviado. O supervisor do setor emitente será notificado.
           </div>
         ) : (
           <>
-            <p className="text-sm text-docid-muted">Solicite acesso ao supervisor do sector que emitiu este documento. Pode indicar o motivo do pedido.</p>
+            <p className="text-sm text-docid-muted">Solicite acesso ao supervisor do setor que emitiu este documento. Pode indicar o motivo do pedido.</p>
             <textarea value={reason} onChange={e => setReason(e.target.value)} rows={3} className="docid-input w-full" placeholder="Motivo do pedido (opcional)..." />
           </>
         )}

@@ -40,12 +40,12 @@ describe("textos amigáveis", () => {
   test("funções de acesso", () => {
     expect(friendlyRole("ORG_ADMIN")).toBe("Administrador");
     expect(friendlyRole("MEMBER")).toBe("Membro");
-    expect(friendlyRole("SECTOR_SUPERVISOR")).toBe("Supervisor de sector");
+    expect(friendlyRole("SECTOR_SUPERVISOR")).toBe("Supervisor de setor");
     expect(friendlyRole("OUTRO_ESTADO")).toBe("Função de acesso");
   });
 
   test("estados e tipos de ficheiro", () => {
-    expect(friendlyStatus("active")).toBe("Activo");
+    expect(friendlyStatus("active")).toBe("Ativo");
     expect(friendlyStatus("cancelled")).toBe("Cancelado");
     expect(friendlyStatus("qualquer_coisa")).toBe("Por confirmar");
     expect(friendlyStatus(null)).toBe("—");
@@ -55,14 +55,25 @@ describe("textos amigáveis", () => {
   });
 
   test("licença e plano", () => {
-    expect(friendlyLicenseState("active")).toBe("Activa");
+    expect(friendlyLicenseState("active")).toBe("Ativa");
     expect(friendlyLicenseState("grace")).toBe("Em tolerância");
     expect(friendlyLicenseState("expired")).toBe("Expirada");
     expect(friendlyLicenseState("suspended")).toBe("Suspensa");
     expect(friendlyLicenseState("trial")).toBe("Teste");
     expect(friendlySubscription("free")).toBe("Teste");
-    expect(friendlySubscription("paid")).toBe("Activa");
+    expect(friendlySubscription("paid")).toBe("Ativa");
     expect(friendlyPlan("free")).toBe("Teste");
     expect(friendlyPlan("Profissional")).toBe("Profissional");
+  });
+});
+
+describe("validação da API em inglês", () => {
+  test("comprimento mínimo e máximo são traduzidos", () => {
+    expect(mapError(new Error("Expected string length greater or equal to 6"))).toBe("Um dos campos tem de ter pelo menos 6 caracteres.");
+    expect(mapError(new Error("Expected string length less or equal to 120"))).toBe("Um dos campos pode ter no máximo 120 caracteres.");
+  });
+  test("outras mensagens de validação não aparecem em inglês", () => {
+    expect(mapError(new Error("Expected union value"))).toBe("Alguns dados não são válidos. Verifique e tente novamente.");
+    expect(mapError(new Error("Required property"))).toBe("Alguns dados não são válidos. Verifique e tente novamente.");
   });
 });

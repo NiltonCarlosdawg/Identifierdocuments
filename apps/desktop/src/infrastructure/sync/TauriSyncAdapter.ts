@@ -1,20 +1,29 @@
 import type { ISyncService, UnlistenFn } from "../../application/ports/ISyncService";
 import type { QueueItem } from "../../domain/entities/QueueItem";
 import type { WriteItem } from "../../domain/entities/WriteItem";
+import { DEFAULT_API_URL } from "../../shared/constants";
 const isTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
+
 export class TauriSyncAdapter implements ISyncService {
+  /** Fora do Tauri (versão de browser, testes e2e), o endereço do servidor vem das Configurações. */
+  constructor(private readonly browserBaseUrl: () => string = () => DEFAULT_API_URL) {}
   isAvailable(): boolean { return isTauri(); }
-  async setCredentials(token: string, apiBaseUrl = "https://didall.milvendas.ao"): Promise<void> {
+  async setCredentials(token: string, apiBaseUrl = DEFAULT_API_URL): Promise<void> {
     if (!isTauri()) return;
     const { invoke } = await import("@tauri-apps/api/core");
     await invoke("set_sync_credentials", { token, apiBaseUrl });
   }
   async clearCredentials(): Promise<void> { if (!isTauri()) return; const { invoke } = await import("@tauri-apps/api/core"); await invoke("clear_sync_credentials"); }
-  async getApiBaseUrl(): Promise<string> { if (!isTauri()) return "https://didall.milvendas.ao"; const { invoke } = await import("@tauri-apps/api/core"); return invoke<string>("get_api_base_url"); }
+  async getApiBaseUrl(): Promise<string> { if (!isTauri()) return this.browserBaseUrl(); const { invoke } = await import("@tauri-apps/api/core"); return invoke<string>("get_api_base_url"); }
   async setApiBaseUrl(url: string): Promise<void> { if (!isTauri()) return; const { invoke } = await import("@tauri-apps/api/core"); await invoke("set_api_base_url", { url }); }
   async isOnline(): Promise<boolean> {
-    if (!isTauri()) { try { const res = await fetch("https://didall.milvendas.ao/"); return res.ok; } catch { return false; } }
+    // Fora do Tauri: pergunta ao servidor configurado (antes ia sempre ao de produção, que o browser
+    // bloqueia por CORS, e a app ficava em "Sem ligação" mesmo com a API a responder).
+    if (!isTauri()) {
+      try { const res = await fetch(`${this.browserBaseUrl().replace(/\/+$/, "")}/health`, { signal: AbortSignal.timeout(5000) }); return res.ok; }
+      catch { return false; }
+    }
     const { invoke } = await import("@tauri-apps/api/core"); return invoke<boolean>("is_online");
   }
   async getQueue(): Promise<QueueItem[]> { if (!isTauri()) return []; const { invoke } = await import("@tauri-apps/api/core"); return invoke<QueueItem[]>("get_queue"); }

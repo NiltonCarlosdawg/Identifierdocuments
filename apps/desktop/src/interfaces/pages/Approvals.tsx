@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api } from "../../infrastructure/di/container";
-import { PageHeader, StatusChip, EmptyState, OfflineNotice } from "../components/docid-ui";
+import { PageHeader, StatusChip, EmptyState, OfflineNotice, Tabs } from "../components/docid-ui";
 import { useOfflineCache } from "../hooks/useOfflineCache";
 import { mapError } from "../../shared/errors/mapError";
 import { ThumbsUp, ThumbsDown } from "lucide-react";
@@ -9,7 +9,7 @@ interface ApprovalRow { id: string; type: string; status: string; notes: string 
 
 const TYPE_LABELS: Record<string, string> = {
   access_request: "Pedido de Acesso",
-  cross_sector: "Partilha entre sectores",
+  cross_sector: "Partilha entre setores",
 };
 
 function SkeletonApproval() {
@@ -54,18 +54,12 @@ export default function Approvals() {
     <div className="space-y-6">
       <PageHeader
         title="Aprovações"
-        description="Documentos pendentes de aprovação entre sectores"
-        actions={
-          <div className="flex gap-2">
-            <button onClick={() => setTab("pending")} className={`rounded-lg px-4 py-2 text-sm font-medium transition ${tab === "pending" ? "bg-docid-primary text-white" : "border border-docid-border text-docid-muted hover:bg-docid-surface-high"}`}>
-              Pendentes {pendingCount > 0 && <span className="ml-2 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-docid-error px-1 text-[10px] font-bold text-white">{pendingCount}</span>}
-            </button>
-            <button onClick={() => setTab("resolved")} className={`rounded-lg px-4 py-2 text-sm font-medium transition ${tab === "resolved" ? "bg-docid-primary text-white" : "border border-docid-border text-docid-muted hover:bg-docid-surface-high"}`}>
-              Histórico
-            </button>
-          </div>
-        }
+        description="Documentos pendentes de aprovação entre setores"
       />
+      <Tabs label="Aprovações" value={tab} onChange={setTab} items={[
+        { value: "pending", label: "Pendentes", count: pendingCount, countTone: "error" },
+        { value: "resolved", label: "Histórico" },
+      ]} />
       {error && <div className="rounded-lg border border-docid-error/30 bg-docid-error/10 px-4 py-3 text-sm text-docid-error">{error}</div>}
       {isStale && <OfflineNotice cachedAt={cachedAt} onRetry={refresh} />}
       <div className="space-y-3">
@@ -118,7 +112,7 @@ function ApprovalCard({ row, onResolved }: { row: ApprovalRow; onResolved: () =>
     } catch (err: any) { setError(mapError(err, "Não foi possível concluir a aprovação.")); } finally { setLoading(false); }
   };
 
-  const label = row.type === "access_request" ? "Pedido de Acesso" : row.type === "cross_sector" ? "Partilha entre sectores" : "Aprovação";
+  const label = row.type === "access_request" ? "Pedido de Acesso" : row.type === "cross_sector" ? "Partilha entre setores" : "Aprovação";
   const docId = row.document?.identifier?.identifier || "Documento";
 
   const statusTone = row.status === "pending" ? "warning" as const : row.status === "approved" ? "success" as const : "error" as const;
@@ -142,11 +136,11 @@ function ApprovalCard({ row, onResolved }: { row: ApprovalRow; onResolved: () =>
             Pedido: {new Date(row.requestedAt).toLocaleString("pt-AO")}{row.resolvedAt && ` · Resolvido: ${new Date(row.resolvedAt).toLocaleString("pt-AO")}`}
           </p>
           {row.notes && <p className="mt-2 text-sm text-docid-muted italic">"{row.notes}"</p>}
-          <button type="button" onClick={() => void toggleDetail()} className="mt-2 text-xs text-docid-primary underline">{expanded ? "Ocultar detalhe" : "Ver detalhe"}</button>
+          <button type="button" onClick={() => void toggleDetail()} className="mt-2 text-xs text-docid-link underline">{expanded ? "Ocultar detalhe" : "Ver detalhe"}</button>
         </div>
         {row.status === "pending" && !showResolve && (
           <div className="flex gap-2 shrink-0">
-            <button onClick={() => { setAction("approved"); setShowResolve(true); }} className="flex items-center gap-2 rounded-lg bg-docid-secondary px-3 py-2 text-sm font-medium text-white transition hover:brightness-110"><ThumbsUp className="h-4 w-4" /> Aprovar</button>
+            <button onClick={() => { setAction("approved"); setShowResolve(true); }} className="flex items-center gap-2 rounded-lg bg-docid-secondary px-3 py-2 text-sm font-medium text-docid-on-secondary transition hover:brightness-110"><ThumbsUp className="h-4 w-4" /> Aprovar</button>
             <button onClick={() => { setAction("rejected"); setShowResolve(true); }} className="flex items-center gap-2 rounded-lg border border-docid-border px-3 py-2 text-sm font-medium text-docid-text transition hover:bg-docid-surface-high"><ThumbsDown className="h-4 w-4" /> Rejeitar</button>
           </div>
         )}
@@ -176,7 +170,7 @@ function ApprovalCard({ row, onResolved }: { row: ApprovalRow; onResolved: () =>
           <textarea value={notes} onChange={e => setNotes(e.target.value)} className="docid-input w-full" rows={2} placeholder="Notas (opcional)..." />
           <div className="flex gap-2">
             <button onClick={() => setShowResolve(false)} className="docid-button-secondary flex-1">Voltar</button>
-            <button onClick={handleResolve} disabled={loading} className={`docid-button-primary flex-1 ${action === "approved" ? "bg-docid-secondary" : "bg-docid-error text-white"}`}>
+            <button onClick={handleResolve} disabled={loading} className={`docid-button-primary flex-1 ${action === "approved" ? "bg-docid-secondary text-docid-on-secondary" : "bg-docid-error text-docid-on-error"}`}>
               {loading ? "A processar..." : action === "approved" ? "Aprovar" : "Rejeitar"}
             </button>
           </div>

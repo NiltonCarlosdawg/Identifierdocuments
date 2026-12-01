@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { plural } from "../../shared/helpers/plural";
 import { api } from "../../infrastructure/di/container";
 import { PageHeader, EmptyState, OfflineNotice } from "../components/docid-ui";
 import { useOfflineCache } from "../hooks/useOfflineCache";
@@ -24,7 +25,7 @@ const ACTIONS = ["GENERATE", "QUERY", "CANCEL", "SHARE", "REQUEST_ACCESS", "REVO
 const RESOURCES = ["documents", "identifiers", "sectors", "users", "audit", "roles"];
 
 const RESOURCE_LABELS: Record<string, string> = {
-  documents: "Documentos", identifiers: "Identificadores", sectors: "Sectores",
+  documents: "Documentos", identifiers: "Identificadores", sectors: "Setores",
   users: "Utilizadores", audit: "Auditoria", roles: "Funções de acesso",
 };
 
@@ -50,7 +51,7 @@ function formatNarrative(log: AuditLog, sectorMap: Record<string, string>, userM
     case "SHARE": {
       const targetSector = meta.sharedWithSectorId ? sectorMap[meta.sharedWithSectorId] : null;
       const targetUser = meta.sharedWithUserId ? userMap[meta.sharedWithUserId] : null;
-      if (targetSector) return `${name} partilhou um documento com o sector ${targetSector}`;
+      if (targetSector) return `${name} partilhou um documento com o setor ${targetSector}`;
       if (targetUser) return `${name} partilhou um documento com ${targetUser}`;
       return `${name} partilhou um documento`;
     }
@@ -59,13 +60,13 @@ function formatNarrative(log: AuditLog, sectorMap: Record<string, string>, userM
     case "REQUEST_ACCESS":
       return `${name} solicitou acesso a um documento`;
     default:
-      return `${name} realizou uma acção na organização`;
+      return `${name} realizou uma ação na organização`;
   }
 }
 
 function toneIcon(action: string) {
   if (action === "ATTACH_FAILED") return <AlertCircle className="h-4 w-4 text-docid-error" />;
-  if (action === "CANCEL" || action === "REVOKE_SHARE") return <AlertTriangle className="h-4 w-4 text-amber-500" />;
+  if (action === "CANCEL" || action === "REVOKE_SHARE") return <AlertTriangle className="h-4 w-4 text-docid-tertiary" />;
   if (action === "GENERATE" || action === "ATTACH" || action === "SHARE") return <CheckCircle2 className="h-4 w-4 text-docid-secondary" />;
   return <Info className="h-4 w-4 text-docid-primary-soft" />;
 }
@@ -133,18 +134,18 @@ export default function Audit() {
     GENERATE: "Gerar", QUERY: "Consultar", CANCEL: "Cancelar",
     SHARE: "Partilhar", REQUEST_ACCESS: "Solicitar Acesso", REVOKE_SHARE: "Revogar Partilha",
     ATTACH: "Anexar", ATTACH_FAILED: "Falha Anexo",
-  }[a] ?? "Outra acção");
+  }[a] ?? "Outra ação");
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Auditoria" description="Registo de todas as acções realizadas na organização" />
+      <PageHeader title="Auditoria" description="Registo de todas as ações realizadas na organização" />
       {error && <div className="rounded-lg border border-docid-error/30 bg-docid-error/10 px-4 py-3 text-sm text-docid-error">{error}</div>}
       {isStale && <OfflineNotice cachedAt={cachedAt} onRetry={refresh} />}
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="relative flex-1 max-w-xs">
           <Filter className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-docid-outline" />
           <select value={actionFilter} onChange={e => setActionFilter(e.target.value)} className="docid-input w-full pl-9 text-sm appearance-none">
-            <option value="">Todas as acções</option>
+            <option value="">Todas as ações</option>
             {ACTIONS.map(a => <option key={a} value={a}>{actionLabel(a)}</option>)}
           </select>
         </div>
@@ -152,7 +153,7 @@ export default function Audit() {
           <option value="">Todos os recursos</option>
           {RESOURCES.map(r => <option key={r} value={r}>{RESOURCE_LABELS[r]}</option>)}
         </select>
-        <span className="text-xs text-docid-muted">{meta.total} registos</span>
+        <span className="text-xs text-docid-muted">{plural(meta.total, "registo", "registos")}</span>
       </div>
       <div className="space-y-3">
         {loading ? (
@@ -187,7 +188,7 @@ export default function Audit() {
                       <p className="flex items-center gap-1.5 text-docid-muted font-semibold mb-2"><Info className="h-3 w-3" /> Detalhes do registo</p>
                       <div className="grid grid-cols-2 gap-x-6 gap-y-1.5">
                         <div className="flex items-center gap-1.5"><User className="h-3 w-3 shrink-0 text-docid-outline" /><span className="text-docid-muted">Utilizador:</span><span>{row.userName || "Utilizador desconhecido"}</span></div>
-                        <div className="flex items-center gap-1.5"><Tag className="h-3 w-3 shrink-0 text-docid-outline" /><span className="text-docid-muted">Acção:</span><span>{actionLabel(row.action)}</span></div>
+                        <div className="flex items-center gap-1.5"><Tag className="h-3 w-3 shrink-0 text-docid-outline" /><span className="text-docid-muted">Ação:</span><span>{actionLabel(row.action)}</span></div>
                         <div className="flex items-center gap-1.5"><HardDrive className="h-3 w-3 shrink-0 text-docid-outline" /><span className="text-docid-muted">Área:</span><span>{RESOURCE_LABELS[row.resource] ?? "Outra área"}</span></div>
                                                                         <div className="flex items-center gap-1.5"><Clock className="h-3 w-3 shrink-0 text-docid-outline" /><span className="text-docid-muted">Data e hora:</span><span>{new Date(row.createdAt).toLocaleString("pt-AO")}</span></div>
                       </div>
@@ -210,7 +211,7 @@ export default function Audit() {
           </>
         )}
         <div className="mt-4 flex items-center justify-between border-t border-docid-border px-4 py-3 text-sm text-docid-muted">
-          <span>{meta.total} registos — Página {meta.page}</span>
+          <span>{plural(meta.total, "registo", "registos")} · Página {meta.page}</span>
         </div>
       </div>
     </div>

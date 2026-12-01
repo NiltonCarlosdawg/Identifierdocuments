@@ -7,7 +7,7 @@ import { friendlyMessage } from "../../shared/errors/mapError";
 import { DatabaseBackup, RefreshCw, Trash2, RotateCcw, X, PenLine, AlertCircle, CheckCircle2, Loader2, CloudOff } from "lucide-react";
 
 const AREA_LABELS: Record<string, string> = {
-  documents: "documentos", identifiers: "identificadores", sectors: "sectores",
+  documents: "documentos", identifiers: "identificadores", sectors: "setores",
   users: "utilizadores", audit: "auditoria", roles: "funções de acesso",
 };
 
@@ -51,7 +51,7 @@ export default function WriteQueuePanel() {
         <div className="flex items-center justify-between border-b border-docid-border px-5 py-4">
           <div>
             <h2 className="text-lg font-semibold text-docid-text">Alterações pendentes</h2>
-            <p className="text-xs text-docid-muted">{online ? <span className="flex items-center gap-1 text-docid-secondary"><CheckCircle2 className="h-3 w-3" /> Ligado</span> : <span className="flex items-center gap-1 text-orange-500"><CloudOff className="h-3 w-3" /> Sem ligação</span>}</p>
+            <p className="text-xs text-docid-muted">{online ? <span className="flex items-center gap-1 text-docid-secondary"><CheckCircle2 className="h-3 w-3" /> Ligado</span> : <span className="flex items-center gap-1 text-docid-tertiary"><CloudOff className="h-3 w-3" /> Sem ligação</span>}</p>
           </div>
           <button aria-label="Fechar" onClick={() => setPanelOpen(false)} className="rounded-lg p-1.5 hover:bg-docid-surface-low text-docid-muted"><X className="h-5 w-5" /></button>
         </div>
@@ -100,8 +100,8 @@ export function WriteQueueBadge() {
 
   return (
     <button onClick={() => setPanelOpen(true)} className="relative flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm hover:bg-docid-surface-low transition-colors text-docid-muted" title="Alterações pendentes">
-      {!online ? <CloudOff className="h-4 w-4 text-orange-500" /> : <DatabaseBackup className="h-4 w-4 text-docid-muted" />}
-      {active > 0 && <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-docid-secondary px-1 text-[10px] font-bold text-white">{active}</span>}
+      {!online ? <CloudOff className="h-4 w-4 text-docid-tertiary" /> : <DatabaseBackup className="h-4 w-4 text-docid-muted" />}
+      {active > 0 && <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-docid-secondary px-1 text-[11px] font-bold text-docid-on-secondary">{active}</span>}
     </button>
   );
 }

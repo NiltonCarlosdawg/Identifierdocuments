@@ -64,7 +64,7 @@ export default function ClassifierSuggestion({ text, filename, onSelect, onCance
       <p className="text-xs text-docid-muted">{error}</p>
       <div className="flex gap-2">
         <button onClick={handleRetry} className="docid-button-secondary text-xs py-1.5"><RefreshCw className="h-3 w-3" /> Tentar novamente</button>
-        <button onClick={() => setMode("manual")} className="docid-button-secondary text-xs py-1.5">Seleccionar manualmente</button>
+        <button onClick={() => setMode("manual")} className="docid-button-secondary text-xs py-1.5">Selecionar manualmente</button>
       </div>
     </div>
   );
@@ -77,12 +77,12 @@ export default function ClassifierSuggestion({ text, filename, onSelect, onCance
       <div className="rounded-lg border border-docid-border bg-docid-surface-low p-4 space-y-3">
         <div className="flex items-center gap-2 text-sm font-medium text-docid-text">
           <Sparkles className="h-4 w-4 text-docid-tertiary" />
-          {selectedManual ? "Seleccionar categoria manualmente" : "Categoria não identificada"}
+          {selectedManual ? "Selecionar categoria manualmente" : "Categoria não identificada"}
         </div>
         {!selectedManual && <p className="text-xs text-docid-muted">{friendlyMessage(data.reasoning, "Não foi possível identificar a categoria.")}</p>}
         <div>
           <select value={manualId} onChange={e => setManualId(e.target.value)} className="docid-input w-full">
-            <option value="">Seleccionar categoria...</option>
+            <option value="">Selecionar categoria...</option>
             {Object.entries(groups).map(([group, cats]) => (
               <optgroup key={group} label={group}>
                 {cats.map(c => <option key={c.id} value={c.id}>{c.name} ({c.prefix})</option>)}

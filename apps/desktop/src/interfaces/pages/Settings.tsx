@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { plural } from "../../shared/helpers/plural";
 import AiPrivacySettings from "../components/AiPrivacySettings";
 import OcrSettings from "../components/OcrSettings";
 import { useNavigate } from "react-router-dom";
@@ -7,46 +8,39 @@ import { useAppConfigStore } from "../stores/configStore";
 import { useWatcherStore } from "../stores/watcherStore";
 import { useScannerStore } from "../stores/scannerStore";
 import { usePrinterStore } from "../stores/printerStore";
-import { PageHeader, OfflineNotice } from "../components/docid-ui";
+import { PageHeader, OfflineNotice, askConfirm, Tabs, type TabItem } from "../components/docid-ui";
 import { useOfflineCache } from "../hooks/useOfflineCache";
 import { useCachedAux } from "../hooks/useCachedAux";
 import { mapError, friendlyMessage, friendlyPlan, friendlyLicenseState, friendlySubscription, friendlyStatus } from "../../shared/errors/mapError";
 import { sync, api } from "../../infrastructure/di/container";
 import type { WatcherFileRow } from "../../domain/entities/Watcher";
-import { Server, Sun, Moon, Save, RotateCcw, FolderPlus, Trash2, Play, Square, Eye, RefreshCw, Building2, Bell, Download, Smartphone, AlertTriangle, Printer, Mail, CheckCircle2, ChevronDown } from "lucide-react";
+import { Server, Save, RotateCcw, FolderPlus, Trash2, Play, Square, Eye, RefreshCw, Building2, Bell, Download, Smartphone, AlertTriangle, Printer, Mail, CheckCircle2, ChevronDown } from "lucide-react";
 
 export default function Settings() {
   const user = useAuthStore(s => s.user);
   const isAdmin = user?.roles?.includes("ORG_ADMIN") ?? false;
-  const [tab, setTab] = useState<"server" | "appearance" | "watcher" | "organizacao" | "notificacoes" | "dispositivos" | "email">(
-    isAdmin ? "server" : "watcher"
-  );
+  type Tab = "server" | "watcher" | "organizacao" | "notificacoes" | "dispositivos" | "email";
+  // Abre nas preferências de cada pessoa; o endereço do servidor fica no fim, em "Avançado" (só administradores).
+  const [tab, setTab] = useState<Tab>("notificacoes");
+  const tabs: TabItem<Tab>[] = [
+    { value: "notificacoes", label: "Notificações", icon: Bell },
+    { value: "watcher", label: "Pastas vigiadas", icon: FolderPlus },
+    { value: "dispositivos", label: "Dispositivos", icon: Smartphone },
+    ...(isAdmin ? [
+      { value: "organizacao" as const, label: "Organização", icon: Building2 },
+      { value: "email" as const, label: "E-mail", icon: Mail },
+      { value: "server" as const, label: "Avançado", icon: Server },
+    ] : []),
+  ];
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Configurações" description="Gerir definições do servidor e preferências da aplicação" />
-      <div className="mb-4 flex gap-2 flex-wrap">
-        {isAdmin && <TabBtn active={tab === "server"} onClick={() => setTab("server")}>Servidor</TabBtn>}
-        {isAdmin && <TabBtn active={tab === "appearance"} onClick={() => setTab("appearance")}>Aparência</TabBtn>}
-        <TabBtn active={tab === "watcher"} onClick={() => setTab("watcher")}>Pastas Vigiladas</TabBtn>
-        {isAdmin && <TabBtn active={tab === "organizacao"} onClick={() => setTab("organizacao")}><Building2 className="h-4 w-4" /> Organização</TabBtn>}
-        <TabBtn active={tab === "dispositivos"} onClick={() => setTab("dispositivos")}><Smartphone className="h-4 w-4" /> Dispositivos</TabBtn>
-        {/* Preferências pessoais: todos os utilizadores escolhem os avisos que recebem. */}
-        <TabBtn active={tab === "notificacoes"} onClick={() => setTab("notificacoes")}><Bell className="h-4 w-4" /> Notificações</TabBtn>
-        {isAdmin && <TabBtn active={tab === "email"} onClick={() => setTab("email")}><Mail className="h-4 w-4" /> E-mail</TabBtn>}
-      </div>
+      <PageHeader title="Configurações" description="Notificações, pastas, dispositivos e definições da organização. O tema escolhe-se no Perfil." />
+      <Tabs label="Secções das configurações" className="mb-4" value={tab} onChange={setTab} items={tabs} />
       <div className="w-full">
-        {tab === "server" ? <ServerTab /> : tab === "appearance" ? <AppearanceTab /> : tab === "watcher" ? <WatcherTab /> : tab === "organizacao" ? <OrganizationTab /> : tab === "dispositivos" ? <DevicesTab /> : tab === "email" ? <EmailTab /> : <NotificationsTab isAdmin={isAdmin} />}
+        {tab === "server" ? <ServerTab /> : tab === "watcher" ? <WatcherTab /> : tab === "organizacao" ? <OrganizationTab /> : tab === "dispositivos" ? <DevicesTab /> : tab === "email" ? <EmailTab /> : <NotificationsTab isAdmin={isAdmin} />}
       </div>
     </div>
-  );
-}
-
-function TabBtn({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button onClick={onClick} className={`rounded-lg px-4 py-2 text-sm font-medium transition ${active ? "bg-docid-primary text-white" : "border border-docid-border text-docid-muted hover:bg-docid-surface-high"}`}>
-      {children}
-    </button>
   );
 }
 
@@ -79,7 +73,7 @@ function ServerTab() {
     setCheckingUpdate(true);
     try {
       if (!sync.isAvailable()) {
-        setUpdateError("As actualizações só estão disponíveis na aplicação instalada no computador.");
+        setUpdateError("As atualizações só estão disponíveis na aplicação instalada no computador.");
         return;
       }
       const { invoke } = await import("@tauri-apps/api/core");
@@ -90,7 +84,7 @@ function ServerTab() {
         await relaunch();
       }
     } catch (err: unknown) {
-      setUpdateError(mapError(err, "Não foi possível verificar actualizações."));
+      setUpdateError(mapError(err, "Não foi possível verificar atualizações."));
     } finally {
       setCheckingUpdate(false);
     }
@@ -113,7 +107,7 @@ function ServerTab() {
         <label className="mb-1.5 block text-xs font-semibold text-docid-muted">Endereço do servidor</label>
         <input value={input} onChange={e => setInput(e.target.value)} className="docid-input w-full font-mono text-sm" placeholder="https://didall.milvendas.ao" />
         {saveError && <p className="mt-1 text-xs text-docid-error">{saveError}</p>}
-        <p className="mt-1 text-xs text-docid-muted">Endereço actual: <span className="font-mono text-docid-text">{apiBaseUrl}</span></p>
+        <p className="mt-1 text-xs text-docid-muted">Endereço atual: <span className="font-mono text-docid-text">{apiBaseUrl}</span></p>
       </div>
       <div className="flex items-center gap-3">
         <button onClick={handleSave} disabled={!isValid || input === apiBaseUrl} className="docid-button-primary"><Save className="h-4 w-4" /> Guardar</button>
@@ -123,10 +117,10 @@ function ServerTab() {
 
       <div className="pt-6 space-y-3">
         <div>
-          <label className="mb-1.5 block text-xs font-semibold text-docid-muted">Actualizações</label>
+          <label className="mb-1.5 block text-xs font-semibold text-docid-muted">Atualizações</label>
           <p className="text-xs text-docid-muted mb-3">Verifica se existe uma versão mais recente disponível.</p>
           <button onClick={handleCheckUpdate} disabled={checkingUpdate} className="docid-button-secondary">
-            <Download className="h-4 w-4" /> {checkingUpdate ? "A verificar..." : "Procurar actualizações"}
+            <Download className="h-4 w-4" /> {checkingUpdate ? "A verificar..." : "Procurar atualizações"}
           </button>
         </div>
         {updateMsg && <p className="text-sm text-docid-secondary">{updateMsg}</p>}
@@ -136,34 +130,6 @@ function ServerTab() {
   );
 }
 
-function AppearanceTab() {
-  const theme = useAppConfigStore(s => s.theme);
-  const setTheme = useAppConfigStore(s => s.setTheme);
-  const isDark = theme === "dark";
-
-  return (
-    <div className="docid-panel p-6 space-y-6">
-      <div>
-        <label className="mb-1.5 block text-xs font-semibold text-docid-muted">Tema</label>
-        <div className="flex gap-3">
-          <button onClick={() => setTheme("light")} className={`flex flex-1 items-center gap-3 rounded-lg border p-4 text-sm font-medium transition ${!isDark ? "border-docid-primary bg-docid-primary/10 text-docid-primary-soft" : "border-docid-border text-docid-muted hover:bg-docid-surface-high"}`}>
-            <Sun className="h-5 w-5" /> Claro
-          </button>
-          <button onClick={() => setTheme("dark")} className={`flex flex-1 items-center gap-3 rounded-lg border p-4 text-sm font-medium transition ${isDark ? "border-docid-primary bg-docid-primary/10 text-docid-primary-soft" : "border-docid-border text-docid-muted hover:bg-docid-surface-high"}`}>
-            <Moon className="h-5 w-5" /> Escuro
-          </button>
-        </div>
-      </div>
-      <div className="rounded-lg border border-docid-border bg-docid-surface-low p-4">
-        <p className="text-xs text-docid-muted mb-2">Pré-visualização</p>
-        <div className={`rounded-lg border p-4 ${isDark ? "border-[#434655] bg-[#1e1f26] text-[#e2e2eb]" : "border-[#ced4da] bg-white text-[#212529]"}`}>
-          <p className="text-sm font-semibold">Texto de exemplo</p>
-          <p className={`mt-1 text-xs ${isDark ? "text-[#c3c6d7]" : "text-[#6c757d]"}`}>Este é um preview do tema {isDark ? "escuro" : "claro"}.</p>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 type LicenseView = {
   licenseNumber: string;
@@ -303,7 +269,7 @@ function OrganizationTab() {
           <div className="border-t border-docid-border pt-3 space-y-1.5">
             {checkoutError && <p className="text-xs text-docid-error">{checkoutError}</p>}
             <button data-testid="license-checkout" onClick={handleCheckout} disabled={checkoutBusy} className="docid-button-secondary mt-1">
-              <RefreshCw className="h-4 w-4" /> {checkoutBusy ? "A gerar..." : "Renovar / Actualizar"}
+              <RefreshCw className="h-4 w-4" /> {checkoutBusy ? "A gerar..." : "Renovar / Atualizar"}
             </button>
           </div>
         </div>
@@ -432,7 +398,7 @@ function DevicesTab() {
   };
 
   const handleDeactivate = async (device: DeviceRow) => {
-    if (!confirm(`Tem a certeza que deseja desactivar o dispositivo «${device.name}»?\n\nDeixa de ser possível gerar identificadores offline nele. As reservas de números já existentes não são afectadas.`)) return;
+    if (!(await askConfirm({ title: "Desativar dispositivo?", message: `«${device.name}» deixa de poder gerar identificadores sem internet. As reservas de números que já existem não são afetadas.`, confirmLabel: "Desativar dispositivo", danger: true }))) return;
 
     setDeactivating(device.id);
     setWriteError("");
@@ -440,7 +406,7 @@ function DevicesTab() {
       await api.patch(`/devices/${device.id}/deactivate`, {});
       await handleRefresh();
     } catch (e: any) {
-      setWriteError(mapError(e, "Não foi possível desactivar o dispositivo."));
+      setWriteError(mapError(e, "Não foi possível desativar o dispositivo."));
     } finally {
       setDeactivating(null);
     }
@@ -453,7 +419,7 @@ function DevicesTab() {
       await api.patch(`/devices/${device.id}`, { sectorId: value || null });
       await handleRefresh();
     } catch (e: any) {
-      setWriteError(mapError(e, "Não foi possível alterar o sector do dispositivo."));
+      setWriteError(mapError(e, "Não foi possível alterar o setor do dispositivo."));
     } finally {
       setSectorSaving(null);
     }
@@ -475,7 +441,7 @@ function DevicesTab() {
   };
 
   const handleForceRelease = async (lease: LeaseRow) => {
-    if (!confirm("Tem a certeza? Esta acção é irreversível.\n\nOs números reservados para esta categoria e sector serão libertados. Os identificadores pendentes associados passarão a exigir confirmação manual.")) return;
+    if (!(await askConfirm({ title: "Libertar a reserva de números?", message: <><p>Os números reservados para esta categoria e setor são libertados. Os identificadores pendentes associados passam a exigir confirmação manual.</p><p className="font-medium">Esta ação não se pode desfazer.</p></>, confirmLabel: "Libertar números", danger: true }))) return;
 
     setReleasing(lease.id);
     setWriteError("");
@@ -504,7 +470,7 @@ function DevicesTab() {
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-semibold text-docid-text">Dispositivos Registados</h3>
           <button onClick={handleRefresh} className="docid-button-secondary text-xs" disabled={loading}>
-            <RefreshCw className={`h-3 w-3 ${loading ? "animate-spin" : ""}`} /> Actualizar
+            <RefreshCw className={`h-3 w-3 ${loading ? "animate-spin" : ""}`} /> Atualizar
           </button>
         </div>
 
@@ -523,10 +489,10 @@ function DevicesTab() {
                 <tr className="border-b border-docid-border text-xs text-docid-muted">
                   <th className="px-3 py-2 text-left font-medium">Nome</th>
                   <th className="px-3 py-2 text-left font-medium">Estado</th>
-                  <th className="px-3 py-2 text-left font-medium">Sector</th>
+                  <th className="px-3 py-2 text-left font-medium">Setor</th>
                   <th className="px-3 py-2 text-left font-medium">Registado por</th>
                   <th className="px-3 py-2 text-left font-medium">Último visto</th>
-                  {isOrgAdmin && <th className="px-3 py-2 text-left font-medium">Acções</th>}
+                  {isOrgAdmin && <th className="px-3 py-2 text-left font-medium">Ações</th>}
                 </tr>
               </thead>
               <tbody>
@@ -535,9 +501,9 @@ function DevicesTab() {
                     <td className="px-3 py-2.5 font-mono text-xs text-docid-text">{device.name}</td>
                     <td className="px-3 py-2.5">
                       <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                        device.status === "active" ? "bg-emerald-500/15 text-emerald-500" : "bg-docid-muted/15 text-docid-muted"
+                        device.status === "active" ? "bg-docid-secondary/15 text-docid-secondary" : "bg-docid-muted/15 text-docid-muted"
                       }`}>
-                        {device.status === "active" ? "Activo" : "Inactivo"}
+                        {device.status === "active" ? "Ativo" : "Inativo"}
                       </span>
                     </td>
                     <td className="px-3 py-2.5 text-xs text-docid-muted">
@@ -549,7 +515,7 @@ function DevicesTab() {
                           disabled={sectorSaving === device.id}
                           className="docid-input w-36 text-xs"
                         >
-                          <option value="">Sem sector</option>
+                          <option value="">Sem setor</option>
                           {sectors.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                         </select>
                       ) : (device.sector?.name ?? "—")}
@@ -564,7 +530,7 @@ function DevicesTab() {
                             disabled={deactivating === device.id}
                             className="docid-button-secondary text-xs text-docid-error border-docid-error/30 hover:bg-docid-error/10"
                           >
-                            {deactivating === device.id ? "A desactivar..." : "Desactivar"}
+                            {deactivating === device.id ? "A desativar..." : "Desativar"}
                           </button>
                         )}
                       </td>
@@ -583,7 +549,7 @@ function DevicesTab() {
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-docid-text">Scanner Predefinido</h3>
               <button onClick={loadScanners} className="docid-button-secondary text-xs" disabled={scannerDevices.length === 0}>
-                <RefreshCw className="h-3 w-3" /> Actualizar
+                <RefreshCw className="h-3 w-3" /> Atualizar
               </button>
             </div>
             {scannerDevices.length === 0 ? (
@@ -606,7 +572,7 @@ function DevicesTab() {
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-docid-text">Impressora Predefinida</h3>
               <button onClick={loadPrinters} className="docid-button-secondary text-xs" disabled={printersLoading}>
-                <RefreshCw className={`h-3 w-3 ${printersLoading ? "animate-spin" : ""}`} /> Actualizar
+                <RefreshCw className={`h-3 w-3 ${printersLoading ? "animate-spin" : ""}`} /> Atualizar
               </button>
             </div>
             {printers.length === 0 ? (
@@ -648,9 +614,9 @@ function DevicesTab() {
                           <p className="mt-1 text-sm font-medium">{lease.category_id}</p>
                         </div>
                         <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                          lease.status === "active" ? "bg-emerald-500/15 text-emerald-500" :
+                          lease.status === "active" ? "bg-docid-secondary/15 text-docid-secondary" :
                           lease.status === "exhausted" ? "bg-docid-muted/15 text-docid-muted" :
-                          lease.status === "remote_released" ? "bg-amber-500/15 text-amber-500" :
+                          lease.status === "remote_released" ? "bg-docid-tertiary/15 text-docid-tertiary" :
                           "bg-docid-muted/10 text-docid-muted"
                         }`}>
                           {friendlyStatus(lease.status)}
@@ -664,9 +630,9 @@ function DevicesTab() {
                       <div className="h-2 rounded-full bg-docid-surface-high overflow-hidden">
                         <div className={`h-full rounded-full transition-all ${
                           lease.status !== "active" ? "bg-docid-muted/30" :
-                          usage.pct >= 80 ? "bg-amber-500" :
+                          usage.pct >= 80 ? "bg-docid-tertiary" :
                           usage.pct >= 50 ? "bg-docid-primary-soft" :
-                          "bg-emerald-500"
+                          "bg-docid-secondary"
                         }`} style={{ width: `${Math.min(usage.pct, 100)}%` }} />
                       </div>
                       {lease.status === "active" && (
@@ -696,14 +662,14 @@ function DevicesTab() {
             )}
           </div>
 
-          <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-4">
+          <div className="rounded-lg border border-docid-tertiary/30 bg-docid-tertiary/5 p-4">
             <div className="flex items-start gap-3">
-              <AlertTriangle className="h-5 w-5 shrink-0 text-amber-500 mt-0.5" />
+              <AlertTriangle className="h-5 w-5 shrink-0 text-docid-tertiary mt-0.5" />
               <div className="text-xs text-docid-muted">
-                <p className="font-medium text-amber-500 mb-1">Libertar uma reserva de números</p>
+                <p className="font-medium text-docid-tertiary mb-1">Libertar uma reserva de números</p>
                 <p>Usado quando um dispositivo foi perdido ou nunca mais será reconectado. Devolve os números não usados à organização, permitindo que outros dispositivos os reutilizem.</p>
                 <p className="mt-1">Os identificadores pendentes associados precisarão de confirmação manual.</p>
-                <p className="mt-1"><strong>Esta acção é irreversível.</strong></p>
+                <p className="mt-1"><strong>Esta ação é irreversível.</strong></p>
               </div>
             </div>
           </div>
@@ -715,15 +681,15 @@ function DevicesTab() {
 
 /** Avisos por e-mail que cada utilizador pode desligar (chaves `email_<evento>` na API). */
 export const EMAIL_PREFERENCES: Array<{ key: string; label: string; desc: string; adminOnly?: boolean }> = [
-  { key: "email_approval_requested", label: "Aprovação pendente", desc: "Um documento precisa da sua aprovação para sair do sector" },
-  { key: "email_access_requested", label: "Pedido de acesso", desc: "Alguém pede acesso a um documento do seu sector" },
-  { key: "email_document_shared", label: "Documento recebido", desc: "Um documento é partilhado consigo ou com o seu sector" },
+  { key: "email_approval_requested", label: "Aprovação pendente", desc: "Um documento precisa da sua aprovação para sair do setor" },
+  { key: "email_access_requested", label: "Pedido de acesso", desc: "Alguém pede acesso a um documento do seu setor" },
+  { key: "email_document_shared", label: "Documento recebido", desc: "Um documento é partilhado consigo ou com o seu setor" },
   { key: "email_document_approved", label: "Documento aprovado", desc: "Uma partilha ou pedido de acesso seu é aprovado" },
   { key: "email_document_rejected", label: "Pedido recusado", desc: "Uma partilha ou pedido de acesso seu é recusado" },
   { key: "email_role_granted", label: "Nova função", desc: "Recebe uma nova função ou permissão" },
   { key: "email_device_registered", label: "Novo computador", desc: "Um computador novo é registado na organização", adminOnly: true },
   { key: "email_identifier_cancelled", label: "Identificador anulado", desc: "Alguém anula um identificador (incluindo facturas)", adminOnly: true },
-  { key: "email_document_expiring", label: "Documento a expirar", desc: "Um documento seu ou do seu sector expira daqui a 30 dias, daqui a 7 dias, ou expirou" },
+  { key: "email_document_expiring", label: "Documento a expirar", desc: "Um documento seu ou do seu setor expira daqui a 30 dias, daqui a 7 dias, ou expirou" },
 ];
 
 function NotificationsTab({ isAdmin = false }: { isAdmin?: boolean }) {
@@ -765,12 +731,12 @@ function NotificationsTab({ isAdmin = false }: { isAdmin?: boolean }) {
   const items = [
     { key: "approval_pending", label: "Aprovação pendente", desc: "Quando um documento necessita da sua aprovação" },
     { key: "approval_resolved", label: "Aprovação resolvida", desc: "Quando uma aprovação foi concedida ou rejeitada" },
-    { key: "document_shared", label: "Documento partilhado", desc: "Quando um documento é partilhado consigo ou com o seu sector" },
+    { key: "document_shared", label: "Documento partilhado", desc: "Quando um documento é partilhado consigo ou com o seu setor" },
     { key: "sync_complete", label: "Sincronização concluída", desc: "Quando os ficheiros guardados são enviados com sucesso" },
     { key: "sync_failed", label: "Falha na sincronização", desc: "Quando um ficheiro guardado não é enviado" },
     { key: "queue_enqueued", label: "Ficheiro guardado para envio", desc: "Quando um ficheiro é guardado por falta de ligação" },
     { key: "write_enqueued", label: "Alteração pendente", desc: "Quando uma alteração fica guardada até haver ligação" },
-    { key: "watcher_detected", label: "Novo ficheiro detectado", desc: "Quando aparece um ficheiro novo na pasta vigiada" },
+    { key: "watcher_detected", label: "Novo ficheiro detetado", desc: "Quando aparece um ficheiro novo na pasta vigiada" },
   ];
 
   const emailOn = "email" in prefs ? !!prefs.email : true;
@@ -780,14 +746,14 @@ function NotificationsTab({ isAdmin = false }: { isAdmin?: boolean }) {
         <p className="text-sm font-medium text-docid-text">{label}</p>
         <p className="text-xs text-docid-muted">{desc}</p>
       </div>
-      <input type="checkbox" data-testid={`pref-${key}`} checked={key in prefs ? !!prefs[key] : true} onChange={() => handleToggle(key)} disabled={saving === key} className="rounded border-docid-border bg-docid-surface-low text-docid-primary focus:ring-docid-primary" />
+      <input type="checkbox" data-testid={`pref-${key}`} checked={key in prefs ? !!prefs[key] : true} onChange={() => handleToggle(key)} disabled={saving === key} className="rounded border-docid-border bg-docid-surface-low text-docid-link focus:ring-docid-primary" />
     </label>
   );
 
   return (
     <div className="docid-panel p-6 space-y-6">
       <h3 className="text-sm font-semibold text-docid-text">Preferências de Notificação</h3>
-      <p className="text-xs text-docid-muted">Seleccione os avisos que pretende receber. Alguns aparecem directamente no computador.</p>
+      <p className="text-xs text-docid-muted">Selecione os avisos que pretende receber. Alguns aparecem diretamente no computador.</p>
       {isStale && <OfflineNotice cachedAt={cachedAt} onRetry={refresh} />}
       {error && <p className="text-xs text-docid-error">{error}</p>}
       {items.map(({ key, label, desc }) => toggle(key, label, desc))}
@@ -832,13 +798,13 @@ function WatcherTab() {
   const handleAddFolder = async () => {
     try {
       const { open } = await import("@tauri-apps/plugin-dialog");
-      const selected = await open({ directory: true, multiple: false, title: "Seleccionar pasta para vigiar" });
+      const selected = await open({ directory: true, multiple: false, title: "Selecionar pasta para vigiar" });
       if (selected) await addFolder(selected);
     } catch {}
   };
 
   const reportCards = report ? [
-    { label: "Detectados", value: report.detected, tone: "text-docid-primary-soft" },
+    { label: "Detetados", value: report.detected, tone: "text-docid-primary-soft" },
     { label: "Com identificador", value: report.identifier_found, tone: "text-docid-secondary" },
     { label: "Lembretes", value: report.pending, tone: "text-docid-tertiary" },
     { label: "Adicionados", value: report.added, tone: "text-docid-success" },
@@ -883,7 +849,7 @@ function WatcherTab() {
         <button onClick={loadFolders} className="docid-button-secondary"><RefreshCw className="h-4 w-4" /></button>
         {detectedCount > 0 && (
           <span className="flex items-center gap-1 rounded-full bg-docid-primary/15 px-3 py-1 text-xs font-medium text-docid-primary-soft">
-            <Eye className="h-3 w-3" /> {detectedCount} detectado(s)
+            <Eye className="h-3 w-3" /> {plural(detectedCount, "detetado", "detetados")}
           </span>
         )}
       </div>
@@ -922,7 +888,7 @@ function WatcherTab() {
 
       {detectedFiles.length > 0 && (
         <div>
-          <h3 className="mb-2 text-sm font-semibold text-docid-text">Ficheiros detectados</h3>
+          <h3 className="mb-2 text-sm font-semibold text-docid-text">Ficheiros detetados</h3>
           <div className="docid-panel divide-y divide-docid-border">
             {detectedFiles.map(f => (
               <div key={f.path} className="flex items-center justify-between gap-3 px-4 py-3">
@@ -1111,7 +1077,7 @@ function EmailTab() {
             }, "")}>
             <Mail className="h-4 w-4" /> {busy === "ligar" ? "A procurar o servidor e a testar..." : "Ligar e testar"}
           </button>
-          <p className="text-xs text-docid-muted">Gmail e contas Google da empresa: use uma palavra-passe de aplicação (Conta Google › Segurança). Contas Microsoft da empresa: o envio autenticado tem de estar activo para a caixa.</p>
+          <p className="text-xs text-docid-muted">Gmail e contas Google da empresa: use uma palavra-passe de aplicação (Conta Google › Segurança). Contas Microsoft da empresa: o envio autenticado tem de estar ativo para a caixa.</p>
         </div>
       )}
 
@@ -1162,7 +1128,7 @@ function EmailTab() {
             placeholder={settings?.hasSecret ? "Já guardada — deixe vazio para manter" : "Obrigatório para serviços externos"} />
         </label>
         <label className="flex items-center gap-2 text-xs text-docid-text">
-          <input type="checkbox" checked={form.enabled} onChange={e => set("enabled", e.target.checked)} /> Activar notificações
+          <input type="checkbox" checked={form.enabled} onChange={e => set("enabled", e.target.checked)} /> Ativar notificações
         </label>
 
         <div className="flex flex-wrap items-center gap-2">

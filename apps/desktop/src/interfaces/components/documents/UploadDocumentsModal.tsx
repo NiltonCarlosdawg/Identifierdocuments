@@ -109,7 +109,7 @@ export default function UploadModal({ onClose, onDone, initialPath = "", initial
       }
     } catch (err: any) {
       setExtracting(false); setExtractMsg("");
-      setError(mapError(err, "Não foi possível seleccionar ou ler o ficheiro."));
+      setError(mapError(err, "Não foi possível selecionar ou ler o ficheiro."));
     }
   };
 
@@ -284,7 +284,7 @@ export default function UploadModal({ onClose, onDone, initialPath = "", initial
         )}
 
         {isTauri ? (
-          <button onClick={handleTauriSelect} className="docid-button-secondary w-full justify-start"><Upload className="h-4 w-4" /> Seleccionar ficheiros...</button>
+          <button onClick={handleTauriSelect} className="docid-button-secondary w-full justify-start"><Upload className="h-4 w-4" /> Selecionar ficheiros...</button>
         ) : (
           <div><label className="mb-1.5 block text-xs font-semibold text-docid-muted">Ficheiros</label><input type="file" multiple onChange={handleFileChange} className="docid-input w-full text-sm file:mr-3 file:rounded file:border-0 file:bg-docid-primary file:px-3 file:py-1 file:text-xs file:font-medium file:text-white" /></div>
         )}
@@ -311,7 +311,7 @@ export default function UploadModal({ onClose, onDone, initialPath = "", initial
                 <div className="flex items-center justify-between gap-2">
                   <p className="truncate text-xs font-medium">{row.filename}</p>
                   {row.status !== "pending" && (
-                    <span className={`shrink-0 text-[10px] font-medium ${row.status === "error" ? "text-docid-error" : "text-docid-secondary"}`}>
+                    <span className={`shrink-0 text-xs font-medium ${row.status === "error" ? "text-docid-error" : "text-docid-secondary"}`}>
                       {row.status === "ok" ? "Enviado" : row.status === "queued" ? "Na fila" : "Falhou"}
                     </span>
                   )}
