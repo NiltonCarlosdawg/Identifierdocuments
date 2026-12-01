@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { IS_WEB } from "../../shared/platform";
 import { plural } from "../../shared/helpers/plural";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -146,7 +147,7 @@ export default function Dashboard() {
   const quickActions = [
     { label: "Novo identificador", icon: Fingerprint, to: "/identificadores?novo=1", tone: "primary" },
     { label: "Anexar documento", icon: Upload, to: "/documentos?anexar=1", tone: "secondary" },
-    { label: "Digitalizar", icon: Scan, to: "/digitalizar", tone: "tertiary" },
+    ...(IS_WEB ? [] : [{ label: "Digitalizar", icon: Scan, to: "/digitalizar", tone: "tertiary" }]),
     { label: "Aprovações", icon: CheckCircle, to: "/aprovacoes", tone: "primary" },
   ];
 
@@ -183,7 +184,7 @@ export default function Dashboard() {
 
       {/* Loading state */}
       {loading && !stats && (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           {[...Array(4)].map((_, index) => <SkeletonMetric key={index} />)}
         </div>
       )}
@@ -197,7 +198,7 @@ export default function Dashboard() {
       {stats && (
         <>
           {/* Metric cards */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             <MetricCard
               label="Identificadores totais"
               value={totalIdentifiers}
@@ -497,7 +498,7 @@ function ActivityChart({ data }: { data: ActivityPoint[] }) {
 const NEW_ITEMS = [
   { label: "Gerar identificador", hint: "Número único para um documento", icon: Fingerprint, to: "/identificadores?novo=1" },
   { label: "Anexar documento", hint: "PDF, Word ou imagem do computador", icon: Upload, to: "/documentos?anexar=1" },
-  { label: "Digitalizar", hint: "Do scanner ligado a este computador", icon: Scan, to: "/digitalizar" },
+  ...(IS_WEB ? [] : [{ label: "Digitalizar", hint: "Do scanner ligado a este computador", icon: Scan, to: "/digitalizar" }]),
 ];
 
 function NewMenu() {

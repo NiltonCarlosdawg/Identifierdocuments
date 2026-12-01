@@ -11,7 +11,8 @@
     "test:e2e:admin": "playwright test --config playwright.admin.config.ts",
     "test:e2e:install": "playwright install chromium",
     "admin:dev": "cd apps/admin && npm run dev",
-    "test:e2e:landing": "playwright test --config playwright.landing.config.ts"
+    "test:e2e:landing": "playwright test --config playwright.landing.config.ts",
+    "test:e2e:web": "playwright test --config playwright.web.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.62.1",

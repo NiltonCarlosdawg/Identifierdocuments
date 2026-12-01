@@ -19,6 +19,8 @@ jobs:
     env:
       SSH_TARGET: milvendas@135.181.34.42
       SITE_DIR: /mnt/homer2/milvendas/docid.milvendas.ao
+      # Versão web (subdomínio criado no cPanel; ver docs/VERSAO_WEB.md). Sem a pasta, o passo é saltado.
+      WEB_DIR: /mnt/homer2/milvendas/app.docid.milvendas.ao
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -44,11 +46,16 @@ jobs:
         working-directory: apps/admin
         run: VITE_API_URL=https://didall.milvendas.ao bun run build
 
+      - name: Build web version
+        working-directory: apps/desktop
+        run: bun run build:web
+
       - name: Pack artifacts
         run: |
           tar czf /tmp/api.tgz -C apps/api src dist scripts package.json run.sh supervisor.sh
           tar czf /tmp/landing.tgz -C apps/landing/dist .
           tar czf /tmp/admin.tgz -C apps/admin/dist .
+          tar czf /tmp/web.tgz -C apps/desktop/dist-web .
 
       - name: Write deploy key
         env:
@@ -61,7 +68,7 @@ jobs:
         run: |
           SSH="ssh -i /tmp/deploy_key -o StrictHostKeyChecking=no -o ConnectTimeout=30 $SSH_TARGET"
           $SSH 'mkdir -p /tmp/docid-deploy'
-          scp -i /tmp/deploy_key -o StrictHostKeyChecking=no /tmp/api.tgz /tmp/landing.tgz /tmp/admin.tgz "$SSH_TARGET:/tmp/docid-deploy/"
+          scp -i /tmp/deploy_key -o StrictHostKeyChecking=no /tmp/api.tgz /tmp/landing.tgz /tmp/admin.tgz /tmp/web.tgz "$SSH_TARGET:/tmp/docid-deploy/"
 
       # Instala o código, aplica migrações, reinicia e confirma o /health; repõe o código
       # anterior se algo falhar. Ver apps/api/scripts/deploy-server.sh.
@@ -81,6 +88,14 @@ jobs:
             tar xzf /tmp/docid-deploy/landing.tgz -C $SITE_DIR
             tar xzf /tmp/docid-deploy/admin.tgz -C $SITE_DIR/admin
             echo static-ok"
+
+      - name: Deploy web version
+        run: |
+          ssh -i /tmp/deploy_key -o StrictHostKeyChecking=no "$SSH_TARGET" "
+            set -e
+            if [ ! -d $WEB_DIR ]; then echo 'Pasta $WEB_DIR ainda não existe (subdomínio por criar): versão web não publicada.'; exit 0; fi
+            tar xzf /tmp/docid-deploy/web.tgz -C $WEB_DIR
+            echo web-ok"
 
       - name: Check public endpoints
         run: |
