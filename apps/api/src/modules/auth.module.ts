@@ -1,6 +1,7 @@
 import Elysia from "elysia";
 import { Type as t } from "@sinclair/typebox";
 import { login, getMe, changePassword, refreshToken, forgotPassword, resetPassword } from "../services/auth.service";
+import { WEB_CLIENT_ID_PATTERN } from "../services/web-device.service";
 import { invalidateUserSession, requireAuth, revokeUserSessions } from "../middleware/auth";
 import { checkRateLimit } from "../middleware/rateLimit";
 import { users } from "../db/schema";
@@ -36,7 +37,12 @@ export const authModule = new (Elysia as any)({ prefix: "/auth" })
       return { error: { code: "RATE_LIMITED", message: "Muitas tentativas. Tente novamente em 1 minuto." } };
     }
     try {
-      const result = await login(body.email, body.password, body.organizationSlug);
+      const device = body.device && WEB_CLIENT_ID_PATTERN.test(body.device.clientId) ? body.device : undefined;
+      if (body.device && !device) {
+        set.status = 422;
+        return { error: { code: "INVALID_DEVICE", message: "Identificação do navegador inválida." } };
+      }
+      const result = await login(body.email, body.password, body.organizationSlug, device, ip);
       return { data: result };
     } catch (err: any) {
       set.status = 401;
@@ -47,6 +53,8 @@ export const authModule = new (Elysia as any)({ prefix: "/auth" })
       email: t.String({ format: "email" }),
       password: t.String({ minLength: 6 }),
       organizationSlug: t.Optional(t.String()),
+      // Versão web: o navegador conta como dispositivo (services/web-device.service.ts).
+      device: t.Optional(t.Object({ clientId: t.String({ maxLength: 64 }), name: t.String({ maxLength: 80 }) })),
     }),
     detail: { summary: "Login", tags: ["Autenticação"] },
   })

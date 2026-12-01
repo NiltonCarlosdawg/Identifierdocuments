@@ -5,9 +5,9 @@ const BASE_URL = `http://127.0.0.1:${PORT}`;
 
 export default defineConfig({
   testDir: "./e2e",
-  // O painel (apps/admin) e a landing são outras apps: playwright.admin.config.ts e
-  // playwright.landing.config.ts.
-  testIgnore: ["provider-admin.spec.ts", "landing-*.spec.ts"],
+  // O painel (apps/admin), a landing e a versão web têm configs próprias: playwright.admin.config.ts,
+  // playwright.landing.config.ts e playwright.web.config.ts.
+  testIgnore: ["provider-admin.spec.ts", "landing-*.spec.ts", "web-*.spec.ts"],
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,

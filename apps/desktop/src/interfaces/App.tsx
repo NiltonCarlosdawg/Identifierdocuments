@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { IS_WEB } from "../shared/platform";
 import { Routes, Route, Navigate } from "react-router-dom";
 import { decodeJwtUser } from "../domain/entities/User";
 import type { StoredUser } from "../domain/entities/User";
@@ -111,7 +112,7 @@ export default function App() {
           <Route path="utilizadores/:id" element={<RoleProtectedRoute roles={["ORG_ADMIN", "SECTOR_SUPERVISOR"]}><UserProfile /></RoleProtectedRoute>} />
           <Route path="roles" element={<RoleProtectedRoute roles={["ORG_ADMIN"]}><Roles /></RoleProtectedRoute>} />
           <Route path="auditoria" element={<RoleProtectedRoute roles={["ORG_ADMIN"]}><Audit /></RoleProtectedRoute>} />
-          <Route path="digitalizar" element={<Scanner />} />
+          <Route path="digitalizar" element={IS_WEB ? <Navigate to="/" replace /> : <Scanner />} />
           <Route path="verificar" element={<VerifyQr />} />
           <Route path="assistente" element={<Assistant />} />
           <Route path="configuracoes" element={<Settings />} />

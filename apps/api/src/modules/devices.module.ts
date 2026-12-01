@@ -3,7 +3,7 @@ import { Type as t } from "@sinclair/typebox";
 import { db } from "../db";
 import { devices, auditLogs, sectors, users } from "../db/schema";
 import { eq, and } from "drizzle-orm";
-import { requireAuth, requireRole, getFreshRoles } from "../middleware/auth";
+import { requireAuth, requireRole, getFreshRoles, invalidateDeviceSession } from "../middleware/auth";
 import { withTenant } from "../db/withTenant";
 import { onDeviceRegistered } from "../services/email/tenant-email.service";
 import { safeError } from "../lib/errors";
@@ -94,7 +94,8 @@ export const devicesModule = new (Elysia as any)({ prefix: "/devices" })
       const ip = getClientIp(request);
       const result = await withTenant(tenantId, async (tx) => {
         const [device] = await tx.update(devices)
-          .set({ status: "inactive", deactivatedAt: new Date(), deactivatedBy: auth!.userId })
+          // tokens_valid_after: numa sessão web, os tokens já emitidos deixam de valer (+1 s: o iat é em segundos).
+          .set({ status: "inactive", deactivatedAt: new Date(), deactivatedBy: auth!.userId, tokensValidAfter: new Date(Date.now() + 1000) })
           .where(and(eq(devices.id, params.id), eq(devices.tenantId, tenantId)))
           .returning();
         if (!device) { set.status = 404; return null; }
@@ -112,6 +113,7 @@ export const devicesModule = new (Elysia as any)({ prefix: "/devices" })
         return device;
       });
       if (!result) return { error: { code: "NOT_FOUND", message: "Dispositivo não encontrado." } };
+      invalidateDeviceSession(result.id);
       return { data: result };
     } catch (err: any) {
       set.status = 400;
@@ -161,6 +163,7 @@ export const devicesModule = new (Elysia as any)({ prefix: "/devices" })
         return device;
       });
       if (!result) return { error: { code: "NOT_FOUND", message: "Dispositivo não encontrado." } };
+      invalidateDeviceSession(result.id);
       if ((result as any).error) return result;
       return { data: result };
     } catch (err: any) {

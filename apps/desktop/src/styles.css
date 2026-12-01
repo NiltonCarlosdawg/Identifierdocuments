@@ -130,7 +130,7 @@ html.dark {
   }
 
   .docid-input {
-    @apply rounded-lg border border-docid-border bg-docid-field px-3 py-2 text-sm text-docid-text outline-none transition focus:border-docid-primary focus:ring-1 focus:ring-docid-primary placeholder:text-docid-muted;
+    @apply rounded-lg border border-docid-border bg-docid-field px-3 py-2 text-base text-docid-text sm:text-sm outline-none transition focus:border-docid-primary focus:ring-1 focus:ring-docid-primary placeholder:text-docid-muted;
   }
 
   .docid-button-primary {

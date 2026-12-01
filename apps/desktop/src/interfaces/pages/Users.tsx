@@ -94,7 +94,7 @@ export default function Users() {
           <EmptyState>Nenhum utilizador encontrado.</EmptyState>
         ) : (
           <>
-            <table className="docid-table">
+            <div className="overflow-x-auto"><table className="docid-table min-w-[36rem]">
               <thead>
                 <tr>
                   <th className="w-48">Nome</th>
@@ -122,7 +122,7 @@ export default function Users() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
             <div className="mt-4 flex items-center justify-between border-t border-docid-border px-4 py-3 text-sm text-docid-muted">
               <span>{plural(meta?.total ?? 0, "utilizador", "utilizadores")}</span>
             </div>
@@ -397,7 +397,7 @@ function ImportUsersModal({ onClose, onDone }: { onClose: () => void; onDone: ()
               <div>
                 <p className="mb-1 flex items-center gap-1 text-xs font-semibold text-docid-secondary"><CheckCircle2 className="h-3.5 w-3.5" /> Credenciais geradas — distribua aos utilizadores</p>
                 <div className="max-h-40 overflow-auto rounded-lg border border-docid-border">
-                  <table className="docid-table"><thead><tr><th>E-mail</th><th>Nome</th><th>Palavra-passe</th></tr></thead><tbody>{report.created.map(u => <tr key={u.email}><td className="text-xs">{u.email}</td><td className="text-xs">{u.fullName}</td><td className="font-mono text-xs">{u.password}</td></tr>)}</tbody></table>
+                  <div className="overflow-x-auto"><table className="docid-table min-w-[36rem]"><thead><tr><th>E-mail</th><th>Nome</th><th>Palavra-passe</th></tr></thead><tbody>{report.created.map(u => <tr key={u.email}><td className="text-xs">{u.email}</td><td className="text-xs">{u.fullName}</td><td className="font-mono text-xs">{u.password}</td></tr>)}</tbody></table></div>
                 </div>
               </div>
             )}

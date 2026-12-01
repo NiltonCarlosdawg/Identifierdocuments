@@ -8,6 +8,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "build:local": "tsc -b && VITE_API_URL=http://127.0.0.1:3002 vite build",
+    "build:web": "tsc -b && VITE_PLATFORM=web vite build --base=/ --outDir dist-web --emptyOutDir && cp web/.htaccess dist-web/",
+    "build:web:local": "tsc -b && VITE_PLATFORM=web VITE_API_URL=http://127.0.0.1:3002 vite build --base=/ --outDir dist-web --emptyOutDir && cp web/.htaccess dist-web/",
     "preview": "vite preview",
     "tauri": "tauri"
   },

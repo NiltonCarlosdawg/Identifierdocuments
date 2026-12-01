@@ -42,6 +42,9 @@ Jurídico, Financeiro, Comercial, Técnico, Administrativo.
   sem rede exigem acesso nativo ao SO.
 - **A UI React é a mesma** — Tauri só adiciona a camada nativa via comandos Rust. A UI também corre
   num browser (modo de desenvolvimento e testes E2E), sem as funções nativas.
+- **Versão web (Fase 2 do plano 2027):** a mesma UI compilada com `VITE_PLATFORM=web`
+  (`bun run build:web`), publicada em `app.docid.milvendas.ao`, só online e sem scanner, pastas
+  vigiadas nem filas offline. Ver `docs/VERSAO_WEB.md`.
 
 ### PostgreSQL no servidor, SQLite na máquina
 - **PostgreSQL (servidor):** base de dados principal, multi-organização via Row Level Security.
@@ -401,6 +404,7 @@ A lista completa, comentada, está em `apps/api/.env.example`. As que mais impor
 | `LICENSE_TRIAL_DAYS`, `LICENSE_TRIAL_MAX_USERS`, `LICENSE_GRACE_DAYS` | período de teste e tolerância |
 | `EMAIL_*`, `SMTP_*` | notificações por e-mail (ver `docs/NOTIFICACOES_EMAIL.md`) |
 | `PROVIDER_NOTIFY_EMAIL`, `LANDING_URL` | alertas da provedora e link de checkout |
+| `ADMIN_ORIGIN`, `WEB_APP_ORIGIN` | origens aceites pelo CORS em produção: site/painel e versão web (`https://app.docid.milvendas.ao`) |
 | `GROQ_API_KEY` | classificação por IA |
 
 ---

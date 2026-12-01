@@ -89,7 +89,7 @@ export default function Roles() {
         ) : roles.length === 0 ? (
           <EmptyState>Nenhuma função de acesso encontrada.</EmptyState>
         ) : (
-          <table className="docid-table">
+          <div className="overflow-x-auto"><table className="docid-table min-w-[36rem]">
             <thead><tr><th>Nome</th><th>Tipo</th><th>O que pode fazer</th><th className="text-right">Ações</th></tr></thead>
             <tbody>
               {roles.map(role => (
@@ -107,7 +107,7 @@ export default function Roles() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
       </div>
 

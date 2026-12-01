@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { browserLabel, webClientId } from "../../shared/webDevice";
+import { IS_WEB } from "../../shared/platform";
 import docidMark from "../../assets/docid-mark.png";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuthStore } from "../stores/authStore";
@@ -26,7 +28,8 @@ export default function Login() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault(); setError(""); setLoading(true);
     try {
-      const res: any = await api.post("/auth/login", { email, password });
+      // Versão web: o navegador conta como dispositivo (e a sessão fica ligada a ele).
+      const res: any = await api.post("/auth/login", { email, password, ...(IS_WEB ? { device: { clientId: webClientId(), name: browserLabel() } } : {}) });
       login(res.data.token, res.data.user);
       await sync.setCredentials(res.data.token);
       navigate("/");
