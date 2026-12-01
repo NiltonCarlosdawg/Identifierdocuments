@@ -244,7 +244,7 @@ export const identifiersModule = new (Elysia as any)({ prefix: "/identifiers" })
       return await withTenant(tenantId, async (tx) => {
         return listIdentifiers(tx, auth!, {
           categoryId: query.categoryId, status: query.status,
-          origin: query.origin,
+          origin: query.origin, q: query.q,
           page: query.page ? (Number.isFinite(parseInt(query.page, 10)) ? Math.max(1, parseInt(query.page, 10)) : 1) : 1,
           limit: query.limit ? (Number.isFinite(parseInt(query.limit, 10)) ? Math.min(Math.max(1, parseInt(query.limit, 10)), 100) : 20) : 20,
         });
@@ -258,6 +258,8 @@ export const identifiersModule = new (Elysia as any)({ prefix: "/identifiers" })
       categoryId: t.Optional(t.String()), status: t.Optional(t.String()),
       origin: t.Optional(t.String()), page: t.Optional(t.String()),
       limit: t.Optional(t.String()),
+      // Pesquisa no identificador, destinatário, descrição, outra parte e NIF.
+      q: t.Optional(t.String({ maxLength: 100 })),
     }),
     detail: { summary: "Listar identificadores", tags: ["Identificadores"] },
   })

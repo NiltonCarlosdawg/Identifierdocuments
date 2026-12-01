@@ -1,7 +1,8 @@
 import type { DB } from "../db";
 import { amountText } from "./identifier-fields.service";
 import { identifiers, categories, documents, documentShares, auditLogs, organizations, sectors, idempotencyRecords, documentVersions } from "../db/schema";
-import { eq, and, or, desc, sql, isNull } from "drizzle-orm";
+import { eq, and, or, desc, sql, isNull, ilike, inArray, count } from "drizzle-orm";
+import { likePattern } from "../lib/like";
 import type { AuthPayload } from "../middleware/auth";
 import { getFreshRoles } from "../middleware/auth";
 import { takeFromReleasePool } from "./release-pool.service";
@@ -195,18 +196,42 @@ export async function generateIdentifier(tx: DB, auth: AuthPayload, opts: {
 }
 
 export async function listIdentifiers(tx: DB, auth: AuthPayload, filters: {
-  categoryId?: string; status?: string; origin?: string; page?: number; limit?: number;
+  categoryId?: string; status?: string; origin?: string; q?: string; page?: number; limit?: number;
 }) {
   const { categoryId, status, origin, page = 1, limit = 20 } = filters;
-  const offset = (page - 1) * limit;
+  const q = filters.q?.trim().slice(0, 100) ?? "";
 
+  const sharedDocIds = await getSharedDocIds(tx, auth);
+  const freshRoles = await getFreshRoles(auth.userId, auth.tenantId, tx);
+
+  // Tudo no SQL: filtros, pesquisa, visibilidade, contagem e página. Antes carregavam-se todos os
+  // identificadores da organização (com documentos e versões) para filtrar e paginar em memória.
   const conditions = [eq(identifiers.tenantId, auth.tenantId)];
   if (categoryId) conditions.push(eq(identifiers.categoryId, categoryId));
   if (status) conditions.push(eq(identifiers.status, status as any));
   if (origin) conditions.push(eq(identifiers.origin, origin as any));
+  if (q) {
+    const like = likePattern(q);
+    conditions.push(or(
+      ilike(identifiers.identifier, like), ilike(identifiers.issuedTo, like), ilike(identifiers.description, like),
+      ilike(identifiers.counterparty, like), ilike(identifiers.counterpartyNif, like),
+    )!);
+  }
+  // Mesma regra de checkVisibility: o administrador vê tudo (os de outro setor marcados "restritos").
+  if (!freshRoles.includes("ORG_ADMIN")) {
+    const visible = [eq(identifiers.visibility, "public"), eq(identifiers.createdBy, auth.userId)];
+    if (auth.sectorId) visible.push(eq(identifiers.sectorId, auth.sectorId));
+    if (sharedDocIds.size) {
+      visible.push(inArray(identifiers.id, tx.select({ id: documents.identifierId }).from(documents)
+        .where(inArray(documents.id, [...sharedDocIds]))));
+    }
+    conditions.push(or(...visible)!);
+  }
+  const where = and(...conditions);
 
-  const allRows = await tx.query.identifiers.findMany({
-    where: and(...conditions),
+  const [{ total }] = await tx.select({ total: count() }).from(identifiers).where(where);
+  const rows = await tx.query.identifiers.findMany({
+    where,
     with: {
       category: true,
       documents: {
@@ -220,25 +245,17 @@ export async function listIdentifiers(tx: DB, auth: AuthPayload, filters: {
       sector: true,
       createdByUser: true,
     },
-    orderBy: desc(identifiers.createdAt),
+    orderBy: [desc(identifiers.createdAt), desc(identifiers.id)],
+    limit,
+    offset: (page - 1) * limit,
   });
 
-  const sharedDocIds = await getSharedDocIds(tx, auth);
-  const freshRoles = await getFreshRoles(auth.userId, auth.tenantId, tx);
-
-  const filtered = allRows.filter(row => {
-    const { visible } = checkVisibility(row as any, auth, sharedDocIds, freshRoles);
-    return visible;
-  });
-
-  const data = filtered.map(row => {
+  const data = rows.map(row => {
     const { restricted } = checkVisibility(row as any, auth, sharedDocIds, freshRoles);
     return { ...row, amount: amountText(row.amount), document: hydratePrimaryDocument(row.documents), restricted };
   });
 
-  const paginated = data.slice(offset, offset + limit);
-
-  return { data: paginated, meta: { total: data.length, page, limit } };
+  return { data, meta: { total: Number(total), page, limit } };
 }
 
 export async function getIdentifier(tx: DB, auth: AuthPayload, identifierStr: string, ip: string = "unknown") {

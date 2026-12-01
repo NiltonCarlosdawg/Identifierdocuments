@@ -2,7 +2,8 @@ import { hashPassword } from "../lib/password";
 import Elysia from "elysia";
 import { Type as t } from "@sinclair/typebox";
 import { auditLogs, users, userRoles, sectors, roles, organizations } from "../db/schema";
-import { eq, and, or, isNull } from "drizzle-orm";
+import { eq, and, or, isNull, ilike, count, asc } from "drizzle-orm";
+import { likePattern } from "../lib/like";
 import { requireAuth, getFreshRoles, invalidateUserSession, revokeUserSessions } from "../middleware/auth";
 import { withTenant } from "../db/withTenant";
 import { onRoleGranted } from "../services/email/tenant-email.service";
@@ -66,10 +67,19 @@ export const usersModule = new (Elysia as any)({ prefix: "/users" })
         if (!me?.sectorId) return { data: [], meta: { total: 0, page: 1, limit: 20 } };
         conditions.push(eq(users.sectorId, me.sectorId));
       }
+      // Pesquisa, ordenação, contagem e página no SQL (antes: todos em memória).
+      const q = query.q?.trim().slice(0, 100);
+      if (q) conditions.push(or(ilike(users.fullName, likePattern(q)), ilike(users.email, likePattern(q)))!);
+      const page = Math.max(1, Number(query.page) || 1);
+      const limit = Math.min(Math.max(1, Number(query.limit) || 20), 100);
+      const [{ total }] = await tx.select({ total: count() }).from(users).where(and(...conditions));
       const rows = await tx.query.users.findMany({
         where: and(...conditions),
         with: { sector: true, userRoles: { with: { role: true } } },
         columns: { passwordHash: false },
+        orderBy: [asc(users.fullName), asc(users.id)],
+        limit,
+        offset: (page - 1) * limit,
       });
       const data = rows.map(r => ({
         id: r.id, email: r.email, fullName: r.fullName, isActive: r.isActive,
@@ -77,13 +87,10 @@ export const usersModule = new (Elysia as any)({ prefix: "/users" })
         roles: r.userRoles.map(ur => ({ id: ur.role.id, name: ur.role.name })),
         createdAt: r.createdAt,
       }));
-      const page = Number(query.page) || 1;
-      const limit = Number(query.limit) || 20;
-      const start = (page - 1) * limit;
-      return { data: data.slice(start, start + limit), meta: { total: data.length, page, limit } };
+      return { data, meta: { total: Number(total), page, limit } };
     });
   }, {
-    query: t.Object({ sectorId: t.Optional(t.String()), page: t.Optional(t.String()), limit: t.Optional(t.String()) }),
+    query: t.Object({ sectorId: t.Optional(t.String()), page: t.Optional(t.String()), limit: t.Optional(t.String()), q: t.Optional(t.String({ maxLength: 100 })) }),
     detail: { summary: "Listar utilizadores", tags: ["Utilizadores"] },
   })
 

@@ -1,8 +1,9 @@
 import { useState, useEffect } from "react";
+import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { plural } from "../../shared/helpers/plural";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../infrastructure/di/container";
-import { PageHeader, Modal, StatusChip, EmptyState, OfflineNotice, askConfirm } from "../components/docid-ui";
+import { PageHeader, Modal, StatusChip, EmptyState, OfflineNotice, askConfirm, Pagination } from "../components/docid-ui";
 import { useOfflineCache } from "../hooks/useOfflineCache";
 import { useCachedAux } from "../hooks/useCachedAux";
 import { mapError, friendlyRole } from "../../shared/errors/mapError";
@@ -41,7 +42,16 @@ export default function Users() {
   const [showImport, setShowImport] = useState(false);
   const [selected, setSelected] = useState<UserRow | null>(null);
 
-  const listParams = sectorFilter ? `page=1&limit=20&sectorId=${encodeURIComponent(sectorFilter)}` : "page=1&limit=20";
+  // Pesquisa e página no servidor (antes só se procurava nos 20 primeiros).
+  const [page, setPage] = useState(1);
+  const debouncedSearch = useDebouncedValue(search.trim());
+  useEffect(() => { setPage(1); }, [debouncedSearch, sectorFilter]);
+  const listParams = (() => {
+    const p = new URLSearchParams({ page: String(page), limit: "20" });
+    if (sectorFilter) p.set("sectorId", sectorFilter);
+    if (debouncedSearch) p.set("q", debouncedSearch);
+    return p.toString();
+  })();
 
   const { loading, error, isStale, cachedAt, refresh } = useOfflineCache<{ data: UserRow[]; meta: { total: number; page: number; limit: number } }>({
     endpoint: "/users",
@@ -68,7 +78,7 @@ export default function Users() {
 
   const canManage = (useAuthStore(s => s.user)?.roles || []).some(r => r === "ORG_ADMIN" || r === "SECTOR_SUPERVISOR");
   const isAdmin = (useAuthStore(s => s.user)?.roles || []).includes("ORG_ADMIN");
-  const filtered = rows.filter(r => !search || r.fullName.toLowerCase().includes(search.toLowerCase()) || r.email.toLowerCase().includes(search.toLowerCase()));
+  const filtered = rows;
 
   return (
     <div className="space-y-6">
@@ -123,9 +133,7 @@ export default function Users() {
                 ))}
               </tbody>
             </table></div>
-            <div className="mt-4 flex items-center justify-between border-t border-docid-border px-4 py-3 text-sm text-docid-muted">
-              <span>{plural(meta?.total ?? 0, "utilizador", "utilizadores")}</span>
-            </div>
+            <Pagination totalLabel={plural(meta?.total ?? 0, "utilizador", "utilizadores")} page={meta?.page ?? 1} pageSize={meta?.limit ?? 20} total={meta?.total ?? 0} onPage={setPage} />
           </>
         )}
       </div>
