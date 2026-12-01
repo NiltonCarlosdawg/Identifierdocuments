@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import IndustrySettings from "../components/IndustrySettings";
 import { webClientId } from "../../shared/webDevice";
 import { IS_WEB } from "../../shared/platform";
 import { plural } from "../../shared/helpers/plural";
@@ -282,6 +283,8 @@ function OrganizationTab() {
           {saved && <span className="text-sm text-docid-secondary">Guardado!</span>}
         </div>
       </div>
+
+      <IndustrySettings />
 
       <AiPrivacySettings />
 
