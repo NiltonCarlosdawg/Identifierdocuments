@@ -1,4 +1,6 @@
 import { useState, useEffect } from "react";
+import { webClientId } from "../../shared/webDevice";
+import { IS_WEB } from "../../shared/platform";
 import { plural } from "../../shared/helpers/plural";
 import AiPrivacySettings from "../components/AiPrivacySettings";
 import OcrSettings from "../components/OcrSettings";
@@ -8,37 +10,39 @@ import { useAppConfigStore } from "../stores/configStore";
 import { useWatcherStore } from "../stores/watcherStore";
 import { useScannerStore } from "../stores/scannerStore";
 import { usePrinterStore } from "../stores/printerStore";
-import { PageHeader, OfflineNotice, askConfirm, Tabs, type TabItem } from "../components/docid-ui";
+import { PageHeader, OfflineNotice, askConfirm, Tabs, StatusChip, type TabItem } from "../components/docid-ui";
 import { useOfflineCache } from "../hooks/useOfflineCache";
 import { useCachedAux } from "../hooks/useCachedAux";
 import { mapError, friendlyMessage, friendlyPlan, friendlyLicenseState, friendlySubscription, friendlyStatus } from "../../shared/errors/mapError";
 import { sync, api } from "../../infrastructure/di/container";
 import type { WatcherFileRow } from "../../domain/entities/Watcher";
-import { Server, Save, RotateCcw, FolderPlus, Trash2, Play, Square, Eye, RefreshCw, Building2, Bell, Download, Smartphone, AlertTriangle, Printer, Mail, CheckCircle2, ChevronDown } from "lucide-react";
+import { Server, Globe, Monitor, Save, RotateCcw, FolderPlus, Trash2, Play, Square, Eye, RefreshCw, Building2, Bell, Download, Smartphone, AlertTriangle, Printer, Mail, CheckCircle2, ChevronDown } from "lucide-react";
 
 export default function Settings() {
   const user = useAuthStore(s => s.user);
   const isAdmin = user?.roles?.includes("ORG_ADMIN") ?? false;
-  type Tab = "server" | "watcher" | "organizacao" | "notificacoes" | "dispositivos" | "email";
+  type Tab = "server" | "watcher" | "ocr" | "organizacao" | "notificacoes" | "dispositivos" | "email";
   // Abre nas preferências de cada pessoa; o endereço do servidor fica no fim, em "Avançado" (só administradores).
   const [tab, setTab] = useState<Tab>("notificacoes");
   const tabs: TabItem<Tab>[] = [
     { value: "notificacoes", label: "Notificações", icon: Bell },
-    { value: "watcher", label: "Pastas vigiadas", icon: FolderPlus },
+    // Na web não há pastas no computador: fica só a leitura de digitalizações (OCR, corre no navegador).
+    IS_WEB ? { value: "ocr", label: "Leitura de digitalizações", icon: Eye } : { value: "watcher", label: "Pastas vigiadas", icon: FolderPlus },
     { value: "dispositivos", label: "Dispositivos", icon: Smartphone },
     ...(isAdmin ? [
       { value: "organizacao" as const, label: "Organização", icon: Building2 },
       { value: "email" as const, label: "E-mail", icon: Mail },
-      { value: "server" as const, label: "Avançado", icon: Server },
     ] : []),
+    // Endereço do servidor e atualizações da app: só no desktop.
+    ...(isAdmin && !IS_WEB ? [{ value: "server" as const, label: "Avançado", icon: Server }] : []),
   ];
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Configurações" description="Notificações, pastas, dispositivos e definições da organização. O tema escolhe-se no Perfil." />
+      <PageHeader title="Configurações" description={IS_WEB ? "Notificações, leitura de digitalizações, dispositivos e definições da organização. O tema escolhe-se no Perfil." : "Notificações, pastas, dispositivos e definições da organização. O tema escolhe-se no Perfil."} />
       <Tabs label="Secções das configurações" className="mb-4" value={tab} onChange={setTab} items={tabs} />
       <div className="w-full">
-        {tab === "server" ? <ServerTab /> : tab === "watcher" ? <WatcherTab /> : tab === "organizacao" ? <OrganizationTab /> : tab === "dispositivos" ? <DevicesTab /> : tab === "email" ? <EmailTab /> : <NotificationsTab isAdmin={isAdmin} />}
+        {tab === "server" ? <ServerTab /> : tab === "watcher" ? <WatcherTab /> : tab === "ocr" ? <OcrSettings /> : tab === "organizacao" ? <OrganizationTab /> : tab === "dispositivos" ? <DevicesTab /> : tab === "email" ? <EmailTab /> : <NotificationsTab isAdmin={isAdmin} />}
       </div>
     </div>
   );
@@ -310,6 +314,9 @@ interface DeviceRow {
   id: string;
   name: string;
   status: string;
+  /** "desktop" (app) ou "web" (um navegador + utilizador). */
+  kind?: "desktop" | "web";
+  clientId?: string | null;
   sectorId: string | null;
   registeredByUserId: string;
   lastSeenAt: string | null;
@@ -335,6 +342,7 @@ function DevicesTab() {
   const [sectorSaving, setSectorSaving] = useState<string | null>(null);
   const [deactivating, setDeactivating] = useState<string | null>(null);
   const [isTauri] = useState(() => sync.isAvailable());
+  const [currentClientId] = useState(() => (IS_WEB ? webClientId() : null));
   const fetchAux = useCachedAux();
 
   const { loading, error: loadError, isStale, cachedAt, refresh } = useOfflineCache<DeviceRow[]>({
@@ -398,7 +406,11 @@ function DevicesTab() {
   };
 
   const handleDeactivate = async (device: DeviceRow) => {
-    if (!(await askConfirm({ title: "Desativar dispositivo?", message: `«${device.name}» deixa de poder gerar identificadores sem internet. As reservas de números que já existem não são afetadas.`, confirmLabel: "Desativar dispositivo", danger: true }))) return;
+    const web = device.kind === "web";
+    const ok = web
+      ? await askConfirm({ title: "Terminar a sessão neste navegador?", message: `${device.registeredBy?.fullName ?? "O utilizador"} sai do DocID em «${device.name}». Pode voltar a entrar com a palavra-passe.`, confirmLabel: "Terminar sessão", danger: true })
+      : await askConfirm({ title: "Desativar dispositivo?", message: `«${device.name}» deixa de poder gerar identificadores sem internet. As reservas de números que já existem não são afetadas.`, confirmLabel: "Desativar dispositivo", danger: true });
+    if (!ok) return;
 
     setDeactivating(device.id);
     setWriteError("");
@@ -480,7 +492,7 @@ function DevicesTab() {
           <div className="flex flex-col items-center gap-3 py-8 text-center">
             <Smartphone className="h-8 w-8 text-docid-outline" />
             <p className="text-sm text-docid-muted">Nenhum dispositivo registado.</p>
-            <p className="text-xs text-docid-muted">Os dispositivos são registados automaticamente ao usar a aplicação desktop.</p>
+            <p className="text-xs text-docid-muted">Cada computador com a aplicação e cada navegador onde alguém entra na versão web conta como um dispositivo.</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -498,7 +510,13 @@ function DevicesTab() {
               <tbody>
                 {devices.map(device => (
                   <tr key={device.id} className="border-b border-docid-border hover:bg-docid-surface-high">
-                    <td className="px-3 py-2.5 font-mono text-xs text-docid-text">{device.name}</td>
+                    <td className="px-3 py-2.5 text-xs text-docid-text">
+                      <span className="flex items-center gap-2">
+                        {device.kind === "web" ? <Globe className="h-3.5 w-3.5 shrink-0 text-docid-muted" aria-label="Navegador" /> : <Monitor className="h-3.5 w-3.5 shrink-0 text-docid-muted" aria-label="Aplicação" />}
+                        <span className={device.kind === "web" ? "" : "font-mono"}>{device.name}</span>
+                        {IS_WEB && device.kind === "web" && device.clientId === currentClientId && device.registeredByUserId === user?.id && <StatusChip tone="info">Este navegador</StatusChip>}
+                      </span>
+                    </td>
                     <td className="px-3 py-2.5">
                       <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${
                         device.status === "active" ? "bg-docid-secondary/15 text-docid-secondary" : "bg-docid-muted/15 text-docid-muted"
@@ -530,7 +548,7 @@ function DevicesTab() {
                             disabled={deactivating === device.id}
                             className="docid-button-secondary text-xs text-docid-error border-docid-error/30 hover:bg-docid-error/10"
                           >
-                            {deactivating === device.id ? "A desativar..." : "Desativar"}
+                            {deactivating === device.id ? (device.kind === "web" ? "A terminar..." : "A desativar...") : (device.kind === "web" ? "Terminar sessão" : "Desativar")}
                           </button>
                         )}
                       </td>

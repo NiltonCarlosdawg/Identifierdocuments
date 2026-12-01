@@ -136,7 +136,7 @@ export default function Identifiers() {
               <EmptyState>Nenhum identificador encontrado.</EmptyState>
             ) : (
               <>
-                <table className="docid-table">
+                <div className="overflow-x-auto"><table className="docid-table min-w-[36rem]">
                   <thead>
                     <tr>
                       <th className="w-48">Identificador</th>
@@ -161,7 +161,7 @@ export default function Identifiers() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </table></div>
                 <div className="mt-4 flex items-center justify-between border-t border-docid-border px-4 py-3 text-sm text-docid-muted">
                   <span>{plural(meta.total, "identificador", "identificadores")}</span>
                 </div>

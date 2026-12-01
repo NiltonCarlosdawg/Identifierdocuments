@@ -47,7 +47,9 @@ function useFillHeight(bottomGap = 28) {
   useEffect(() => {
     const measure = () => {
       if (!ref.current) return;
-      setHeight(Math.max(512, Math.floor(window.innerHeight - ref.current.getBoundingClientRect().top - bottomGap)));
+      // Até ao fundo do <main> (no telemóvel há a barra de navegação por baixo dele).
+      const bottom = ref.current.closest("main")?.getBoundingClientRect().bottom ?? window.innerHeight;
+      setHeight(Math.max(420, Math.floor(bottom - ref.current.getBoundingClientRect().top - bottomGap)));
     };
     measure();
     window.addEventListener("resize", measure);

@@ -88,7 +88,7 @@ export default function VerifyQr() {
       <div className="docid-panel space-y-4 p-6">
         <div>
           <label className="mb-1.5 block text-xs font-semibold text-docid-muted">Ligação ou texto do QR</label>
-          <div className="flex gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row">
             <input value={text} onChange={e => setText(e.target.value)} className="docid-input w-full font-mono text-xs" placeholder="https://docid.milvendas.ao/v#DID1:…" data-testid="verify-input" />
             <button onClick={() => verify(text)} disabled={busy || !text.trim()} className="docid-button-primary" data-testid="verify-run"><ShieldCheck className="h-4 w-4" /> Verificar</button>
           </div>
