@@ -1,2 +1,2 @@
-/** Versão da app, injectada pelo Vite a partir do package.json (vite.config.ts). */
+/** Versão da app, injetada pelo Vite a partir do package.json (vite.config.ts). */
 declare const __APP_VERSION__: string;

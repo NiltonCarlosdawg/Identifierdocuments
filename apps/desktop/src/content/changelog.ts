@@ -1,5 +1,5 @@
 /**
- * Notas de cada versão, mostradas na janela "Novidades" depois de uma actualização.
+ * Notas de cada versão, mostradas na janela "Novidades" depois de uma atualização.
  * Escritas para quem usa a app (não para programadores), da mais recente para a mais antiga.
  *
  * Ao subir a versão (scripts/bump-desktop-version.sh), acrescente aqui a entrada da versão nova:
@@ -42,7 +42,7 @@ export const CHANGELOG: ReleaseNotes[] = [
       "Quem ler o QR com o telemóvel abre docid.milvendas.ao/v e vê se o documento é válido, a organização que o emitiu, o tipo e as datas. O conteúdo nunca é mostrado.",
       "Quem recebeu o documento em ficheiro pode confirmar na mesma página que é igual ao registado. O ficheiro não sai do aparelho de quem verifica.",
       "Administradores: revogar um documento (quem ler o QR passa a ver \"revogado\"), indicar o documento que o substitui e reemitir o QR.",
-      "Esta janela: depois de cada actualização mostra o que mudou, e pode voltar a abri-la em Novidades, no menu do seu nome.",
+      "Esta janela: depois de cada atualização mostra o que mudou, e pode voltar a abri-la em Novidades, no menu do seu nome.",
     ],
     fixes: [],
   },
@@ -63,7 +63,7 @@ export const CHANGELOG: ReleaseNotes[] = [
     date: "2026-11-28",
     summary: "Nova tela de Documentos e vista de Perfis para os Recursos Humanos.",
     features: [
-      "Documentos: nova tela com a lista de um lado e os detalhes do documento seleccionado do outro, a ocupar o espaço livre do ecrã.",
+      "Documentos: nova tela com a lista de um lado e os detalhes do documento selecionado do outro, a ocupar o espaço livre do ecrã.",
       "Pré-visualização da primeira página do documento, como uma folha, à semelhança do Word Online.",
       "Perfis: uma vista por colaborador com todos os seus documentos, para os Recursos Humanos.",
     ],

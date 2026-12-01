@@ -67,7 +67,7 @@ export default function DocumentSharesPanel({ identifier, onChanged }: Props) {
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="truncate text-sm font-medium text-docid-text">{share.user?.fullName || share.sector?.name || "—"}</p>
-                      <StatusChip tone={revoked ? "error" : "success"}>{revoked ? "Revogada" : "Activa"}</StatusChip>
+                      <StatusChip tone={revoked ? "error" : "success"}>{revoked ? "Revogada" : "Ativa"}</StatusChip>
                     </div>
                     <p className="mt-1 text-[11px] text-docid-muted">
                       Por {share.sharer?.fullName || "—"} · {new Date(share.createdAt).toLocaleString("pt-AO")}

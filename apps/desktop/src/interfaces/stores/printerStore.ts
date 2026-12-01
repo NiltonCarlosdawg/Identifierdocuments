@@ -45,13 +45,13 @@ export const usePrinterStore = create<PrinterState>((set, get) => ({
 
   printBytes: async (bytes, format) => {
     const name = get().selectedPrinter;
-    if (!name) throw new Error("Nenhuma impressora seleccionada.");
+    if (!name) throw new Error("Nenhuma impressora selecionada.");
     return printer.printBytes(name, bytes, format);
   },
 
   printFile: async (path) => {
     const name = get().selectedPrinter;
-    if (!name) throw new Error("Nenhuma impressora seleccionada.");
+    if (!name) throw new Error("Nenhuma impressora selecionada.");
     return printer.printFile(name, path);
   },
 }));

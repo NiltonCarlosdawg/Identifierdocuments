@@ -1,8 +1,9 @@
 import { useState, useRef, useEffect } from "react";
+import docidMark from "../../assets/docid-mark.png";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../infrastructure/di/container";
 import { mapError } from "../../shared/errors/mapError";
-import { Building2, UserCheck, CheckCircle2, ArrowRight, ArrowLeft, FileText, Eye, EyeOff, Lock, Mail, User, ScrollText } from "lucide-react";
+import { Building2, UserCheck, CheckCircle2, ArrowRight, ArrowLeft, Eye, EyeOff, Lock, Mail, User, ScrollText } from "lucide-react";
 import TermsContent from "../components/TermsContent";
 
 type Step = "org" | "admin" | "confirm" | "terms";
@@ -70,7 +71,7 @@ export default function Onboarding() {
       <div className="pointer-events-none absolute bottom-1/4 right-[-20%] h-96 w-96 rounded-full bg-docid-secondary/10 blur-3xl" />
       <div className="docid-panel relative z-10 w-full max-w-lg p-8 shadow-2xl shadow-black/20">
         <div className="mb-8 flex flex-col items-center text-center">
-          <div className="mb-3 flex items-center gap-2"><FileText className="h-7 w-7 text-docid-primary-soft" /><h1 className="text-xl font-bold text-docid-primary-soft">DocID</h1></div>
+          <div className="mb-3 flex items-center gap-2"><img src={docidMark} alt="" width={32} height={32} className="h-8 w-8 select-none" draggable={false} /><h1 className="text-xl font-bold text-docid-primary-soft">DocID</h1></div>
           <p className="text-sm text-docid-muted">Criar nova organização</p>
         </div>
 
@@ -170,7 +171,7 @@ export default function Onboarding() {
                 checked={termsAccepted}
                 onChange={e => setTermsAccepted(e.target.checked)}
                 disabled={!hasScrolledToBottom}
-                className="h-4 w-4 rounded border-docid-border bg-docid-surface-low text-docid-primary focus:ring-docid-primary"
+                className="h-4 w-4 rounded border-docid-border bg-docid-surface-low text-docid-link focus:ring-docid-primary"
               />
               <label htmlFor="terms-checkbox" className={`text-sm ${!hasScrolledToBottom ? "text-docid-muted" : "text-docid-text"}`}>
                 Li e aceito os Termos e Condições de Uso do DocID
@@ -197,13 +198,13 @@ export default function Onboarding() {
 
 function StepDot({ active, done, label }: { active: boolean; done: boolean; label: string }) {
   let cls = "flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold transition ";
-  if (done) cls += "bg-docid-secondary text-white";
-  else if (active) cls += "border-2 border-docid-primary text-docid-primary";
+  if (done) cls += "bg-docid-secondary text-docid-on-secondary";
+  else if (active) cls += "border-2 border-docid-primary text-docid-link";
   else cls += "border border-docid-border text-docid-muted";
   return (
     <div className="flex flex-col items-center gap-1">
       <div className={cls}>{done ? <CheckCircle2 className="h-3.5 w-3.5" /> : active ? "•" : ""}</div>
-      <span className="text-[10px] text-docid-muted">{label}</span>
+      <span className="text-xs text-docid-muted">{label}</span>
     </div>
   );
 }

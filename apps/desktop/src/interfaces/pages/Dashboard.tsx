@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { plural } from "../../shared/helpers/plural";
+import { Link, useNavigate } from "react-router-dom";
 import {
   Fingerprint,
   FileText,
@@ -56,7 +57,7 @@ interface DocRow {
 
 const STATUS_LABELS: Record<string, string> = {
   draft: "Rascunho",
-  active: "Activo",
+  active: "Ativo",
   attached: "Anexado",
   cancelled: "Cancelado",
 };
@@ -143,8 +144,8 @@ export default function Dashboard() {
   const failDocs = stats?.documents.verificationFailures ?? 0;
 
   const quickActions = [
-    { label: "Novo identificador", icon: Fingerprint, to: "/identificadores", tone: "primary" },
-    { label: "Subir documento", icon: Upload, to: "/documentos", tone: "secondary" },
+    { label: "Novo identificador", icon: Fingerprint, to: "/identificadores?novo=1", tone: "primary" },
+    { label: "Anexar documento", icon: Upload, to: "/documentos?anexar=1", tone: "secondary" },
     { label: "Digitalizar", icon: Scan, to: "/digitalizar", tone: "tertiary" },
     { label: "Aprovações", icon: CheckCircle, to: "/aprovacoes", tone: "primary" },
   ];
@@ -164,9 +165,7 @@ export default function Dashboard() {
             >
               <Clock className="h-4 w-4" /> Atualizar
             </button>
-            <button className="docid-button-primary text-sm">
-              <Plus className="h-4 w-4" /> Novo
-            </button>
+            <NewMenu />
           </div>
         )}
       />
@@ -212,7 +211,7 @@ export default function Dashboard() {
               accent="text-docid-secondary"
             />
             <MetricCard
-              label="Identificadores activos"
+              label="Identificadores ativos"
               value={activeIdentifiers}
               icon={CheckCircle}
               accent={totalIdentifiers > 0 ? "text-docid-secondary" : "text-docid-muted"}
@@ -240,9 +239,9 @@ export default function Dashboard() {
                 <Link
                   key={action.label}
                   to={action.to}
-                  className="flex items-center gap-3 rounded-lg border border-docid-border bg-docid-surface-low px-4 py-3 text-sm font-medium text-docid-text transition hover:bg-docid-surface-high hover:text-docid-primary"
+                  className="flex items-center gap-3 rounded-lg border border-docid-border bg-docid-surface-low px-4 py-3 text-sm font-medium text-docid-text transition hover:bg-docid-surface-high hover:text-docid-link"
                 >
-                  <div className={`flex h-9 w-9 items-center justify-center rounded-lg bg-docid-surface-high ${action.tone === "primary" ? "text-docid-primary" : action.tone === "secondary" ? "text-docid-secondary" : action.tone === "tertiary" ? "text-docid-tertiary" : "text-docid-muted"}`}>
+                  <div className={`flex h-9 w-9 items-center justify-center rounded-lg bg-docid-surface-high ${action.tone === "primary" ? "text-docid-link" : action.tone === "secondary" ? "text-docid-secondary" : action.tone === "tertiary" ? "text-docid-tertiary" : "text-docid-muted"}`}>
                     <action.icon className="h-5 w-5" />
                   </div>
                   <span>{action.label}</span>
@@ -257,7 +256,7 @@ export default function Dashboard() {
             <div className="lg:col-span-2 docid-panel p-5">
               <div className="flex items-center justify-between mb-4">
                 <div>
-                  <h2 className="text-sm font-semibold uppercase tracking-wider text-docid-muted">Actividade (últimos 14 dias)</h2>
+                  <h2 className="text-sm font-semibold uppercase tracking-wider text-docid-muted">Atividade (últimos 14 dias)</h2>
                   <p className="text-xs text-docid-muted">Identificadores gerados e documentos associados por dia.</p>
                 </div>
                 <StatusChip tone={totalIdentifiers > 0 ? "success" : "neutral"}>
@@ -312,13 +311,13 @@ export default function Dashboard() {
                 </div>
                 <Link
                   to="/documentos"
-                  className="text-xs font-medium text-docid-primary hover:underline"
+                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-medium text-docid-link hover:underline"
                 >
-                  Ver todos <ArrowRight className="h-3.5 w-3.5 ml-1" />
+                  Ver todos <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               </div>
               {recentDocs.length === 0 ? (
-                <EmptyState>Nenhum documento recente.</EmptyState>
+                <EmptyState bare>Nenhum documento recente.</EmptyState>
               ) : (
                 <div className="space-y-2">
                   {recentDocs.map((d) => (
@@ -349,7 +348,7 @@ export default function Dashboard() {
                 {approvals.length > 0 && (
                   <Link
                     to="/aprovacoes"
-                    className="text-xs font-medium text-docid-primary hover:underline"
+                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-medium text-docid-link hover:underline"
                   >
                     Ver todas <ArrowRight className="h-3.5 w-3.5 ml-1" />
                   </Link>
@@ -428,7 +427,7 @@ export default function Dashboard() {
                 </span>
                 <button
                   onClick={() => setQueuePanelOpen(true)}
-                  className="text-xs font-medium text-docid-primary hover:underline"
+                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-medium text-docid-link hover:underline"
                 >
                   Ver fila <ArrowRight className="h-3.5 w-3.5 ml-1" />
                 </button>
@@ -444,10 +443,12 @@ export default function Dashboard() {
 interface ActivityPoint { date: string; identifiers: number; documents: number; }
 
 const CHART_HEIGHT = 140;
+// "2026-11-30" → "30/11", como se lê em Angola e em Portugal.
+const dayMonth = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
 function ActivityChart({ data }: { data: ActivityPoint[] }) {
   if (data.length === 0) {
-    return <p className="text-sm text-docid-muted">Sem dados de actividade.</p>;
+    return <p className="text-sm text-docid-muted">Sem dados de atividade.</p>;
   }
 
   const max = Math.max(1, ...data.map(d => Math.max(d.identifiers, d.documents)));
@@ -461,15 +462,15 @@ function ActivityChart({ data }: { data: ActivityPoint[] }) {
           const idH = Math.max(1, Math.round(d.identifiers * step));
           const docH = Math.max(1, Math.round(d.documents * step));
           const h = Math.max(idH, docH);
-          const key = d.date.slice(5);
+          const key = dayMonth(d.date);
           return (
             <div key={d.date} className="group relative flex flex-1 items-end justify-center gap-[2px]">
               <div className="flex items-end gap-[2px]">
-                <div className="w-[4px] rounded-sm bg-docid-secondary/80 transition-all group-hover:bg-docid-secondary" style={{ height: `${idH}px` }} title={`${key}: ${d.identifiers} identificador(es)`} />
-                <div className="w-[4px] rounded-sm bg-docid-primary-soft/80 transition-all group-hover:bg-docid-primary-soft" style={{ height: `${docH}px` }} title={`${key}: ${d.documents} documento(s)`} />
+                <div className="w-[4px] rounded-sm bg-docid-secondary/80 transition-all group-hover:bg-docid-secondary" style={{ height: `${idH}px` }} title={`${key}: ${plural(d.identifiers, "identificador", "identificadores")}`} />
+                <div className="w-[4px] rounded-sm bg-docid-primary-soft/80 transition-all group-hover:bg-docid-primary-soft" style={{ height: `${docH}px` }} title={`${key}: ${plural(d.documents, "documento", "documentos")}`} />
               </div>
               {d.identifiers + d.documents > 0 && (
-                <div className="pointer-events-none absolute -top-1 left-1/2 z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded bg-docid-surface-highest px-1.5 py-0.5 text-[10px] text-docid-text opacity-0 shadow transition-opacity group-hover:opacity-100">
+                <div className="pointer-events-none absolute -top-1 left-1/2 z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded bg-docid-surface-highest px-1.5 py-0.5 text-xs text-docid-text opacity-0 shadow transition-opacity group-hover:opacity-100">
                   {d.identifiers + d.documents}
                 </div>
               )}
@@ -480,7 +481,7 @@ function ActivityChart({ data }: { data: ActivityPoint[] }) {
       <div className="mt-1 flex gap-1">
         {data.map((d, i) => (
           <div key={d.date} className="flex-1 text-center">
-            {i % labelEvery === 0 ? <span className="text-[10px] text-docid-muted">{d.date.slice(5)}</span> : null}
+            {i % labelEvery === 0 ? <span className="text-xs tabular-nums text-docid-muted">{dayMonth(d.date)}</span> : null}
           </div>
         ))}
       </div>
@@ -488,6 +489,44 @@ function ActivityChart({ data }: { data: ActivityPoint[] }) {
         <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-docid-secondary/80" /> Identificadores</span>
         <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-docid-primary-soft/80" /> Documentos</span>
       </div>
+    </div>
+  );
+}
+
+// Botão "Novo" do Dashboard: as três coisas que se criam no DocID.
+const NEW_ITEMS = [
+  { label: "Gerar identificador", hint: "Número único para um documento", icon: Fingerprint, to: "/identificadores?novo=1" },
+  { label: "Anexar documento", hint: "PDF, Word ou imagem do computador", icon: Upload, to: "/documentos?anexar=1" },
+  { label: "Digitalizar", hint: "Do scanner ligado a este computador", icon: Scan, to: "/digitalizar" },
+];
+
+function NewMenu() {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
+  }, [open]);
+  return (
+    <div ref={ref} className="relative">
+      <button type="button" onClick={() => setOpen(o => !o)} aria-haspopup="menu" aria-expanded={open} data-testid="dashboard-new" className="docid-button-primary text-sm">
+        <Plus className="h-4 w-4" /> Novo
+      </button>
+      {open && (
+        <div role="menu" className="absolute right-0 top-full z-40 mt-2 w-72 rounded-xl border border-docid-border bg-docid-surface p-1.5 shadow-xl shadow-black/20">
+          {NEW_ITEMS.map(item => (
+            <button key={item.to} type="button" role="menuitem" onClick={() => { setOpen(false); navigate(item.to); }} className="flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left transition hover:bg-docid-surface-high focus-visible:bg-docid-surface-high focus-visible:outline-none">
+              <item.icon className="mt-0.5 h-4 w-4 shrink-0 text-docid-link" />
+              <span><span className="block text-sm font-medium text-docid-text">{item.label}</span><span className="block text-xs text-docid-muted">{item.hint}</span></span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

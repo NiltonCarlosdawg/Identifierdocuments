@@ -13,7 +13,7 @@ const TONE = {
 export function ValidityBadge({ validUntil }: { validUntil?: string | null }) {
   if (!validUntil) return null;
   const v = validityLabel(validUntil);
-  return <span className={`shrink-0 rounded-full px-1.5 text-[10px] ${TONE[v.tone]}`} data-testid="validity-badge" data-tone={v.tone}>{v.text}</span>;
+  return <span className={`shrink-0 rounded-full px-1.5 text-xs ${TONE[v.tone]}`} data-testid="validity-badge" data-tone={v.tone}>{v.text}</span>;
 }
 
 interface Suggestion { value: string; quote: string; currency?: "AOA" | "USD" | "EUR" }
@@ -23,7 +23,7 @@ interface SuggestResponse { suggestions: Suggestions; source: "ai" | "rules" | "
 /** A frase do documento de onde veio a sugestão (para a pessoa confirmar). */
 function Hint({ s }: { s?: Suggestion }) {
   if (!s) return null;
-  return <span className="mt-1 block truncate text-[10px] font-normal text-docid-secondary" title={s.quote} data-testid="fields-hint">Sugerido de: «{s.quote}»</span>;
+  return <span className="mt-1 block truncate text-xs font-normal text-docid-secondary" title={s.quote} data-testid="fields-hint">Sugerido de: «{s.quote}»</span>;
 }
 
 /**

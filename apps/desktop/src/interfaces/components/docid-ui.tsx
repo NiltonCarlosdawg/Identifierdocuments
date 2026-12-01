@@ -1,5 +1,5 @@
-import type { ComponentType, ReactNode } from "react";
-import { X, WifiOff } from "lucide-react";
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { X, WifiOff, AlertTriangle } from "lucide-react";
 
 export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
   return (
@@ -23,16 +23,50 @@ export function MetricCard({ label, value, icon: Icon, accent = "text-docid-prim
   );
 }
 
+// Separadores de uma página (um só estilo em toda a app): sublinhado no activo, contador opcional.
+export interface TabItem<T extends string> { value: T; label: ReactNode; count?: number; countTone?: "neutral" | "warning" | "error"; icon?: ComponentType<{ className?: string }> }
+export function Tabs<T extends string>({ value, onChange, items, label, className = "" }: { value: T; onChange: (v: T) => void; items: TabItem<T>[]; label: string; className?: string }) {
+  const countCls = { neutral: "bg-docid-surface-high text-docid-text", warning: "bg-docid-tertiary text-docid-on-tertiary", error: "bg-docid-error text-docid-on-error" };
+  return (
+    <div role="tablist" aria-label={label} className={`flex flex-wrap gap-1 border-b border-docid-border ${className}`}>
+      {items.map(item => {
+        const active = item.value === value;
+        return (
+          <button key={item.value} type="button" role="tab" aria-selected={active} onClick={() => onChange(item.value)}
+            className={`-mb-px inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition ${active ? "border-docid-primary text-docid-link" : "border-transparent text-docid-muted hover:text-docid-text"}`}>
+            {item.icon && <item.icon className="h-4 w-4" />}
+            {item.label}
+            {item.count !== undefined && item.count > 0 && <span className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold tabular-nums ${countCls[item.countTone ?? "neutral"]}`}>{item.count}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function StatusChip({ children, tone = "neutral" }: { children: ReactNode; tone?: "success" | "warning" | "error" | "info" | "neutral" }) {
   const tones = { success: "border-docid-secondary/30 bg-docid-secondary/10 text-docid-secondary", warning: "border-docid-tertiary/30 bg-docid-tertiary/10 text-docid-tertiary", error: "border-docid-error/30 bg-docid-error/10 text-docid-error", info: "border-docid-primary-soft/30 bg-docid-primary/15 text-docid-primary-soft", neutral: "border-docid-border bg-docid-surface-high text-docid-muted" };
   return <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${tones[tone]}`}>{children}</span>;
 }
 
-export function EmptyState({ children }: { children: ReactNode }) {
-  return <div className="docid-panel flex min-h-40 items-center justify-center p-8 text-center text-sm text-docid-muted">{children}</div>;
+/** Estado vazio. `bare` dentro de um painel que já tem moldura (evita cartão dentro de cartão). */
+export function EmptyState({ children, bare = false }: { children: ReactNode; bare?: boolean }) {
+  return <div className={`flex min-h-40 items-center justify-center p-8 text-center text-sm text-docid-muted ${bare ? "rounded-lg bg-docid-surface-low" : "docid-panel"}`}>{children}</div>;
 }
 
+const modalStack: object[] = [];
+
 export function Modal({ title, children, footer, onClose, maxWidth = "max-w-2xl" }: { title: string; children: ReactNode; footer?: ReactNode; onClose: () => void; maxWidth?: string }) {
+  // Esc fecha a janela de cima (uma confirmação aberta sobre outra janela fecha só a confirmação).
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    const token = {};
+    modalStack.push(token);
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && modalStack[modalStack.length - 1] === token) closeRef.current(); };
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("keydown", onKey); modalStack.splice(modalStack.indexOf(token), 1); };
+  }, []);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6 backdrop-blur-sm" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div role="dialog" aria-modal="true" aria-label={title} className={`docid-panel max-h-[90vh] w-full overflow-hidden ${maxWidth}`}>
@@ -53,7 +87,7 @@ export function Pagination({ totalLabel }: { totalLabel: string }) {
 
 export function OfflineNotice({ cachedAt, onRetry }: { cachedAt: string | null; onRetry: () => void }) {
   return (
-    <div className="mb-4 flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-500">
+    <div className="mb-4 flex items-center gap-2 rounded-lg border border-docid-tertiary/30 bg-docid-tertiary/10 px-4 py-3 text-sm text-docid-tertiary">
       <WifiOff className="h-4 w-4 shrink-0" />
       <span>
         Sem ligação ao servidor — a mostrar dados guardados
@@ -61,5 +95,42 @@ export function OfflineNotice({ cachedAt, onRetry }: { cachedAt: string | null; 
       </span>
       <button onClick={onRetry} className="ml-auto shrink-0 underline">Tentar novamente</button>
     </div>
+  );
+}
+
+// Confirmação antes de ações que não se desfazem (substitui o confirm() do browser).
+// Uso: if (!(await askConfirm({ title, message, confirmLabel, danger: true }))) return;
+export interface ConfirmOptions { title: string; message: ReactNode; confirmLabel: string; cancelLabel?: string; danger?: boolean }
+type PendingConfirm = ConfirmOptions & { resolve: (ok: boolean) => void };
+let showConfirm: ((c: PendingConfirm) => void) | null = null;
+
+export function askConfirm(options: ConfirmOptions): Promise<boolean> {
+  return new Promise(resolve => {
+    if (!showConfirm) { resolve(window.confirm(typeof options.message === "string" ? options.message : options.title)); return; }
+    showConfirm({ ...options, resolve });
+  });
+}
+
+/** Montado uma vez (Layout): mostra os pedidos de askConfirm. */
+export function ConfirmHost() {
+  const [pending, setPending] = useState<PendingConfirm | null>(null);
+  useEffect(() => { showConfirm = setPending; return () => { showConfirm = null; }; }, []);
+  if (!pending) return null;
+  const close = (ok: boolean) => { pending.resolve(ok); setPending(null); };
+  return (
+    <Modal
+      title={pending.title}
+      onClose={() => close(false)}
+      maxWidth="max-w-md"
+      footer={<>
+        <button type="button" onClick={() => close(false)} className="docid-button-secondary">{pending.cancelLabel ?? "Voltar"}</button>
+        <button type="button" autoFocus onClick={() => close(true)} data-testid="confirm-accept" className={pending.danger ? "docid-button-primary bg-docid-error text-docid-on-error" : "docid-button-primary"}>{pending.confirmLabel}</button>
+      </>}
+    >
+      <div className="flex gap-3 text-sm text-docid-text">
+        {pending.danger && <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-docid-error" />}
+        <div className="space-y-2 leading-relaxed">{pending.message}</div>
+      </div>
+    </Modal>
   );
 }

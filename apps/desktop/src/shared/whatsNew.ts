@@ -1,7 +1,7 @@
 /**
- * Janela "Novidades": que notas mostrar depois de uma actualização.
+ * Janela "Novidades": que notas mostrar depois de uma atualização.
  * A última versão vista fica no próprio aparelho (localStorage do WebView, que sobrevive às
- * actualizações da app).
+ * atualizações da app).
  */
 import { CHANGELOG, type ReleaseNotes } from "../content/changelog";
 
@@ -19,9 +19,9 @@ export function compareVersions(a: string, b: string): number {
 
 /**
  * Notas a mostrar, da mais recente para a mais antiga:
- *  - nunca viu nenhuma versão (primeira vez com esta janela) → só as da versão actual;
- *  - já viu a actual (ou uma mais recente) → nada;
- *  - senão → todas as versões depois da última vista, até à actual (quem salta versões vê tudo).
+ *  - nunca viu nenhuma versão (primeira vez com esta janela) → só as da versão atual;
+ *  - já viu a atual (ou uma mais recente) → nada;
+ *  - senão → todas as versões depois da última vista, até à atual (quem salta versões vê tudo).
  */
 export function notesToShow(lastSeen: string | null, current: string, changelog: ReleaseNotes[] = CHANGELOG): ReleaseNotes[] {
   if (lastSeen && compareVersions(lastSeen, current) >= 0) return [];

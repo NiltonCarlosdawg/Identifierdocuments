@@ -18,7 +18,7 @@ const authRepo: IAuthRepository = {
 
 const getBaseUrl = () => useAppConfigStore.getState().apiBaseUrl;
 
-export const sync = new TauriSyncAdapter();
+export const sync = new TauriSyncAdapter(getBaseUrl);
 export const api = new HttpApiClient(authRepo, getBaseUrl, sync);
 export { offlineCache } from "../storage/OfflineCache";
 export const scanner = new TauriScannerAdapter();

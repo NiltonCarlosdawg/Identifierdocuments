@@ -135,7 +135,7 @@ export const useWatcherStore = create<WatcherState>((set, get) => ({
         return "queued";
       }
     } catch (err: any) {
-      const message = mapError(err, "Não foi possível anexar o ficheiro detectado.");
+      const message = mapError(err, "Não foi possível anexar o ficheiro detetado.");
       set({ error: message });
       throw err;
     }

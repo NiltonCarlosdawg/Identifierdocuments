@@ -51,7 +51,7 @@ test("sugerir os campos a partir do texto do documento e ligar o assistente de I
 
   // Configurações → Organização: o administrador liga o assistente de IA (fica guardado).
   await page.goto("/configuracoes");
-  await page.getByRole("button", { name: "Organização" }).click();
+  await page.getByRole("tab", { name: "Organização" }).click();
   const box = page.getByTestId("ai-document-text");
   await expect(box).toBeEnabled(); // já leu o estado da organização
   await expect(box).not.toBeChecked();

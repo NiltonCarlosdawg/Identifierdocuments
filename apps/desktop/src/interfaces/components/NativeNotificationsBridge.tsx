@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { plural } from "../../shared/helpers/plural";
 import { listen } from "@tauri-apps/api/event";
 import { api } from "../../infrastructure/di/container";
 import { useAppConfigStore } from "../stores/configStore";
@@ -55,7 +56,7 @@ export default function NativeNotificationsBridge() {
         useWriteQueueStore.getState().refresh().catch(() => {});
         const n = payload?.uploaded ?? 0;
         if (n > 0) {
-          void notifyNative(prefs(), "sync_complete", "Sincronização concluída", `${n} documentos enviados para o servidor.`);
+          void notifyNative(prefs(), "sync_complete", "Sincronização concluída", `${plural(n, "documento enviado", "documentos enviados")} para o servidor.`);
         }
       });
 
@@ -96,7 +97,7 @@ export default function NativeNotificationsBridge() {
 
       await add("watcher:file_detected", () => {
         useWatcherStore.getState().bumpDetected();
-        void notifyNative(prefs(), "watcher_detected", "Documento detectado", "Ficheiro novo na pasta vigiada.");
+        void notifyNative(prefs(), "watcher_detected", "Documento detetado", "Ficheiro novo na pasta vigiada.");
       });
 
       await add<{ identifier?: string }>("watcher:identifier_found", (payload) => {

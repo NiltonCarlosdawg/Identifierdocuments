@@ -29,7 +29,7 @@ interface Props {
 
 const STATUS_TONE = (s: string) => (s === "active" || s === "attached" ? "success" : s === "cancelled" ? "error" : "neutral");
 
-/** Painel lateral com a pré-visualização, as acções e os separadores do documento seleccionado. */
+/** Painel lateral com a pré-visualização, as ações e os separadores do documento selecionado. */
 export default function DocumentPanel({ row, onClose, onChanged, onOpen }: Props) {
   const user = useAuthStore(s => s.user);
   const isTauri = sync.isAvailable();
@@ -167,7 +167,7 @@ export default function DocumentPanel({ row, onClose, onChanged, onOpen }: Props
     ["anexos", "Anexos", attachments.length || null],
     ["partilhas", "Partilhas", null],
     ["pedidos", "Pedidos", null],
-    ["actividade", "Actividade", null],
+    ["actividade", "Atividade", null],
   ];
 
   return (
@@ -179,7 +179,7 @@ export default function DocumentPanel({ row, onClose, onChanged, onOpen }: Props
             {row.identifier?.categoryName && <span className="text-[11px] font-semibold uppercase tracking-wide text-docid-primary-soft">{row.identifier.categoryName}</span>}
             <StatusChip tone={STATUS_TONE(row.status)}>{friendlyStatus(row.status)}</StatusChip>
             {offline !== null && (
-              <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${offline ? "bg-docid-secondary/10 text-docid-secondary" : "bg-docid-surface-high text-docid-muted"}`}>
+              <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${offline ? "bg-docid-secondary/10 text-docid-secondary" : "bg-docid-surface-high text-docid-muted"}`}>
                 {offline ? "Disponível offline" : "Só online"}
               </span>
             )}
@@ -193,7 +193,7 @@ export default function DocumentPanel({ row, onClose, onChanged, onOpen }: Props
           </button>
         )}
 
-        {/* Acções: as duas principais à vista, o resto em "Mais". */}
+        {/* Ações: as duas principais à vista, o resto em "Mais". */}
         <div className="mt-4 flex items-center gap-2">
           {needsAccess ? (
             <button onClick={() => setShowRequestAccess(true)} className="docid-button-primary"><Lock className="h-4 w-4" /> Pedir acesso</button>
@@ -204,7 +204,7 @@ export default function DocumentPanel({ row, onClose, onChanged, onOpen }: Props
           )}
           <button onClick={() => setShowShare(true)} className="docid-button-secondary" data-testid="document-share"><Share2 className="h-4 w-4" /> Partilhar</button>
           <div className="relative ml-auto" ref={menuRef}>
-            <button onClick={() => setMenuOpen(o => !o)} aria-haspopup="menu" aria-expanded={menuOpen} className="docid-button-secondary px-2.5" title="Mais acções" data-testid="document-more">
+            <button onClick={() => setMenuOpen(o => !o)} aria-haspopup="menu" aria-expanded={menuOpen} className="docid-button-secondary px-2.5" title="Mais ações" data-testid="document-more">
               <MoreHorizontal className="h-4 w-4" />
             </button>
             {menuOpen && (
@@ -228,7 +228,7 @@ export default function DocumentPanel({ row, onClose, onChanged, onOpen }: Props
         {tabs.map(([key, label, count]) => (
           <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)} data-testid={`document-tab-${key}`}
             className={`relative shrink-0 px-2.5 py-2.5 text-xs font-medium transition ${tab === key ? "text-docid-text" : "text-docid-muted hover:text-docid-text"}`}>
-            {label}{count ? <span className="ml-1 rounded-full bg-docid-surface-high px-1.5 text-[10px]">{count}</span> : null}
+            {label}{count ? <span className="ml-1 rounded-full bg-docid-surface-high px-1.5 text-xs">{count}</span> : null}
             {tab === key && <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-docid-primary" />}
           </button>
         ))}
@@ -248,7 +248,7 @@ export default function DocumentPanel({ row, onClose, onChanged, onOpen }: Props
               <Field label="Categoria">{row.identifier?.categoryName || "—"}</Field>
               <Field label="Carregado por">{row.uploadedBy || "—"}</Field>
               <Field label="Data">{new Date(row.createdAt).toLocaleString("pt-AO")}</Field>
-              <Field label="Visibilidade">{row.identifier?.visibility === "sector_only" ? "Só o sector" : "Toda a organização"}</Field>
+              <Field label="Visibilidade">{row.identifier?.visibility === "sector_only" ? "Só o setor" : "Toda a organização"}</Field>
               {row.sharedWithMe && <Field label="Acesso">Partilhado consigo</Field>}
             </dl>
             {identCode && !needsAccess && row.identifier && (
@@ -265,7 +265,7 @@ export default function DocumentPanel({ row, onClose, onChanged, onOpen }: Props
         {tab === "versoes" && (
           <ListSection empty="Só existe a versão original." items={versions.map(v => ({
             key: v.id,
-            title: <>Versão {v.version}{v.isCurrent && <span className="ml-2 text-docid-secondary">actual</span>}</>,
+            title: <>Versão {v.version}{v.isCurrent && <span className="ml-2 text-docid-secondary">atual</span>}</>,
             sub: `${v.filename} · ${new Date(v.createdAt).toLocaleString("pt-AO")}${v.uploadedBy ? ` · ${v.uploadedBy}` : ""}`,
             action: (
               <button title="Descarregar esta versão" className="rounded p-1 text-docid-muted hover:bg-docid-surface-high hover:text-docid-text"
@@ -292,7 +292,7 @@ export default function DocumentPanel({ row, onClose, onChanged, onOpen }: Props
 
         {tab === "partilhas" && identCode && (
           <div className="space-y-3">
-            <button onClick={() => setShowShare(true)} className="docid-button-secondary text-xs"><Share2 className="h-3.5 w-3.5" /> Partilhar com um sector ou pessoa</button>
+            <button onClick={() => setShowShare(true)} className="docid-button-secondary text-xs"><Share2 className="h-3.5 w-3.5" /> Partilhar com um setor ou pessoa</button>
             <DocumentSharesPanel key={sharesKey} identifier={identCode} onChanged={onChanged} />
           </div>
         )}
@@ -408,7 +408,7 @@ function ActivityList({ documentId, identifierId }: { documentId: string; identi
   useEffect(() => {
     let cancelled = false;
     setEvents(null); setError("");
-    // Algumas acções ficam registadas no documento e outras no identificador: juntar as duas.
+    // Algumas ações ficam registadas no documento e outras no identificador: juntar as duas.
     const ids = [documentId, identifierId].filter(Boolean) as string[];
     Promise.all(ids.map(id => api.get<{ data: ActivityEvent[] }>(`/audit?resourceId=${encodeURIComponent(id)}&limit=50`).then(r => r.data || [])))
       .then(lists => {
@@ -417,19 +417,19 @@ function ActivityList({ documentId, identifierId }: { documentId: string; identi
         setEvents(lists.flat().filter(e => (seen.has(e.id) ? false : (seen.add(e.id), true)))
           .sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
       })
-      .catch(err => { if (!cancelled) setError(mapError(err, "Não foi possível carregar a actividade.")); });
+      .catch(err => { if (!cancelled) setError(mapError(err, "Não foi possível carregar a atividade.")); });
     return () => { cancelled = true; };
   }, [documentId, identifierId]);
 
   if (error) return <p className="text-sm text-docid-muted">{error}</p>;
   if (!events) return <p className="text-sm text-docid-muted">A carregar...</p>;
-  if (events.length === 0) return <p className="text-sm text-docid-muted">Sem actividade registada que possa ver.</p>;
+  if (events.length === 0) return <p className="text-sm text-docid-muted">Sem atividade registada que possa ver.</p>;
   return (
     <ol className="relative space-y-4 border-l border-docid-border pl-4" data-testid="document-activity">
       {events.map(e => (
         <li key={e.id}>
           <span className="absolute -left-[5px] mt-1.5 h-2.5 w-2.5 rounded-full border-2 border-docid-surface bg-docid-primary" />
-          <p className="text-sm text-docid-text">{ACTIVITY_LABELS[e.action] ?? "Acção registada"}</p>
+          <p className="text-sm text-docid-text">{ACTIVITY_LABELS[e.action] ?? "Ação registada"}</p>
           <p className="text-[11px] text-docid-muted">{e.userName || "Sistema"} · {new Date(e.createdAt).toLocaleString("pt-AO")}</p>
         </li>
       ))}

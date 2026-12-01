@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { api } from "../../infrastructure/di/container";
-import { PageHeader, Modal, StatusChip, EmptyState, OfflineNotice } from "../components/docid-ui";
+import { PageHeader, Modal, StatusChip, EmptyState, OfflineNotice, askConfirm } from "../components/docid-ui";
 import { useOfflineCache } from "../hooks/useOfflineCache";
 import { mapError, friendlyRole } from "../../shared/errors/mapError";
 import { Plus, Trash2, Shield, RefreshCw, Users } from "lucide-react";
@@ -12,7 +12,7 @@ export const PERMISSION_ACTIONS = ["read", "create", "approve", "generate", "man
 export const PERMISSION_CATALOG: Permission[] = PERMISSION_RESOURCES.flatMap(resource => PERMISSION_ACTIONS.map(action => ({ resource, action })));
 
 const RESOURCE_LABELS: Record<string, string> = {
-  documents: "Documentos", identifiers: "Identificadores", sectors: "Sectores",
+  documents: "Documentos", identifiers: "Identificadores", sectors: "Setores",
   users: "Utilizadores", audit: "Auditoria", roles: "Funções de acesso",
 };
 const ACTION_LABELS: Record<string, string> = {
@@ -58,7 +58,7 @@ export default function Roles() {
   });
 
   const handleDelete = async (role: RoleRow) => {
-    if (!confirm(`Tem a certeza que deseja remover a função de acesso «${friendlyRole(role.name)}»?`)) return;
+    if (!(await askConfirm({ title: "Remover função de acesso?", message: `A função «${friendlyRole(role.name)}» deixa de existir. Quem a tinha perde as permissões que ela dava.`, confirmLabel: "Remover função", danger: true }))) return;
     setActionError("");
     setBusyId(role.id);
     try {
@@ -75,7 +75,7 @@ export default function Roles() {
     <div className="space-y-6">
       <PageHeader title="Funções de acesso e permissões" description="Gerir as funções de acesso da organização e o que cada uma pode fazer" actions={
         <div className="flex gap-2">
-          <button onClick={refresh} disabled={loading} className="docid-button-secondary"><RefreshCw className="h-4 w-4" /> Actualizar</button>
+          <button onClick={refresh} disabled={loading} className="docid-button-secondary"><RefreshCw className="h-4 w-4" /> Atualizar</button>
           <button onClick={() => setShowCreate(true)} className="docid-button-primary"><Plus className="h-4 w-4" /> Criar função de acesso</button>
         </div>
       } />
@@ -90,7 +90,7 @@ export default function Roles() {
           <EmptyState>Nenhuma função de acesso encontrada.</EmptyState>
         ) : (
           <table className="docid-table">
-            <thead><tr><th>Nome</th><th>Tipo</th><th>O que pode fazer</th><th className="text-right">Acções</th></tr></thead>
+            <thead><tr><th>Nome</th><th>Tipo</th><th>O que pode fazer</th><th className="text-right">Ações</th></tr></thead>
             <tbody>
               {roles.map(role => (
                 <tr key={role.id}>
@@ -168,7 +168,7 @@ function PermissionsModal({ role, onClose, onDone }: { role: RoleRow; onClose: (
     <Modal title={`O que pode fazer — ${friendlyRole(role.name)}`} onClose={onClose} footer={<><button onClick={onClose} className="docid-button-secondary">Cancelar</button><button onClick={handleSave} disabled={loading} className="docid-button-primary">{loading ? "A guardar..." : "Guardar"}</button></>}>
       <div className="space-y-4">
         {error && <div className="rounded-lg border border-docid-error/30 bg-docid-error/10 p-3 text-sm text-docid-error">{error}</div>}
-        <p className="text-xs text-docid-muted">Seleccione o que esta função de acesso pode fazer. As funções predefinidas não podem ser alteradas.</p>
+        <p className="text-xs text-docid-muted">Selecione o que esta função de acesso pode fazer. As funções predefinidas não podem ser alteradas.</p>
         <div className="space-y-3">
           {PERMISSION_RESOURCES.map(resource => (
             <div key={resource} className="rounded-lg border border-docid-border p-3">
@@ -176,7 +176,7 @@ function PermissionsModal({ role, onClose, onDone }: { role: RoleRow; onClose: (
               <div className="flex flex-wrap gap-x-5 gap-y-2">
                 {PERMISSION_ACTIONS.map(action => (
                   <label key={action} className="flex items-center gap-2 text-sm text-docid-text">
-                    <input type="checkbox" checked={has(resource, action)} onChange={() => toggle(resource, action)} className="rounded border-docid-border bg-docid-surface-low text-docid-primary focus:ring-docid-primary" />
+                    <input type="checkbox" checked={has(resource, action)} onChange={() => toggle(resource, action)} className="rounded border-docid-border bg-docid-surface-low text-docid-link focus:ring-docid-primary" />
                     {ACTION_LABELS[action] ?? "Consultar"}
                   </label>
                 ))}
@@ -217,7 +217,7 @@ function RoleUsersModal({ role, onClose }: { role: RoleRow; onClose: () => void 
                   <p className="truncate text-sm font-medium text-docid-text">{u.fullName} <span className="text-xs font-normal text-docid-muted">{u.email}</span></p>
                   <p className="text-xs text-docid-muted">{u.sectorName || "—"}{u.grantedAt ? ` · desde ${new Date(u.grantedAt).toLocaleDateString("pt-AO")}` : ""}</p>
                 </div>
-                <StatusChip tone={u.isActive ? "success" : "error"}>{u.isActive ? "Activo" : "Inactivo"}</StatusChip>
+                <StatusChip tone={u.isActive ? "success" : "error"}>{u.isActive ? "Ativo" : "Inativo"}</StatusChip>
               </div>
             ))}
           </div>

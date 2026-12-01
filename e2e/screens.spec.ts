@@ -57,19 +57,19 @@ test.describe("Ecrãs da aplicação", () => {
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByText("Ações rápidas")).toBeVisible();
 
-    for (const label of ["Identificadores", "Documentos", "Aprovações", "Sectores", "Utilizadores", "Auditoria", "Configurações"]) {
+    for (const label of ["Identificadores", "Documentos", "Aprovações", "Setores", "Utilizadores", "Auditoria", "Configurações"]) {
       await page.getByRole("link", { name: label }).click();
-      await expect(page).toHaveURL(new RegExp(label === "Identificadores" ? "identificadores" : label === "Documentos" ? "documentos" : label === "Aprovações" ? "aprovacoes" : label === "Sectores" ? "sectores" : label === "Utilizadores" ? "utilizadores" : label === "Auditoria" ? "auditoria" : "configuracoes"));
+      await expect(page).toHaveURL(new RegExp(label === "Identificadores" ? "identificadores" : label === "Documentos" ? "documentos" : label === "Aprovações" ? "aprovacoes" : label === "Setores" ? "sectores" : label === "Utilizadores" ? "utilizadores" : label === "Auditoria" ? "auditoria" : "configuracoes"));
     }
 
     await page.getByRole("link", { name: "Configurações" }).click();
-    await page.getByRole("button", { name: "Organização" }).click();
+    await page.getByRole("tab", { name: "Organização" }).click();
     await expect(page.getByTestId("license-details")).toBeVisible();
     await expect(page.getByTestId("license-details")).toContainText(/DOCID-\d{4}-/);
 
     await page.getByRole("link", { name: "Identificadores" }).click();
     await page.getByRole("button", { name: /Gerar identificador/ }).click();
-    await page.getByRole("button", { name: /Seleccionar categoria/ }).click();
+    await page.getByRole("button", { name: /Selecionar categoria/ }).click();
     await page.getByPlaceholder("Pesquisar por nome ou grupo...").fill("Proposta");
     await page.getByRole("button", { name: /Proposta Comercial/ }).click();
     await page.getByRole("button", { name: "Gerar", exact: true }).click();

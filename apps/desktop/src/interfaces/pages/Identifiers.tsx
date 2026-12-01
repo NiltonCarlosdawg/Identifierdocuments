@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef } from "react";
+import { plural } from "../../shared/helpers/plural";
+import { useSearchParams } from "react-router-dom";
 import { api, sync } from "../../infrastructure/di/container";
 import { useGenerateIdentifier } from "../hooks/useGenerateIdentifier";
 import { usePendingIdentifiers, conflictLabel } from "../hooks/usePendingIdentifiers";
@@ -6,7 +8,7 @@ import { useOfflineCache } from "../hooks/useOfflineCache";
 import { mapError, friendlyStatus, friendlyMessage } from "../../shared/errors/mapError";
 import { useAuthStore } from "../stores/authStore";
 import { QrAuthenticity } from "../components/QrAuthenticity";
-import { PageHeader, Modal, StatusChip, EmptyState, OfflineNotice } from "../components/docid-ui";
+import { PageHeader, Modal, StatusChip, EmptyState, OfflineNotice, askConfirm, Tabs } from "../components/docid-ui";
 import { Fingerprint, Plus, Copy, Ban, Search, WifiOff, RefreshCw, AlertTriangle, Trash2, RotateCcw, Clock, Smartphone, Lock, Globe, Monitor, FileText, ChevronDown } from "lucide-react";
 
 interface Category { id: string; name: string; group: string; prefix: string; requiresSequential: boolean; }
@@ -51,6 +53,13 @@ export default function Identifiers() {
   const [selected, setSelected] = useState<IdentifierRow | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [search, setSearch] = useState("");
+  // ?novo=1 (Dashboard → Novo → Gerar identificador) abre logo a janela de gerar.
+  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    if (searchParams.get("novo") !== "1") return;
+    setShowGenerate(true);
+    const next = new URLSearchParams(searchParams); next.delete("novo"); setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   const { items: pendingItems, loading: pendingLoading, error: pendingError, refresh: refreshPending, retryItem, deleteItem, pendingCount, conflictCount, failedCount } = usePendingIdentifiers();
   const pendingTotal = pendingCount + conflictCount + failedCount;
@@ -105,23 +114,16 @@ export default function Identifiers() {
       {error && <div className="rounded-lg border border-docid-error/30 bg-docid-error/10 px-4 py-3 text-sm text-docid-error">{error}</div>}
       {isStale && <OfflineNotice cachedAt={cachedAt} onRetry={refresh} />}
 
-      {/* View tabs */}
-      <div className="mb-4 flex gap-1 border-b border-docid-border">
-        <button onClick={() => setView("server")} className={`px-4 py-2.5 text-sm font-medium transition border-b-2 -mb-px ${view === "server" ? "border-docid-primary text-docid-primary-soft" : "border-transparent text-docid-muted hover:text-docid-text"}`}>
-          Servidor
-          <span className="ml-2 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-docid-surface-high px-1.5 text-[10px] font-bold text-docid-text">{meta.total}</span>
-        </button>
-        <button onClick={() => setView("pending")} className={`relative px-4 py-2.5 text-sm font-medium transition border-b-2 -mb-px ${view === "pending" ? "border-docid-primary text-docid-primary-soft" : "border-transparent text-docid-muted hover:text-docid-text"}`}>
-          Pendentes
-          {pendingTotal > 0 && <span className="ml-2 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-500 px-1.5 text-[10px] font-bold text-white">{pendingTotal}</span>}
-        </button>
-      </div>
+      <Tabs label="Vista dos identificadores" className="mb-4" value={view} onChange={setView} items={[
+        { value: "server", label: "Sincronizados", count: meta.total },
+        { value: "pending", label: "Por sincronizar", count: pendingTotal, countTone: "warning" },
+      ]} />
 
       {view === "server" ? (
         <>
           <div className="mb-4 flex flex-wrap items-center gap-3">
             <div className="relative flex-1 max-w-xs"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-docid-outline" /><input value={search} onChange={e => setSearch(e.target.value)} className="docid-input w-full pl-9" placeholder="Pesquisar identificador..." /></div>
-            <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)} className="docid-input w-40"><option value="">Todos os estados</option><option value="active">Activo</option><option value="attached">Associado</option><option value="cancelled">Cancelado</option><option value="draft">Rascunho</option></select>
+            <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)} className="docid-input w-40"><option value="">Todos os estados</option><option value="active">Ativo</option><option value="attached">Associado</option><option value="cancelled">Cancelado</option><option value="draft">Rascunho</option></select>
             <select value={filterOrigin} onChange={e => setFilterOrigin(e.target.value)} className="docid-input w-40"><option value="">Todas as origens</option><option value="digital">Digital</option><option value="physical">Físico</option></select>
           </div>
 
@@ -141,7 +143,7 @@ export default function Identifiers() {
                       <th>Categoria</th>
                       <th className="w-32">Estado</th>
                       <th className="w-24">Origem</th>
-                      <th className="w-32">Sector</th>
+                      <th className="w-32">Setor</th>
                       <th className="w-32">Criado em</th>
                       <th className="w-24 text-right"></th>
                     </tr>
@@ -149,7 +151,7 @@ export default function Identifiers() {
                   <tbody>
                     {filteredRows.map(row => (
                       <tr key={row.id} className="cursor-pointer hover:bg-docid-surface-high transition-colors" onClick={() => setSelected(row)}>
-                        <td className="font-mono text-xs font-medium text-docid-text">{row.identifier}{row.restricted && <span className="ml-2 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-docid-tertiary/10 px-1 text-[10px] font-bold text-docid-tertiary" title="Restrito"><Lock className="h-2.5 w-2.5" /></span>}</td>
+                        <td className="font-mono text-xs font-medium text-docid-text">{row.identifier}{row.restricted && <span className="ml-2 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-docid-tertiary/10 px-1 text-[11px] font-bold text-docid-tertiary" title="Restrito"><Lock className="h-2.5 w-2.5" /></span>}</td>
                         <td className="text-xs text-docid-text">{row.category?.name || "Categoria"}</td>
                         <td><StatusChip tone={STATUS_TONES[row.status] ?? "neutral"}>{friendlyStatus(row.status)}</StatusChip></td>
                         <td className="text-xs">{row.origin === "digital" ? <span className="inline-flex items-center gap-1.5"><Monitor className="h-3.5 w-3.5 text-docid-muted" /> Digital</span> : <span className="inline-flex items-center gap-1.5"><FileText className="h-3.5 w-3.5 text-docid-muted" /> Físico</span>}</td>
@@ -161,7 +163,7 @@ export default function Identifiers() {
                   </tbody>
                 </table>
                 <div className="mt-4 flex items-center justify-between border-t border-docid-border px-4 py-3 text-sm text-docid-muted">
-                  <span>{meta.total} identificadores</span>
+                  <span>{plural(meta.total, "identificador", "identificadores")}</span>
                 </div>
               </>
             )}
@@ -210,7 +212,7 @@ function PendingPanel({ items, loading, error, onRefresh, onRetry, onDelete, pen
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm("Tem a certeza? Este identificador será removido deste dispositivo. Se ainda não foi sincronizado, não poderá ser recuperado.")) return;
+    if (!(await askConfirm({ title: "Remover deste computador?", message: "O identificador é removido deste computador. Se ainda não foi sincronizado, não pode ser recuperado.", confirmLabel: "Remover identificador", danger: true }))) return;
     setDeleting(id);
     try { await onDelete(id); } finally { setDeleting(null); }
   };
@@ -233,7 +235,7 @@ function PendingPanel({ items, loading, error, onRefresh, onRetry, onDelete, pen
           ))}
         </div>
         <button onClick={onRefresh} className="docid-button-secondary text-xs" disabled={loading}>
-          <RefreshCw className={`h-3 w-3 ${loading ? "animate-spin" : ""}`} /> Actualizar
+          <RefreshCw className={`h-3 w-3 ${loading ? "animate-spin" : ""}`} /> Atualizar
         </button>
       </div>
 
@@ -264,7 +266,7 @@ function PendingPanel({ items, loading, error, onRefresh, onRetry, onDelete, pen
                     {item.issuedTo && <> · {item.issuedTo}</>}
                   </p>
                 </div>
-                <span className="shrink-0 text-[10px] text-docid-muted">{new Date(item.createdAt).toLocaleDateString("pt-AO")}</span>
+                <span className="shrink-0 text-xs text-docid-muted">{new Date(item.createdAt).toLocaleDateString("pt-AO")}</span>
               </div>
 
               <div className="grid grid-cols-3 gap-3 text-xs">
@@ -274,10 +276,10 @@ function PendingPanel({ items, loading, error, onRefresh, onRetry, onDelete, pen
               </div>
 
               {item.status === "conflict" && item.conflictReason && (
-                <div className="flex items-start gap-2 rounded-lg border border-amber-500/20 bg-amber-500/5 p-3">
-                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500 mt-0.5" />
+                <div className="flex items-start gap-2 rounded-lg border border-docid-tertiary/20 bg-docid-tertiary/5 p-3">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-docid-tertiary mt-0.5" />
                   <div>
-                    <p className="text-xs font-medium text-amber-500">{conflictLabel(item.conflictReason)}</p>
+                    <p className="text-xs font-medium text-docid-tertiary">{conflictLabel(item.conflictReason)}</p>
                     {item.lastError && <p className="mt-0.5 text-xs text-docid-muted">{friendlyMessage(item.lastError, "A sincronização falhou. Tentaremos novamente.")}</p>}
                   </div>
                 </div>
@@ -360,7 +362,7 @@ function CategoryCombobox({ categories, value, onChange }: { categories: Categor
         aria-expanded={open}
       >
         <span className={selected ? "text-docid-text" : "text-docid-muted"}>
-          {selected ? selected.name : "Seleccionar categoria..."}
+          {selected ? selected.name : "Selecionar categoria..."}
         </span>
         <ChevronDown className={`h-4 w-4 shrink-0 text-docid-outline transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
@@ -375,7 +377,7 @@ function CategoryCombobox({ categories, value, onChange }: { categories: Categor
                 value={query}
                 onChange={e => setQuery(e.target.value)}
                 onKeyDown={e => {
-                  if (e.key === "Escape") { setOpen(false); setQuery(""); }
+                  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setOpen(false); setQuery(""); }
                   if (e.key === "Enter") { e.preventDefault(); const first = matches[0]; if (first) select(first.id); }
                 }}
                 placeholder="Pesquisar por nome ou grupo..."
@@ -389,7 +391,7 @@ function CategoryCombobox({ categories, value, onChange }: { categories: Categor
             )}
             {Object.entries(groups).map(([group, cats]) => (
               <div key={group}>
-                <p className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-docid-outline">{group}</p>
+                <p className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-docid-outline">{group}</p>
                 {cats.map(c => (
                   <button
                     key={c.id}
@@ -471,12 +473,12 @@ function GenerateModal({ categories, onClose, onDone }: { categories: Category[]
         <Fingerprint className="h-12 w-12 text-docid-primary-soft" />
         <p className="font-mono text-xl font-bold text-docid-text">{result.identifier}</p>
         {result.mode === "offline_loose" && (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-3 py-1 text-xs font-medium text-amber-500">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-docid-tertiary/15 px-3 py-1 text-xs font-medium text-docid-tertiary">
             <WifiOff className="h-3.5 w-3.5" /> Provisório — confirmado após sincronização
           </span>
         )}
         {result.mode === "offline_fiscal" && (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-medium text-emerald-500">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-docid-secondary/15 px-3 py-1 text-xs font-medium text-docid-secondary">
             Nº reservado offline
           </span>
         )}
@@ -508,7 +510,7 @@ function GenerateModal({ categories, onClose, onDone }: { categories: Category[]
           </div>
         )}
         {isOffline && (
-          <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-500 flex items-center gap-2">
+          <div className="rounded-lg border border-docid-tertiary/30 bg-docid-tertiary/10 p-3 text-sm text-docid-tertiary flex items-center gap-2">
             <WifiOff className="h-4 w-4 shrink-0" /> Modo offline — identificadores serão gerados localmente e sincronizados depois.
           </div>
         )}
@@ -520,7 +522,7 @@ function GenerateModal({ categories, onClose, onDone }: { categories: Category[]
             onChange={setCategoryId}
           />
           {categoryId && !categories.find(c => c.id === categoryId)?.requiresSequential && isOffline && (
-            <p className="mt-1 text-xs text-amber-500">* Sequência provisória até sincronizar.</p>
+            <p className="mt-1 text-xs text-docid-tertiary">* Sequência provisória até sincronizar.</p>
           )}
         </div>
         {/* Em RH o nome do colaborador agrupa os documentos em Documentos › Perfis RH. */}
@@ -536,7 +538,7 @@ function GenerateModal({ categories, onClose, onDone }: { categories: Category[]
         <div>
           <label className="mb-1.5 block text-xs font-semibold text-docid-muted">Visibilidade</label>
           <div className="flex gap-2">
-            <button onClick={() => setVisibility("sector_only")} className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium transition ${visibility === "sector_only" ? "border-docid-primary bg-docid-primary/10 text-docid-primary-soft" : "border-docid-border text-docid-muted hover:bg-docid-surface-high"}`}><Lock className="h-4 w-4" /> Apenas sector</button>
+            <button onClick={() => setVisibility("sector_only")} className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium transition ${visibility === "sector_only" ? "border-docid-primary bg-docid-primary/10 text-docid-primary-soft" : "border-docid-border text-docid-muted hover:bg-docid-surface-high"}`}><Lock className="h-4 w-4" /> Apenas setor</button>
             <button onClick={() => setVisibility("public")} className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium transition ${visibility === "public" ? "border-docid-primary bg-docid-primary/10 text-docid-primary-soft" : "border-docid-border text-docid-muted hover:bg-docid-surface-high"}`}><Globe className="h-4 w-4" /> Público</button>
           </div>
         </div>
@@ -574,15 +576,18 @@ function DetailModal({ row, onClose, onCancelled }: { row: IdentifierRow; onClos
   const statusTone = detail.status === "active" ? "success" as const : detail.status === "cancelled" ? "error" as const : detail.status === "attached" ? "info" as const : "neutral" as const;
 
   return (
-    <Modal title="Detalhe do Identificador" onClose={onClose} footer={detail.status === "active" && !showCancel ? <button onClick={() => setShowCancel(true)} className="docid-button-secondary text-docid-error"><Ban className="h-4 w-4" /> Cancelar</button> : undefined}>
+    <Modal title="Detalhe do Identificador" onClose={onClose} footer={<>
+      {detail.status === "active" && !showCancel && <button type="button" onClick={() => setShowCancel(true)} className="docid-button-secondary mr-auto text-docid-error"><Ban className="h-4 w-4" /> Cancelar identificador</button>}
+      <button type="button" onClick={onClose} className="docid-button-secondary">Fechar</button>
+    </>}>
       <div className="space-y-5">
         {detailError && <div className="rounded-lg border border-docid-error/30 bg-docid-error/10 p-3 text-sm text-docid-error">{detailError}</div>}
         <div className="flex items-center justify-between"><span className="font-mono text-lg font-bold">{detail.identifier}</span><StatusChip tone={statusTone}>{friendlyStatus(detail.status)}</StatusChip></div>
         <div className="grid grid-cols-2 gap-4 text-sm">
           <div><p className="text-xs text-docid-muted">Categoria</p><p className="font-medium">{detail.category?.name || "Categoria"}</p></div>
           <div><p className="text-xs text-docid-muted">Origem</p><p className="font-medium">{detail.origin === "digital" ? "Digital" : "Físico"}</p></div>
-          <div><p className="text-xs text-docid-muted">Visibilidade</p><p className="font-medium">{detail.visibility === "sector_only" ? "Apenas sector" : "Público"}</p></div>
-          <div><p className="text-xs text-docid-muted">Sector</p><p className="font-medium">{detail.sector?.name || "-"}</p></div>
+          <div><p className="text-xs text-docid-muted">Visibilidade</p><p className="font-medium">{detail.visibility === "sector_only" ? "Apenas setor" : "Público"}</p></div>
+          <div><p className="text-xs text-docid-muted">Setor</p><p className="font-medium">{detail.sector?.name || "-"}</p></div>
           {detail.issuedTo && <div><p className="text-xs text-docid-muted">Emitido para</p><p className="font-medium">{detail.issuedTo}</p></div>}
           {detail.description && <div className="col-span-2"><p className="text-xs text-docid-muted">Descrição</p><p className="font-medium">{detail.description}</p></div>}
           <div><p className="text-xs text-docid-muted">Criado por</p><p className="font-medium">{detail.createdByUser?.fullName || "-"}</p></div>
@@ -595,9 +600,10 @@ function DetailModal({ row, onClose, onCancelled }: { row: IdentifierRow; onClos
         {showCancel && (
           <div className="rounded-lg border border-docid-error/30 bg-docid-error/10 p-4 space-y-3">
             <p className="text-sm font-medium text-docid-error">Cancelar identificador</p>
+            <p className="text-xs text-docid-text">O identificador deixa de ser válido e quem verificar o QR vê que foi revogado. Isto não se pode desfazer.</p>
             {error && <p className="text-xs text-docid-error">{error}</p>}
             <textarea value={cancelReason} onChange={e => setCancelReason(e.target.value)} className="docid-input w-full" rows={2} placeholder="Motivo do cancelamento..." />
-            <div className="flex gap-2"><button onClick={onClose} className="docid-button-secondary flex-1">Voltar</button><button onClick={handleCancel} disabled={loading || !cancelReason.trim()} className="docid-button-primary flex-1 bg-docid-error text-white">{loading ? "A cancelar..." : "Confirmar cancelamento"}</button></div>
+            <div className="flex gap-2"><button type="button" onClick={() => { setShowCancel(false); setCancelReason(""); }} className="docid-button-secondary flex-1">Voltar</button><button onClick={handleCancel} disabled={loading || !cancelReason.trim()} className="docid-button-primary flex-1 bg-docid-error text-docid-on-error">{loading ? "A cancelar..." : "Confirmar cancelamento"}</button></div>
           </div>
         )}
       </div>
@@ -662,7 +668,7 @@ function HistorySection({ identifierId }: { identifierId: string }) {
             <li key={ev.id} className="relative">
               <span className="absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full border-2 border-docid-primary bg-docid-surface" />
               <div className="flex items-baseline justify-between gap-3">
-                <p className="text-xs font-medium text-docid-text">{ACTION_LABELS[ev.action] ?? "Acção registada"}</p>
+                <p className="text-xs font-medium text-docid-text">{ACTION_LABELS[ev.action] ?? "Ação registada"}</p>
                 <p className="shrink-0 text-[11px] text-docid-muted">{new Date(ev.createdAt).toLocaleString("pt-AO")}</p>
               </div>
               <p className="mt-0.5 text-[11px] text-docid-muted">

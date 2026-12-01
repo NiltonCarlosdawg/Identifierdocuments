@@ -61,7 +61,7 @@ export default function HrProfiles({ q, onOpen }: { q: string; onOpen: (person: 
                   <span className="block truncate text-sm font-semibold text-docid-text">{p.name}</span>
                   <span className="block text-[11px] text-docid-muted">{p.total} {p.total === 1 ? "documento" : "documentos"} · {friendlyDate(p.lastDocumentAt)}</span>
                 </span>
-                {p.terminated && <span className="ml-auto shrink-0 rounded-full bg-docid-surface-high px-2 py-0.5 text-[10px] text-docid-muted">Rescindido</span>}
+                {p.terminated && <span className="ml-auto shrink-0 rounded-full bg-docid-surface-high px-2 py-0.5 text-xs text-docid-muted">Rescindido</span>}
               </div>
               <ul className="space-y-1 text-xs">
                 {HR_CATEGORIES.filter(([id]) => REQUIRED.has(id) || p.byCategory[id]).map(([id, one, many]) => {
@@ -77,8 +77,8 @@ export default function HrProfiles({ q, onOpen }: { q: string; onOpen: (person: 
               </ul>
               {p.tags.length > 0 && (
                 <span className="flex flex-wrap gap-1">
-                  {p.tags.slice(0, 3).map(t => <span key={t} className="rounded-full bg-docid-surface-high px-1.5 py-px text-[10px] text-docid-muted">{t}</span>)}
-                  {p.tags.length > 3 && <span className="text-[10px] text-docid-muted">+{p.tags.length - 3}</span>}
+                  {p.tags.slice(0, 3).map(t => <span key={t} className="rounded-full bg-docid-surface-high px-1.5 py-px text-xs text-docid-muted">{t}</span>)}
+                  {p.tags.length > 3 && <span className="text-xs text-docid-muted">+{p.tags.length - 3}</span>}
                 </span>
               )}
             </button>

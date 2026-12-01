@@ -31,7 +31,7 @@ export default function OfflineQueuePanel() {
         <div className="flex items-center justify-between border-b border-docid-border px-5 py-4">
           <div>
             <h2 className="text-lg font-semibold text-docid-text">Ficheiros por enviar</h2>
-            <p className="text-xs text-docid-muted">{online ? <span className="flex items-center gap-1 text-docid-secondary"><CheckCircle2 className="h-3 w-3" /> Ligado</span> : <span className="flex items-center gap-1 text-orange-500"><CloudOff className="h-3 w-3" /> Sem ligação</span>}</p>
+            <p className="text-xs text-docid-muted">{online ? <span className="flex items-center gap-1 text-docid-secondary"><CheckCircle2 className="h-3 w-3" /> Ligado</span> : <span className="flex items-center gap-1 text-docid-tertiary"><CloudOff className="h-3 w-3" /> Sem ligação</span>}</p>
           </div>
           <button aria-label="Fechar" onClick={() => setPanelOpen(false)} className="rounded-lg p-1.5 hover:bg-docid-surface-low text-docid-muted"><X className="h-5 w-5" /></button>
         </div>
@@ -83,10 +83,10 @@ export function OfflineQueueBadge() {
   }, [refresh]);
 
   return (<>
-    {syncToast && <div className="fixed right-6 top-16 z-50 rounded-lg bg-docid-secondary px-4 py-2 text-sm text-white shadow-lg">{syncToast}</div>}
+    {syncToast && <div className="fixed right-6 top-16 z-50 rounded-lg bg-docid-secondary px-4 py-2 text-sm text-docid-on-secondary shadow-lg">{syncToast}</div>}
     <button onClick={() => setPanelOpen(true)} className="relative flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm hover:bg-docid-surface-low transition-colors text-docid-muted" title="Ficheiros por enviar">
-      {!online ? <CloudOff className="h-4 w-4 text-orange-500" /> : <Upload className="h-4 w-4 text-docid-muted" />}
-      {pending > 0 && <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-orange-500 px-1 text-[10px] font-bold text-white">{pending}</span>}
+      {!online ? <CloudOff className="h-4 w-4 text-docid-tertiary" /> : <Upload className="h-4 w-4 text-docid-muted" />}
+      {pending > 0 && <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-docid-tertiary px-1 text-[11px] font-bold text-white">{pending}</span>}
     </button>
   </>);
 }

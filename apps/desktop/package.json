@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:local": "tsc -b && VITE_API_URL=http://127.0.0.1:3002 vite build",
     "preview": "vite preview",
     "tauri": "tauri"
   },

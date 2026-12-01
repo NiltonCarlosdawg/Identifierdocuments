@@ -77,13 +77,13 @@ export default function UserProfile() {
               <p className="flex items-center gap-1.5 text-sm text-docid-muted"><Mail className="h-3.5 w-3.5" />{profile.email}</p>
             </div>
             <div className="ml-auto">
-              <StatusChip tone={profile.isActive ? "success" : "error"}>{profile.isActive ? "Activo" : "Inactivo"}</StatusChip>
+              <StatusChip tone={profile.isActive ? "success" : "error"}>{profile.isActive ? "Ativo" : "Inativo"}</StatusChip>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-4 text-sm">
             <div>
-              <p className="text-xs text-docid-muted flex items-center gap-1"><Building2 className="h-3 w-3" /> Sector</p>
+              <p className="text-xs text-docid-muted flex items-center gap-1"><Building2 className="h-3 w-3" /> Setor</p>
               <p className="font-medium">{profile.sectorName || "—"}</p>
             </div>
             <div>

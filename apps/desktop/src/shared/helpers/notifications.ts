@@ -40,7 +40,7 @@ export async function sendNativeNotification(title: string, body: string): Promi
   }
 }
 
-/** Preferência em falta = activa (opt-out). */
+/** Preferência em falta = ativa (opt-out). */
 export function isNativePrefEnabled(prefs: Record<string, boolean>, key: NativeNotificationKey): boolean {
   if (!(key in prefs)) return true;
   return !!prefs[key];
