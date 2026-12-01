@@ -1,4 +1,5 @@
 import Elysia from "elysia";
+import { industryCategories, orgIndustries, visibleCategoriesWhere } from "../services/industry.service";
 import { Type as t } from "@sinclair/typebox";
 import { requireAuth } from "../middleware/auth";
 import { checkRateLimit } from "../middleware/rateLimit";
@@ -26,7 +27,7 @@ export const classifierModule = new (Elysia as any)({ prefix: "/classifier" })
               set.status = 429;
               return null;
             }
-            const fresh = await suggestCategory(body.text, body.filename);
+            const fresh = await suggestCategory(body.text, body.filename, await industryCategories(tx, await orgIndustries(tx, tenantId)));
             if (cacheableClassification(fresh)) {
               await cacheSet(cacheKey, JSON.stringify(fresh), CLASSIFIER_CACHE_TTL_SECONDS);
             }
@@ -38,7 +39,7 @@ export const classifierModule = new (Elysia as any)({ prefix: "/classifier" })
           }
 
           if (result.categoryId === "UNKNOWN") {
-            return { data: { ...result, availableCategories: await tx.query.categories.findMany() } };
+            return { data: { ...result, availableCategories: await tx.query.categories.findMany({ where: visibleCategoriesWhere(await orgIndustries(tx, tenantId)) }) } };
           }
 
           const category = await tx.query.categories.findFirst({
