@@ -47,7 +47,12 @@ test("aprovar dois pedidos de acesso de uma vez", async ({ page, request }) => {
   for (const ident of idents) await page.getByRole("checkbox", { name: `Selecionar ${ident}` }).check();
   await expect(page.getByTestId("approvals-bulk-bar")).toContainText("2 selecionados");
   await page.getByTestId("bulk-approve").click();
-  await page.getByTestId("bulk-confirm").click();
-  await expect(page.getByTestId("approvals-bulk-result")).toContainText("2 pedidos aprovados");
+  // O CI é lento: espera pela resposta do lote (e mostra-a se falhar) antes de ler a mensagem.
+  const [batchRes] = await Promise.all([
+    page.waitForResponse(r => r.url().endsWith("/approvals/batch") && r.request().method() === "POST", { timeout: 30_000 }),
+    page.getByTestId("bulk-confirm").click(),
+  ]);
+  expect(batchRes.status(), await batchRes.text()).toBe(200);
+  await expect(page.getByTestId("approvals-bulk-result")).toContainText("2 pedidos aprovados", { timeout: 20_000 });
   await expect(page.getByText("Nenhuma aprovação pendente.")).toBeVisible();
 });
