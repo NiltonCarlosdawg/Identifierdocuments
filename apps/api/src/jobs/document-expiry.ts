@@ -7,7 +7,7 @@
 import { and, eq, gte, isNotNull, isNull, lte, ne } from "drizzle-orm";
 import { lookupDb } from "../db";
 import { withTenant } from "../db/withTenant";
-import { categories, documents, identifiers, organizations, sectors } from "../db/schema";
+import { categories, documents, expiryRules, identifiers, organizations, sectors } from "../db/schema";
 import { logger } from "../lib/logger";
 import { onDocumentExpiring } from "../services/email/tenant-email.service";
 import { daysUntil, expiryStageFor, todayIn } from "../services/identifier-fields.service";
@@ -21,7 +21,13 @@ export async function runExpiryAlerts(now: Date, onlyOrg?: string): Promise<numb
   for (const org of orgs) {
     try {
       sent += await withTenant(org.id, async (tx) => {
+        // Primeiro aviso: o da categoria (expiry_rules) ou o da organização (30 por omissão).
+        const [settings] = await tx.select({ days: organizations.expiryFirstNoticeDays }).from(organizations).where(eq(organizations.id, org.id));
+        const orgDays = settings?.days ?? 30;
+        const rules = new Map((await tx.select().from(expiryRules).where(eq(expiryRules.tenantId, org.id))).map(r => [r.categoryId, r.firstNoticeDays]));
+        const maxDays = Math.max(orgDays, 30, ...rules.values());
         const rows = await tx.select({
+          categoryId: identifiers.categoryId,
           id: identifiers.id, identifier: identifiers.identifier, validUntil: identifiers.validUntil, stage: identifiers.expiryStage,
           createdBy: identifiers.createdBy, counterparty: identifiers.counterparty, sectorId: identifiers.sectorId,
           categoryName: categories.name, supervisorId: sectors.supervisorId,
@@ -30,11 +36,11 @@ export async function runExpiryAlerts(now: Date, onlyOrg?: string): Promise<numb
           .leftJoin(sectors, eq(sectors.id, identifiers.sectorId))
           .where(and(
             eq(identifiers.tenantId, org.id), isNotNull(identifiers.validUntil), ne(identifiers.status, "cancelled"), isNull(identifiers.revokedAt),
-            gte(identifiers.validUntil, shift(today, -7)), lte(identifiers.validUntil, shift(today, 30)),
+            gte(identifiers.validUntil, shift(today, -7)), lte(identifiers.validUntil, shift(today, maxDays)),
           ));
         let n = 0;
         for (const r of rows) {
-          const stage = expiryStageFor(r.validUntil!, today);
+          const stage = expiryStageFor(r.validUntil!, today, rules.get(r.categoryId) ?? orgDays);
           if (stage === 0 || stage <= r.stage) continue;
           const primary = await tx.query.documents.findFirst({
             where: and(eq(documents.identifierId, r.id), eq(documents.kind, "primary")), columns: { id: true, uploadedBy: true },
