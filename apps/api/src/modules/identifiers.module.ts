@@ -3,14 +3,14 @@ import { suggestIdentifierFields } from "../services/ai-fields.service";
 import { updateIdentifierFields } from "../services/identifier-fields.service";
 import { Type as t } from "@sinclair/typebox";
 import { db } from "../db";
-import { generateIdentifier, listIdentifiers, getIdentifier, cancelIdentifier } from "../services/identifier.service";
+import { generateIdentifier, listIdentifiers, getIdentifier, cancelIdentifier, exportIdentifiersCsv } from "../services/identifier.service";
 import { leaseIdentifiers, releaseLease, forceReleaseLease, registerOfflineIdentifiers, assertDeviceUsable } from "../services/lease.service";
 import { requireAuth, getFreshRoles } from "../middleware/auth";
 import { checkRateLimit } from "../middleware/rateLimit";
 import { withTenant } from "../db/withTenant";
 import { onIdentifierCancelled } from "../services/email/tenant-email.service";
 import { eq, and } from "drizzle-orm";
-import { categories, devices } from "../db/schema";
+import { auditLogs, categories, devices } from "../db/schema";
 import { safeError } from "../lib/errors";
 import { getClientIp } from "../lib/ip";
 import { isTenantAdmin } from "../services/access-decision.service";
@@ -244,7 +244,7 @@ export const identifiersModule = new (Elysia as any)({ prefix: "/identifiers" })
       return await withTenant(tenantId, async (tx) => {
         return listIdentifiers(tx, auth!, {
           categoryId: query.categoryId, status: query.status,
-          origin: query.origin,
+          origin: query.origin, q: query.q,
           page: query.page ? (Number.isFinite(parseInt(query.page, 10)) ? Math.max(1, parseInt(query.page, 10)) : 1) : 1,
           limit: query.limit ? (Number.isFinite(parseInt(query.limit, 10)) ? Math.min(Math.max(1, parseInt(query.limit, 10)), 100) : 20) : 20,
         });
@@ -258,8 +258,43 @@ export const identifiersModule = new (Elysia as any)({ prefix: "/identifiers" })
       categoryId: t.Optional(t.String()), status: t.Optional(t.String()),
       origin: t.Optional(t.String()), page: t.Optional(t.String()),
       limit: t.Optional(t.String()),
+      // Pesquisa no identificador, destinatário, descrição, outra parte e NIF.
+      q: t.Optional(t.String({ maxLength: 100 })),
     }),
     detail: { summary: "Listar identificadores", tags: ["Identificadores"] },
+  })
+
+  // Exportação CSV com os mesmos filtros e pesquisa da lista (antes de "/:identifier").
+  .get("/export", async ({ auth, query, set, tenantId, request }) => {
+    if (!(await checkRateLimit(`identifiers:export:${auth!.userId}`, 10, 3_600_000))) {
+      set.status = 429;
+      return { error: { code: "RATE_LIMITED", message: "Limite de exportações atingido. Tente novamente dentro de 1 hora." } };
+    }
+    try {
+      const { csv, rows, truncated } = await withTenant(tenantId, async (tx) => {
+        const r = await exportIdentifiersCsv(tx, auth!, { categoryId: query.categoryId, status: query.status, origin: query.origin, q: query.q });
+        await tx.insert(auditLogs).values({
+          tenantId, userId: auth!.userId, action: "IDENTIFIERS_EXPORTED", resource: "identifiers",
+          metadata: JSON.stringify({ rows: r.rows, truncated: r.truncated, filters: { q: query.q ?? null, status: query.status ?? null, origin: query.origin ?? null } }),
+          ip: getClientIp(request),
+        });
+        return r;
+      });
+      set.headers["Content-Type"] = "text/csv; charset=utf-8";
+      set.headers["Content-Disposition"] = `attachment; filename="identificadores-${new Date().toISOString().slice(0, 10)}.csv"`;
+      set.headers["X-Rows"] = String(rows);
+      if (truncated) set.headers["X-Truncated"] = "true";
+      return csv;
+    } catch (err: any) {
+      set.status = 500;
+      return { error: { code: "INTERNAL_ERROR", message: safeError(err) } };
+    }
+  }, {
+    query: t.Object({
+      categoryId: t.Optional(t.String()), status: t.Optional(t.String()), origin: t.Optional(t.String()),
+      q: t.Optional(t.String({ maxLength: 100 })),
+    }),
+    detail: { summary: "Exportar identificadores (CSV)", tags: ["Identificadores"] },
   })
 
   .get("/:identifier", async ({ auth, params, set, tenantId }) => {

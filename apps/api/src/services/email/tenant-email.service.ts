@@ -418,6 +418,34 @@ export async function onApprovalRequested(tx: DB, e: {
   });
 }
 
+/**
+ * Lembrete diário de pedidos à espera há vários dias (jobs/approval-reminders.ts): um e-mail por
+ * pessoa e por dia, com a lista. Mesma preferência que "aprovação pendente".
+ */
+export async function onApprovalReminder(tx: DB, e: {
+  tenantId: string; userId: string; day: string;
+  items: { identifier: string; days: number }[]; total: number;
+}): Promise<number> {
+  if (!emailNotificationsEnabled() || e.items.length === 0) return 0;
+  const oldest = Math.max(...e.items.map(i => i.days));
+  return enqueueAttention(tx, {
+    tenantId: e.tenantId,
+    event: "approval_requested",
+    recipientIds: [e.userId],
+    dedupe: `approval-reminder:${e.day}`,
+    build: {
+      subject: e.total === 1 ? "Lembrete: 1 pedido aguarda a sua decisão" : `Lembrete: ${e.total} pedidos aguardam a sua decisão`,
+      title: "Pedidos à espera da sua decisão",
+      badge: "Lembrete",
+      tone: "warning",
+      intro: [`O pedido mais antigo espera há ${oldest} dias. Quem pediu fica parado até decidir; se estiver ausente, pode encaminhar o pedido a outra pessoa.`],
+      rows: e.items.slice(0, 10).map(i => [i.identifier, `há ${i.days} dias`] as [string, string]),
+      at: new Date().toISOString(),
+      action: "Abra a aplicação DocID, em Aprovações, para aprovar, recusar ou encaminhar.",
+    },
+  });
+}
+
 /** Recusa de uma partilha ou de um pedido de acesso. Destinatários: quem pediu / quem carregou. */
 export async function onDocumentRejected(tx: DB, e: {
   tenantId: string;
@@ -646,6 +674,41 @@ export async function onDocumentExpiring(tx: DB, e: {
         ["Válido até", when],
       ],
       action: "Abra o documento na aplicação DocID para o renovar ou actualizar a validade.",
+      at: new Date().toISOString(),
+    },
+  });
+}
+
+/**
+ * Resumo semanal de validades (jobs/expiry-digest.ts): os documentos de quem os criou ou supervisiona
+ * que expiram nos próximos 30 dias ou expiraram na última semana. Um por pessoa e por semana;
+ * mesma preferência que "documento a expirar".
+ */
+export async function onExpiryDigest(tx: DB, e: {
+  tenantId: string; userId: string; week: string;
+  items: { identifier: string; validUntil: string; daysLeft: number; categoryName: string | null }[];
+}): Promise<number> {
+  if (!emailNotificationsEnabled() || e.items.length === 0) return 0;
+  const expired = e.items.filter(i => i.daysLeft < 0).length;
+  const soon = e.items.length - expired;
+  const parts = [soon ? `${soon} a expirar nos próximos 30 dias` : null, expired ? `${expired} expirado${expired === 1 ? "" : "s"} na última semana` : null].filter(Boolean);
+  return enqueueAttention(tx, {
+    tenantId: e.tenantId,
+    event: "document_expiring",
+    recipientIds: [e.userId],
+    dedupe: `expiry-digest:${e.week}`,
+    build: {
+      subject: `Resumo semanal de validades: ${parts.join(", ")}`,
+      title: "Validades desta semana",
+      badge: "Resumo semanal",
+      tone: "warning",
+      intro: [`Documentos seus ou do seu setor: ${parts.join(" e ")}.`],
+      rows: e.items.slice(0, 15).map(i => [
+        `${i.identifier}${i.categoryName ? ` (${i.categoryName})` : ""}`,
+        i.daysLeft < 0 ? `expirou a ${shortDate(new Date(`${i.validUntil}T12:00:00Z`))}`
+          : i.daysLeft === 0 ? "expira hoje" : `expira a ${shortDate(new Date(`${i.validUntil}T12:00:00Z`))} (${i.daysLeft} dias)`,
+      ] as [string, string]),
+      action: "Abra a aplicação DocID, em Documentos → Validade, para ver todos e renovar.",
       at: new Date().toISOString(),
     },
   });

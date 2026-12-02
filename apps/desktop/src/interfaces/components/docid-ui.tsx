@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { X, WifiOff, AlertTriangle } from "lucide-react";
+import { X, WifiOff, AlertTriangle, ChevronLeft, ChevronRight } from "lucide-react";
 
 export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
   return (
@@ -81,8 +81,21 @@ export function Modal({ title, children, footer, onClose, maxWidth = "max-w-2xl"
   );
 }
 
-export function Pagination({ totalLabel }: { totalLabel: string }) {
-  return <div className="flex items-center justify-between border-t border-docid-border px-4 py-3 text-sm text-docid-muted"><span>{totalLabel}</span></div>;
+/** Rodapé de uma lista: total e, quando há mais de uma página, anterior/seguinte. */
+export function Pagination({ totalLabel, page, pageSize, total, onPage }: { totalLabel: string; page: number; pageSize: number; total: number; onPage: (page: number) => void }) {
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-docid-border px-4 py-3 text-sm text-docid-muted" data-testid="pagination">
+      <span>{totalLabel}</span>
+      {pages > 1 && (
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => onPage(page - 1)} disabled={page <= 1} aria-label="Página anterior" className="docid-button-secondary px-2.5 py-1.5"><ChevronLeft className="h-4 w-4" /></button>
+          <span className="tabular-nums">Página {page} de {pages}</span>
+          <button type="button" onClick={() => onPage(page + 1)} disabled={page >= pages} aria-label="Página seguinte" className="docid-button-secondary px-2.5 py-1.5"><ChevronRight className="h-4 w-4" /></button>
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function OfflineNotice({ cachedAt, onRetry }: { cachedAt: string | null; onRetry: () => void }) {

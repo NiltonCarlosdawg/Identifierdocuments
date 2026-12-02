@@ -1,12 +1,14 @@
 import { hashPassword } from "../lib/password";
+import { INDUSTRIES, INDUSTRY_IDS } from "../lib/industries";
+import { setOrgIndustries, orgIndustries, categoryAvailable } from "../services/industry.service";
 import { randomUUID } from "node:crypto";
 import Elysia from "elysia";
 import { Type as t } from "@sinclair/typebox";
 import { db } from "../db";
 import { withTenant } from "../db/withTenant";
 import { sql } from "drizzle-orm";
-import { organizations, sectors, users, roles, userRoles, identifiers, auditLogs } from "../db/schema";
-import { eq, and, isNull } from "drizzle-orm";
+import { organizations, sectors, users, roles, userRoles, identifiers, auditLogs, categories, expiryRules } from "../db/schema";
+import { eq, and, isNull, inArray } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middleware/auth";
 import { checkRateLimit } from "../middleware/rateLimit";
 import { collectStats } from "./stats.module";
@@ -79,6 +81,9 @@ export const tenantsModule = new (Elysia as any)({ prefix: "/tenants" })
           .values({ tenantId: org.id, name: "Administração", code: "ADM" })
           .returning();
 
+        // Modelo de setor de atividade escolhido no registo: categorias e departamentos sugeridos.
+        if (body.industry) await setOrgIndustries(tx, { tenantId: org.id, userId: null, industries: [body.industry], createSectors: true });
+
         const passwordHash = await hashPassword(body.adminPassword);
 
         const [adminUser] = await tx
@@ -136,10 +141,16 @@ export const tenantsModule = new (Elysia as any)({ prefix: "/tenants" })
       adminPassword: t.String({ minLength: 6 }),
       adminName: t.Optional(t.String()),
       identifierPrefix: t.Optional(t.String({ maxLength: 6 })),
+      industry: t.Optional(t.Union(INDUSTRY_IDS.map(id => t.Literal(id)))),
       termsAccepted: t.Boolean(),
     }),
     detail: { summary: "Criar organização (onboarding público)", tags: ["Organizações"] },
   })
+
+  // Público: o registo (onboarding) mostra os modelos antes de haver sessão.
+  .get("/industries", () => ({
+    data: INDUSTRY_IDS.map(id => ({ id, name: INDUSTRIES[id].name, sectors: INDUSTRIES[id].sectors })),
+  }), { detail: { summary: "Modelos por setor disponíveis", tags: ["Organizações"] } })
 
   .use(requireAuth())
 
@@ -270,4 +281,65 @@ export const tenantsModule = new (Elysia as any)({ prefix: "/tenants" })
       aiDocumentText: t.Optional(t.Boolean()),
     }),
     detail: { summary: "Actualizar organização", tags: ["Organizações"] },
+  })
+
+  // Avisos de validade (0048): primeiro aviso da organização e exceções por categoria.
+  .get("/me/expiry-settings", async ({ auth }) => withTenant(auth!.tenantId, async (tx) => {
+    const [org] = await tx.select({ days: organizations.expiryFirstNoticeDays }).from(organizations).where(eq(organizations.id, auth!.tenantId));
+    const rules = await tx.select({ categoryId: expiryRules.categoryId, categoryName: categories.name, firstNoticeDays: expiryRules.firstNoticeDays })
+      .from(expiryRules).leftJoin(categories, eq(categories.id, expiryRules.categoryId))
+      .where(eq(expiryRules.tenantId, auth!.tenantId)).orderBy(categories.name);
+    return { data: { firstNoticeDays: org?.days ?? 30, rules } };
+  }), { detail: { summary: "Avisos de validade", tags: ["Organizações"] } })
+
+  .put("/me/expiry-settings", async ({ auth, body, set, request }) => {
+    try {
+      return await withTenant(auth!.tenantId, async (tx) => {
+        const industries = await orgIndustries(tx, auth!.tenantId);
+        const ids: string[] = [...new Set<string>(body.rules.map((r: { categoryId: string }) => r.categoryId))];
+        const cats = ids.length ? await tx.select({ id: categories.id, industry: categories.industry }).from(categories).where(inArray(categories.id, ids)) : [];
+        const bad = ids.filter(id => !cats.some(c => c.id === id && categoryAvailable(c, industries)));
+        if (bad.length) { set.status = 422; return { error: { code: "INVALID_CATEGORY", message: `Categoria não disponível: ${bad.join(", ")}.` } }; }
+        await tx.update(organizations).set({ expiryFirstNoticeDays: body.firstNoticeDays }).where(eq(organizations.id, auth!.tenantId));
+        await tx.delete(expiryRules).where(eq(expiryRules.tenantId, auth!.tenantId));
+        if (body.rules.length) {
+          await tx.insert(expiryRules).values(body.rules.map((r: { categoryId: string; firstNoticeDays: number }) => ({ tenantId: auth!.tenantId, categoryId: r.categoryId, firstNoticeDays: r.firstNoticeDays })));
+        }
+        await tx.insert(auditLogs).values({
+          tenantId: auth!.tenantId, userId: auth!.userId, action: "EXPIRY_SETTINGS_UPDATED", resource: "organizations", resourceId: auth!.tenantId,
+          metadata: JSON.stringify({ firstNoticeDays: body.firstNoticeDays, rules: body.rules }), ip: getClientIp(request),
+        });
+        return { data: { firstNoticeDays: body.firstNoticeDays, rules: body.rules } };
+      });
+    } catch (err: any) {
+      set.status = 400;
+      return { error: { code: "UPDATE_ERROR", message: safeError(err) } };
+    }
+  }, {
+    body: t.Object({
+      firstNoticeDays: t.Integer({ minimum: 8, maximum: 365 }),
+      rules: t.Array(t.Object({ categoryId: t.String(), firstNoticeDays: t.Integer({ minimum: 8, maximum: 365 }) }), { maxItems: 100 }),
+    }),
+    detail: { summary: "Alterar os avisos de validade", tags: ["Organizações"] },
+  })
+
+  // Modelos por setor (0047): ativa as categorias dos setores escolhidos; createSectors cria os
+  // departamentos sugeridos que ainda não existam. Desativar um setor esconde as categorias dele
+  // para novos identificadores; os já emitidos ficam como estão.
+  .put("/me/industries", async ({ auth, body, set, request }) => {
+    try {
+      const result = await withTenant(auth!.tenantId, (tx) => setOrgIndustries(tx, {
+        tenantId: auth!.tenantId, userId: auth!.userId, industries: body.industries, createSectors: body.createSectors ?? false, ip: getClientIp(request),
+      }));
+      return { data: result };
+    } catch (err: any) {
+      set.status = 400;
+      return { error: { code: "UPDATE_ERROR", message: safeError(err) } };
+    }
+  }, {
+    body: t.Object({
+      industries: t.Array(t.Union(INDUSTRY_IDS.map(id => t.Literal(id))), { maxItems: 4 }),
+      createSectors: t.Optional(t.Boolean()),
+    }),
+    detail: { summary: "Setores de atividade da organização (modelos por setor)", tags: ["Organizações"] },
   });

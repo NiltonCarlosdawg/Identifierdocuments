@@ -53,6 +53,7 @@ test("versão web: login, menu sem funções do computador, rotas diretas e pesq
   await expect(page).toHaveURL(/\/$/);
 
   // Pesquisa do cabeçalho encontra o documento pelo texto.
+  await page.getByTestId("open-search").click();
   await page.getByTestId("global-search").fill("limpeza talatona");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/documentos\?q=/);

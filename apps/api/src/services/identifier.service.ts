@@ -1,7 +1,10 @@
 import type { DB } from "../db";
+import { orgIndustries, categoryAvailable } from "./industry.service";
 import { amountText } from "./identifier-fields.service";
-import { identifiers, categories, documents, documentShares, auditLogs, organizations, sectors, idempotencyRecords, documentVersions } from "../db/schema";
-import { eq, and, or, desc, sql, isNull } from "drizzle-orm";
+import { identifiers, categories, documents, documentShares, auditLogs, organizations, sectors, idempotencyRecords, documentVersions, users } from "../db/schema";
+import { eq, and, or, desc, sql, isNull, ilike, inArray, count } from "drizzle-orm";
+import { likePattern } from "../lib/like";
+import { csvLine, CSV_BOM } from "../lib/csv";
 import type { AuthPayload } from "../middleware/auth";
 import { getFreshRoles } from "../middleware/auth";
 import { takeFromReleasePool } from "./release-pool.service";
@@ -87,6 +90,10 @@ export async function generateIdentifier(tx: DB, auth: AuthPayload, opts: {
 }, ip: string = "unknown") {
   const cat = await tx.query.categories.findFirst({ where: eq(categories.id, opts.categoryId) });
   if (!cat) throw new Error(`Categoria '${opts.categoryId}' não encontrada.`);
+  // Categorias de um setor de atividade só para as organizações desse setor (0047).
+  if (!categoryAvailable(cat, await orgIndustries(tx, auth.tenantId))) {
+    throw new Error(`A categoria '${cat.name}' não está disponível para esta organização.`);
+  }
 
   const { year, month, day } = identifierDateParts();
 
@@ -194,19 +201,55 @@ export async function generateIdentifier(tx: DB, auth: AuthPayload, opts: {
   return identifier;
 }
 
-export async function listIdentifiers(tx: DB, auth: AuthPayload, filters: {
-  categoryId?: string; status?: string; origin?: string; page?: number; limit?: number;
+/**
+ * Condição SQL da lista de identificadores: filtros, pesquisa e visibilidade (a regra de
+ * checkVisibility). Usada pela lista e pela exportação, para darem os mesmos identificadores.
+ */
+export async function identifierListWhere(tx: DB, auth: AuthPayload, filters: {
+  categoryId?: string; status?: string; origin?: string; q?: string;
 }) {
-  const { categoryId, status, origin, page = 1, limit = 20 } = filters;
-  const offset = (page - 1) * limit;
+  const { categoryId, status, origin } = filters;
+  const q = filters.q?.trim().slice(0, 100) ?? "";
+  const sharedDocIds = await getSharedDocIds(tx, auth);
+  const freshRoles = await getFreshRoles(auth.userId, auth.tenantId, tx);
 
   const conditions = [eq(identifiers.tenantId, auth.tenantId)];
   if (categoryId) conditions.push(eq(identifiers.categoryId, categoryId));
   if (status) conditions.push(eq(identifiers.status, status as any));
   if (origin) conditions.push(eq(identifiers.origin, origin as any));
+  if (q) {
+    const like = likePattern(q);
+    conditions.push(or(
+      ilike(identifiers.identifier, like), ilike(identifiers.issuedTo, like), ilike(identifiers.description, like),
+      ilike(identifiers.counterparty, like), ilike(identifiers.counterpartyNif, like),
+    )!);
+  }
+  // Mesma regra de checkVisibility: o administrador vê tudo (os de outro setor marcados "restritos").
+  if (!freshRoles.includes("ORG_ADMIN")) {
+    const visible = [eq(identifiers.visibility, "public"), eq(identifiers.createdBy, auth.userId)];
+    if (auth.sectorId) visible.push(eq(identifiers.sectorId, auth.sectorId));
+    if (sharedDocIds.size) {
+      visible.push(inArray(identifiers.id, tx.select({ id: documents.identifierId }).from(documents)
+        .where(inArray(documents.id, [...sharedDocIds]))));
+    }
+    conditions.push(or(...visible)!);
+  }
+  const where = and(...conditions);
 
-  const allRows = await tx.query.identifiers.findMany({
-    where: and(...conditions),
+  return { where, sharedDocIds, freshRoles };
+}
+
+export async function listIdentifiers(tx: DB, auth: AuthPayload, filters: {
+  categoryId?: string; status?: string; origin?: string; q?: string; page?: number; limit?: number;
+}) {
+  const { categoryId, status, origin, page = 1, limit = 20 } = filters;
+  const q = filters.q?.trim().slice(0, 100) ?? "";
+
+  const { where, sharedDocIds, freshRoles } = await identifierListWhere(tx, auth, { categoryId, status, origin, q });
+
+  const [{ total }] = await tx.select({ total: count() }).from(identifiers).where(where);
+  const rows = await tx.query.identifiers.findMany({
+    where,
     with: {
       category: true,
       documents: {
@@ -220,25 +263,17 @@ export async function listIdentifiers(tx: DB, auth: AuthPayload, filters: {
       sector: true,
       createdByUser: true,
     },
-    orderBy: desc(identifiers.createdAt),
+    orderBy: [desc(identifiers.createdAt), desc(identifiers.id)],
+    limit,
+    offset: (page - 1) * limit,
   });
 
-  const sharedDocIds = await getSharedDocIds(tx, auth);
-  const freshRoles = await getFreshRoles(auth.userId, auth.tenantId, tx);
-
-  const filtered = allRows.filter(row => {
-    const { visible } = checkVisibility(row as any, auth, sharedDocIds, freshRoles);
-    return visible;
-  });
-
-  const data = filtered.map(row => {
+  const data = rows.map(row => {
     const { restricted } = checkVisibility(row as any, auth, sharedDocIds, freshRoles);
     return { ...row, amount: amountText(row.amount), document: hydratePrimaryDocument(row.documents), restricted };
   });
 
-  const paginated = data.slice(offset, offset + limit);
-
-  return { data: paginated, meta: { total: data.length, page, limit } };
+  return { data, meta: { total: Number(total), page, limit } };
 }
 
 export async function getIdentifier(tx: DB, auth: AuthPayload, identifierStr: string, ip: string = "unknown") {
@@ -303,4 +338,42 @@ export async function cancelIdentifier(tx: DB, auth: AuthPayload, identifierStr:
   });
 
   return tx.query.identifiers.findFirst({ where: eq(identifiers.id, row.id) });
+}
+
+/** Limite da exportação: acima disto, filtrar primeiro (o ficheiro é gerado de uma vez). */
+export const IDENTIFIER_EXPORT_MAX = 20_000;
+
+const STATUS_PT: Record<string, string> = { draft: "Rascunho", active: "Ativo", attached: "Anexado", cancelled: "Cancelado" };
+
+/**
+ * CSV dos identificadores que a pessoa vê, com os mesmos filtros e pesquisa da lista
+ * (identifierListWhere). Datas e valores em formato que o Excel lê; cabeçalho em português.
+ */
+export async function exportIdentifiersCsv(tx: DB, auth: AuthPayload, filters: {
+  categoryId?: string; status?: string; origin?: string; q?: string;
+}): Promise<{ csv: string; rows: number; truncated: boolean }> {
+  const { where } = await identifierListWhere(tx, auth, filters);
+  const rows = await tx.select({
+    identifier: identifiers.identifier, category: categories.name, status: identifiers.status,
+    origin: identifiers.origin, visibility: identifiers.visibility, sector: sectors.name,
+    issuedTo: identifiers.issuedTo, description: identifiers.description, counterparty: identifiers.counterparty,
+    nif: identifiers.counterpartyNif, amount: identifiers.amount, currency: identifiers.currency,
+    validUntil: identifiers.validUntil, createdAt: identifiers.createdAt, createdBy: users.fullName,
+  }).from(identifiers)
+    .leftJoin(categories, eq(categories.id, identifiers.categoryId))
+    .leftJoin(sectors, eq(sectors.id, identifiers.sectorId))
+    .leftJoin(users, eq(users.id, identifiers.createdBy))
+    .where(where)
+    .orderBy(desc(identifiers.createdAt), desc(identifiers.id))
+    .limit(IDENTIFIER_EXPORT_MAX + 1);
+  const truncated = rows.length > IDENTIFIER_EXPORT_MAX;
+  const out = rows.slice(0, IDENTIFIER_EXPORT_MAX);
+  let csv = CSV_BOM + csvLine(["Identificador", "Categoria", "Estado", "Origem", "Visibilidade", "Setor", "Emitido para",
+    "Descrição", "Outra parte", "NIF", "Valor", "Moeda", "Válido até", "Criado em", "Criado por"]);
+  for (const r of out) {
+    csv += csvLine([r.identifier, r.category, STATUS_PT[r.status] ?? r.status, r.origin === "physical" ? "Físico" : "Digital",
+      r.visibility === "sector_only" ? "Só o setor" : "Pública", r.sector, r.issuedTo, r.description, r.counterparty, r.nif,
+      r.amount, r.currency, r.validUntil, r.createdAt ? r.createdAt.toISOString().replace("T", " ").slice(0, 19) : "", r.createdBy]);
+  }
+  return { csv, rows: out.length, truncated };
 }

@@ -1,4 +1,5 @@
 import Elysia from "elysia";
+import { orgIndustries, visibleCategoriesWhere, categoryAvailable } from "../services/industry.service";
 import { Type as t } from "@sinclair/typebox";
 import { db } from "../db";
 import { categories } from "../db/schema";
@@ -11,7 +12,9 @@ export const categoriesModule = new (Elysia as any)({ prefix: "/categories" })
 
   .get("/", async ({ tenantId }) => {
     return withTenant(tenantId, async (tx) => {
-      const rows = await tx.query.categories.findMany({ orderBy: (c) => [c.group, c.name] });
+      // Gerais + as dos setores de atividade da organização (modelos por setor, 0047).
+      const industries = await orgIndustries(tx, tenantId);
+      const rows = await tx.query.categories.findMany({ where: visibleCategoriesWhere(industries), orderBy: (c) => [c.group, c.name] });
       const grouped: Record<string, any[]> = {};
       for (const row of rows) {
         if (!grouped[row.group]) grouped[row.group] = [];
@@ -26,6 +29,9 @@ export const categoriesModule = new (Elysia as any)({ prefix: "/categories" })
   .get("/:id", async ({ params, set, tenantId }) => {
     return withTenant(tenantId, async (tx) => {
       const row = await tx.query.categories.findFirst({ where: eq(categories.id, params.id) });
+      if (row && !categoryAvailable(row, await orgIndustries(tx, tenantId))) {
+        set.status = 404; return { error: { code: "NOT_FOUND", message: "Categoria não encontrada." } };
+      }
       if (!row) { set.status = 404; return { error: { code: "NOT_FOUND", message: "Categoria não encontrada." } }; }
       return { data: row };
     });
