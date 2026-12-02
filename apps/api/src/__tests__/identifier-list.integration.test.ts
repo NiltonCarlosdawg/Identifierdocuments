@@ -90,3 +90,26 @@ describe("likePattern", () => {
     expect(likePattern(" 50%_x\\ ")).toBe("%50\\%\\_x\\\\%");
   });
 });
+
+describe("exportIdentifiersCsv", () => {
+  test("exporta os mesmos identificadores que a lista mostra, com a pesquisa", async () => {
+    const { exportIdentifiersCsv } = await import("../services/identifier.service");
+    const all = await withTenant(orgId, (tx) => exportIdentifiersCsv(tx, memberA(), {}));
+    expect(all.rows).toBe(34); // os mesmos que listIdentifiers dá à Alice
+    expect(all.csv.startsWith("﻿Identificador,Categoria,Estado")).toBe(true);
+    expect(all.csv).not.toContain("-002,"); // restrito de outro setor
+    const byNif = await withTenant(orgId, (tx) => exportIdentifiersCsv(tx, memberA(), { q: "5000123" }));
+    expect(byNif.rows).toBe(1);
+    expect(byNif.csv).toContain("5000123456");
+  });
+});
+
+describe("csvCell", () => {
+  test("aspas quando precisa e proteção contra fórmulas", async () => {
+    const { csvCell } = await import("../lib/csv");
+    expect(csvCell('Sonangol, "SA"')).toBe('"Sonangol, ""SA"""');
+    expect(csvCell("=HYPERLINK(\"x\")")).toBe('"\'=HYPERLINK(""x"")"');
+    expect(csvCell("-5")).toBe("'-5");
+    expect(csvCell(null)).toBe("");
+  });
+});
