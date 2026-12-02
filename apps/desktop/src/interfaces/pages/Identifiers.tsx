@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { plural } from "../../shared/helpers/plural";
-import { useSearchParams } from "react-router-dom";
 import { api, sync } from "../../infrastructure/di/container";
 import { useGenerateIdentifier } from "../hooks/useGenerateIdentifier";
 import { usePendingIdentifiers, conflictLabel } from "../hooks/usePendingIdentifiers";
@@ -10,7 +9,10 @@ import { mapError, friendlyStatus, friendlyMessage } from "../../shared/errors/m
 import { useAuthStore } from "../stores/authStore";
 import { QrAuthenticity } from "../components/QrAuthenticity";
 import { PageHeader, Modal, StatusChip, EmptyState, OfflineNotice, askConfirm, Tabs, Pagination } from "../components/docid-ui";
-import { Fingerprint, Plus, Copy, Ban, Search, WifiOff, RefreshCw, AlertTriangle, Trash2, RotateCcw, Clock, Smartphone, Lock, Globe, Monitor, FileText, ChevronDown } from "lucide-react";
+import { Fingerprint, Plus, Copy, Ban, Search, WifiOff, RefreshCw, AlertTriangle, Trash2, RotateCcw, Clock, Smartphone, Lock, Globe, Monitor, FileText, ChevronDown, Paperclip, Printer, Download, X } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
+import { printLabels } from "../../shared/helpers/printLabels";
+import { downloadBlob } from "../../shared/helpers/download";
 
 interface Category { id: string; name: string; group: string; prefix: string; requiresSequential: boolean; }
 interface IdentifierRow { id: string; identifier: string; categoryId: string; category: { id: string; name: string; group: string; prefix: string }; status: string; origin: string; visibility: string; issuedTo: string | null; description: string | null; createdAt: string; sector: { id: string; name: string } | null; document: { id: string; filename: string } | null; createdByUser: { id: string; fullName: string } | null; restricted?: boolean; }
@@ -67,6 +69,10 @@ export default function Identifiers() {
   const { items: pendingItems, loading: pendingLoading, error: pendingError, refresh: refreshPending, retryItem, deleteItem, pendingCount, conflictCount, failedCount } = usePendingIdentifiers();
   const pendingTotal = pendingCount + conflictCount + failedCount;
 
+  // Seleção (nesta página) para imprimir etiquetas; exportação de tudo o que os filtros mostram.
+  const [checked, setChecked] = useState<Set<string>>(new Set());
+  const [exporting, setExporting] = useState(false);
+  const [exportMsg, setExportMsg] = useState("");
   // Pesquisa e página no servidor (antes só se procurava nos 20 primeiros).
   const [page, setPage] = useState(1);
   const debouncedSearch = useDebouncedValue(search.trim());
@@ -108,6 +114,25 @@ export default function Identifiers() {
   });
 
   const filteredRows = rows;
+  useEffect(() => { setChecked(new Set()); }, [listParams]);
+  const toggleOne = (id: string) => setChecked(c => { const n = new Set(c); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const allChecked = filteredRows.length > 0 && filteredRows.every(r => checked.has(r.id));
+  const toggleAll = () => setChecked(allChecked ? new Set() : new Set(filteredRows.map(r => r.id)));
+  const selectedRows = filteredRows.filter(r => checked.has(r.id));
+  const handlePrintLabels = () => printLabels(selectedRows.map(r => ({
+    identifier: r.identifier, category: r.category?.name ?? null, issuedTo: (r as { issuedTo?: string | null }).issuedTo ?? null,
+    date: new Date(r.createdAt).toLocaleDateString("pt-AO"),
+  })));
+  const handleExport = async () => {
+    setExporting(true); setExportMsg("");
+    try {
+      const p = new URLSearchParams(listParams); p.delete("page"); p.delete("limit");
+      const blob = await api.getBlob(`/identifiers/export?${p.toString()}`);
+      if (blob) downloadBlob(blob, `identificadores-${new Date().toISOString().slice(0, 10)}.csv`);
+    } catch (e) {
+      setExportMsg(mapError(e, "Não foi possível exportar. Tente novamente."));
+    } finally { setExporting(false); }
+  };
 
   return (
     <div className="space-y-6">
@@ -131,9 +156,20 @@ export default function Identifiers() {
         <>
           <div className="mb-4 flex flex-wrap items-center gap-3">
             <div className="relative flex-1 max-w-xs"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-docid-outline" /><input value={search} onChange={e => setSearch(e.target.value)} className="docid-input w-full pl-9" placeholder="Identificador, destinatário, NIF..." /></div>
-            <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)} className="docid-input w-40"><option value="">Todos os estados</option><option value="active">Ativo</option><option value="attached">Associado</option><option value="cancelled">Cancelado</option><option value="draft">Rascunho</option></select>
+            <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)} className="docid-input w-40"><option value="">Todos os estados</option><option value="active">Ativo</option><option value="attached">Anexado</option><option value="cancelled">Cancelado</option><option value="draft">Rascunho</option></select>
             <select value={filterOrigin} onChange={e => setFilterOrigin(e.target.value)} className="docid-input w-40"><option value="">Todas as origens</option><option value="digital">Digital</option><option value="physical">Físico</option></select>
+            <button type="button" onClick={handleExport} disabled={exporting || meta.total === 0} className="docid-button-secondary sm:ml-auto" data-testid="identifiers-export" title="Exporta todos os que os filtros e a pesquisa mostram">
+              <Download className="h-4 w-4" /> {exporting ? "A exportar…" : "Exportar CSV"}
+            </button>
           </div>
+          {exportMsg && <p className="mb-3 text-sm text-docid-error" role="alert">{exportMsg}</p>}
+          {checked.size > 0 && (
+            <div className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-docid-primary/40 bg-docid-primary/10 px-4 py-2.5 text-sm" data-testid="bulk-bar">
+              <span className="font-medium text-docid-text">{plural(checked.size, "selecionado", "selecionados")}</span>
+              <button type="button" onClick={handlePrintLabels} className="docid-button-secondary px-3 py-1.5 text-xs" data-testid="bulk-print-labels"><Printer className="h-3.5 w-3.5" /> Imprimir etiquetas</button>
+              <button type="button" onClick={() => setChecked(new Set())} className="ml-auto inline-flex items-center gap-1 text-xs text-docid-muted hover:text-docid-text"><X className="h-3.5 w-3.5" /> Limpar seleção</button>
+            </div>
+          )}
 
           <div className="docid-panel overflow-hidden">
             {loading ? (
@@ -147,6 +183,7 @@ export default function Identifiers() {
                 <div className="overflow-x-auto"><table className="docid-table min-w-[36rem]">
                   <thead>
                     <tr>
+                      <th className="w-10"><input type="checkbox" checked={allChecked} onChange={toggleAll} aria-label="Selecionar todos nesta página" data-testid="select-all" /></th>
                       <th className="w-48">Identificador</th>
                       <th>Categoria</th>
                       <th className="w-32">Estado</th>
@@ -158,14 +195,22 @@ export default function Identifiers() {
                   </thead>
                   <tbody>
                     {filteredRows.map(row => (
-                      <tr key={row.id} className="cursor-pointer hover:bg-docid-surface-high transition-colors" onClick={() => setSelected(row)}>
+                      <tr key={row.id} className={`cursor-pointer transition-colors hover:bg-docid-surface-high ${checked.has(row.id) ? "bg-docid-primary/5" : ""}`} onClick={() => setSelected(row)}>
+                        <td onClick={e => e.stopPropagation()}><input type="checkbox" checked={checked.has(row.id)} onChange={() => toggleOne(row.id)} aria-label={`Selecionar ${row.identifier}`} /></td>
                         <td className="font-mono text-xs font-medium text-docid-text">{row.identifier}{row.restricted && <span className="ml-2 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-docid-tertiary/10 px-1 text-[11px] font-bold text-docid-tertiary" title="Restrito"><Lock className="h-2.5 w-2.5" /></span>}</td>
                         <td className="text-xs text-docid-text">{row.category?.name || "Categoria"}</td>
                         <td><StatusChip tone={STATUS_TONES[row.status] ?? "neutral"}>{friendlyStatus(row.status)}</StatusChip></td>
                         <td className="text-xs">{row.origin === "digital" ? <span className="inline-flex items-center gap-1.5"><Monitor className="h-3.5 w-3.5 text-docid-muted" /> Digital</span> : <span className="inline-flex items-center gap-1.5"><FileText className="h-3.5 w-3.5 text-docid-muted" /> Físico</span>}</td>
                         <td className="text-xs text-docid-muted">{row.sector?.name || "-"}</td>
                         <td className="text-xs text-docid-muted">{new Date(row.createdAt).toLocaleDateString("pt-AO")}</td>
-                        <td className="text-right"><button onClick={e => { e.stopPropagation(); navigator.clipboard.writeText(row.identifier); }} className="rounded p-1 text-docid-muted hover:text-docid-text hover:bg-docid-surface-high transition-colors" title="Copiar identificador"><Copy className="h-4 w-4" /></button></td>
+                        <td className="text-right" onClick={e => e.stopPropagation()}>
+                          <span className="inline-flex items-center gap-1">
+                            {row.status === "active" && (
+                              <Link to={`/documentos?anexar=1&identifier=${encodeURIComponent(row.identifier)}`} className="rounded p-1 text-docid-muted transition-colors hover:bg-docid-surface-high hover:text-docid-text" title="Anexar documento" aria-label={`Anexar documento a ${row.identifier}`}><Paperclip className="h-4 w-4" /></Link>
+                            )}
+                            <button onClick={() => navigator.clipboard.writeText(row.identifier)} className="rounded p-1 text-docid-muted transition-colors hover:bg-docid-surface-high hover:text-docid-text" title="Copiar identificador" aria-label={`Copiar ${row.identifier}`}><Copy className="h-4 w-4" /></button>
+                          </span>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
