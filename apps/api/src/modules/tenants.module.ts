@@ -1,4 +1,6 @@
 import { hashPassword } from "../lib/password";
+import { INDUSTRIES, INDUSTRY_IDS } from "../lib/industries";
+import { setOrgIndustries } from "../services/industry.service";
 import { randomUUID } from "node:crypto";
 import Elysia from "elysia";
 import { Type as t } from "@sinclair/typebox";
@@ -79,6 +81,9 @@ export const tenantsModule = new (Elysia as any)({ prefix: "/tenants" })
           .values({ tenantId: org.id, name: "Administração", code: "ADM" })
           .returning();
 
+        // Modelo de setor de atividade escolhido no registo: categorias e departamentos sugeridos.
+        if (body.industry) await setOrgIndustries(tx, { tenantId: org.id, userId: null, industries: [body.industry], createSectors: true });
+
         const passwordHash = await hashPassword(body.adminPassword);
 
         const [adminUser] = await tx
@@ -136,10 +141,16 @@ export const tenantsModule = new (Elysia as any)({ prefix: "/tenants" })
       adminPassword: t.String({ minLength: 6 }),
       adminName: t.Optional(t.String()),
       identifierPrefix: t.Optional(t.String({ maxLength: 6 })),
+      industry: t.Optional(t.Union(INDUSTRY_IDS.map(id => t.Literal(id)))),
       termsAccepted: t.Boolean(),
     }),
     detail: { summary: "Criar organização (onboarding público)", tags: ["Organizações"] },
   })
+
+  // Público: o registo (onboarding) mostra os modelos antes de haver sessão.
+  .get("/industries", () => ({
+    data: INDUSTRY_IDS.map(id => ({ id, name: INDUSTRIES[id].name, sectors: INDUSTRIES[id].sectors })),
+  }), { detail: { summary: "Modelos por setor disponíveis", tags: ["Organizações"] } })
 
   .use(requireAuth())
 
@@ -270,4 +281,25 @@ export const tenantsModule = new (Elysia as any)({ prefix: "/tenants" })
       aiDocumentText: t.Optional(t.Boolean()),
     }),
     detail: { summary: "Actualizar organização", tags: ["Organizações"] },
+  })
+
+  // Modelos por setor (0047): ativa as categorias dos setores escolhidos; createSectors cria os
+  // departamentos sugeridos que ainda não existam. Desativar um setor esconde as categorias dele
+  // para novos identificadores; os já emitidos ficam como estão.
+  .put("/me/industries", async ({ auth, body, set, request }) => {
+    try {
+      const result = await withTenant(auth!.tenantId, (tx) => setOrgIndustries(tx, {
+        tenantId: auth!.tenantId, userId: auth!.userId, industries: body.industries, createSectors: body.createSectors ?? false, ip: getClientIp(request),
+      }));
+      return { data: result };
+    } catch (err: any) {
+      set.status = 400;
+      return { error: { code: "UPDATE_ERROR", message: safeError(err) } };
+    }
+  }, {
+    body: t.Object({
+      industries: t.Array(t.Union(INDUSTRY_IDS.map(id => t.Literal(id))), { maxItems: 4 }),
+      createSectors: t.Optional(t.Boolean()),
+    }),
+    detail: { summary: "Setores de atividade da organização (modelos por setor)", tags: ["Organizações"] },
   });
