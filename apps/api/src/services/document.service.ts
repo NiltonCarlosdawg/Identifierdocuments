@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { isSpreadsheet, spreadsheetText } from "../lib/spreadsheet";
 
 export interface VerificationResult {
   found: boolean;
@@ -30,6 +31,12 @@ async function extractDocxText(filePath: string): Promise<string> {
   return result.value;
 }
 
+function extractSpreadsheetText(filePath: string): string {
+  const stat = fs.statSync(filePath);
+  if (stat.size > MAX_EXTRACT_BYTES) throw new Error("Folha de cálculo demasiado grande para extracção de texto (máx. 50MB).");
+  return spreadsheetText(fs.readFileSync(filePath));
+}
+
 function extractPlainText(filePath: string): string {
   const stat = fs.statSync(filePath);
   if (stat.size > MAX_EXTRACT_BYTES) throw new Error("Ficheiro de texto demasiado grande para leitura (máx. 50MB).");
@@ -48,6 +55,7 @@ export async function extractDocumentText(filePath: string, mimeType: string): P
   if (mimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" || ext === ".docx") {
     return { text: await extractDocxText(filePath), method: "mammoth" };
   }
+  if (isSpreadsheet(mimeType, filePath)) return { text: extractSpreadsheetText(filePath), method: "sheetjs" };
   if (["text/plain", "text/markdown", "text/csv"].includes(mimeType) || [".txt", ".md", ".csv"].includes(ext)) {
     return { text: extractPlainText(filePath), method: "plain-text" };
   }
@@ -83,6 +91,9 @@ export async function verifyDocumentContainsIdentifier(
     ) {
       text = await extractDocxText(filePath);
       method = "mammoth";
+    } else if (isSpreadsheet(mimeType, filePath)) {
+      text = extractSpreadsheetText(filePath);
+      method = "sheetjs";
     } else if (mimeType === "application/msword" || ext === ".doc") {
       throw new Error(".doc (formato binário antigo do Word) ainda não é suportado para verificação automática. Converta para .docx ou .pdf antes de anexar.");
     } else if (["text/plain", "text/markdown", "text/csv"].includes(mimeType) || [".txt", ".md", ".csv"].includes(ext)) {
@@ -93,7 +104,7 @@ export async function verifyDocumentContainsIdentifier(
       // Permitimos o anexo marcando como verificação manual pendente.
       return { found: true, identifier, mimeType, method: "manual-verify-required", excerpt: "[Imagem: Verificação manual necessária]", text: "" };
     } else {
-      throw new Error(`Tipo de ficheiro não suportado: ${mimeType || ext}. Formatos aceites: PDF, DOCX, TXT, MD, CSV.`);
+      throw new Error(`Tipo de ficheiro não suportado: ${mimeType || ext}. Formatos aceites: PDF, DOCX, XLSX, XLS, ODS, TXT, MD, CSV.`);
     }
   } catch (err: any) {
     throw new Error(`Falha ao extrair texto do documento: ${err.message}`);

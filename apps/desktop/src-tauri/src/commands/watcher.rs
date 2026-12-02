@@ -1,4 +1,4 @@
-use crate::commands::text_extraction::{extract_text_from_docx, extract_text_from_pdf, extract_text_from_txt};
+use crate::commands::text_extraction::{extract_text_from_docx, extract_text_from_pdf, extract_text_from_txt, extract_text_from_xlsx};
 use crate::db;
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use regex::Regex;
@@ -144,10 +144,11 @@ fn check_and_emit(path: &Path, app: &AppHandle, seen: &mut HashMap<String, u64>,
     if !supported_ext(&ext) { return; }
 
     let (kind, identifier) = match ext.as_str() {
-        "pdf" | "txt" | "md" | "csv" | "docx" => {
+        "pdf" | "txt" | "md" | "csv" | "docx" | "xlsx" => {
             let text = match ext.as_str() {
                 "pdf" => extract_text_from_pdf(&canonical),
                 "docx" => extract_text_from_docx(&canonical),
+                "xlsx" => extract_text_from_xlsx(&canonical),
                 _ => extract_text_from_txt(&canonical),
             };
             match text {

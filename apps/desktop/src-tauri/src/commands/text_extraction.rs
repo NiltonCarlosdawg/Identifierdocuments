@@ -40,6 +40,68 @@ pub fn extract_text_from_docx(path: &Path) -> Result<String, String> {
     Ok(docx_xml_to_text(&xml))
 }
 
+/// Texto de um Excel (.xlsx): as cadeias partilhadas (`xl/sharedStrings.xml`) e o texto
+/// escrito directamente nas células das folhas. Os números não entram: o que interessa
+/// (identificador, nomes, referências) é texto. Lê no máximo 50MB descomprimidos.
+pub fn extract_text_from_xlsx(path: &Path) -> Result<String, String> {
+    let meta = std::fs::metadata(path).map_err(|e| format!("Erro ao obter metadata do ficheiro: {e}"))?;
+    if meta.len() as usize > MAX_EXTRACT_BYTES {
+        return Err("Folha de cálculo demasiado grande para extração (máx. 50MB).".to_string());
+    }
+    let file = std::fs::File::open(path).map_err(|e| format!("Erro ao ler XLSX: {e}"))?;
+    let mut archive = zip::ZipArchive::new(file).map_err(|e| format!("XLSX inválido: {e}"))?;
+    let mut names: Vec<String> = archive
+        .file_names()
+        .filter(|n| *n == "xl/sharedStrings.xml" || (n.starts_with("xl/worksheets/") && n.ends_with(".xml")))
+        .map(str::to_string)
+        .collect();
+    names.sort();
+    let mut out = String::new();
+    let mut budget = MAX_EXTRACT_BYTES as u64;
+    for name in names {
+        let Ok(entry) = archive.by_name(&name) else { continue };
+        let mut xml = String::new();
+        let read = entry.take(budget).read_to_string(&mut xml).map_err(|e| format!("Erro ao ler {name}: {e}"))?;
+        budget = budget.saturating_sub(read as u64);
+        for t in xlsx_text_runs(&xml) {
+            out.push_str(&t);
+            out.push('\n');
+        }
+        if budget == 0 { break; }
+    }
+    if out.is_empty() && !archive.file_names().any(|n| n.starts_with("xl/")) {
+        return Err("XLSX sem folhas (xl/).".to_string());
+    }
+    Ok(out.trim_end().to_string())
+}
+
+/// Conteúdo de cada `<t>` / `<t xml:space="preserve">` (não confunde com `<tableParts>` etc.).
+fn xlsx_text_runs(xml: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut pos = 0;
+    while let Some(i) = xml[pos..].find("<t") {
+        let start = pos + i + 2;
+        let next = xml[start..].chars().next();
+        if !matches!(next, Some('>') | Some(' ')) {
+            pos = start;
+            continue;
+        }
+        let Some(gt) = xml[start..].find('>') else { break };
+        if xml[start..start + gt].ends_with('/') {
+            pos = start + gt + 1;
+            continue;
+        }
+        let content = start + gt + 1;
+        let Some(end) = xml[content..].find("</t>") else { break };
+        let text = decode_xml_entities(&xml[content..content + end]);
+        if !text.trim().is_empty() {
+            out.push(text);
+        }
+        pos = content + end + 4;
+    }
+    out
+}
+
 fn decode_xml_entities(s: &str) -> String {
     s.replace("&amp;", "&")
         .replace("&lt;", "<")
@@ -136,6 +198,7 @@ fn extract_text_from_path(path: &Path) -> Result<String, String> {
         Some("pdf") => extract_text_from_pdf(path),
         Some("txt" | "md" | "csv") => extract_text_from_txt(path),
         Some("docx") => extract_text_from_docx(path),
+        Some("xlsx" | "xlsm") => extract_text_from_xlsx(path),
         Some(other) => Err(format!("Formato não suportado: .{other}")),
         None => Err("Ficheiro sem extensão.".to_string()),
     }
@@ -163,6 +226,27 @@ mod tests {
         fs::write(&path, content).unwrap();
         let path_str = path.to_string_lossy().to_string();
         (dir, path_str)
+    }
+
+    #[test]
+    fn xlsx_extrai_cadeias_partilhadas_e_texto_das_celulas() {
+        let dir = std::env::temp_dir().join(format!("docid_test_{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("mapa.xlsx");
+        let file = fs::File::create(&path).unwrap();
+        let mut zip = ZipWriter::new(file);
+        let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        zip.start_file("xl/sharedStrings.xml", opts).unwrap();
+        zip.write_all(br#"<sst><si><t>Refer&#234;ncia</t></si><si><t xml:space="preserve">DOC-FAT-2026-0001</t></si></sst>"#).unwrap();
+        zip.start_file("xl/worksheets/sheet1.xml", opts).unwrap();
+        zip.write_all(br#"<worksheet><sheetData><row><c t="inlineStr"><is><t>Pago &amp; arquivado</t></is></c><c><v>1500</v></c></row></sheetData><tableParts count="0"/></worksheet>"#).unwrap();
+        zip.finish().unwrap();
+
+        let text = extract_text_from_path(&path).unwrap();
+        assert!(text.contains("DOC-FAT-2026-0001"));
+        assert!(text.contains("Pago & arquivado"));
+        assert!(!text.contains("1500"));
+        fs::remove_dir_all(&dir).ok();
     }
 
     fn write_minimal_docx(path: &Path, inner_xml: &str) {
