@@ -100,6 +100,12 @@ const VALID_CATEGORY_IDS = new Set([
   "ESP", "MAN", "REP", "TAS", "PLN",
 ]);
 
+/** Acrescenta à lista do prompt as categorias do setor da organização (antes dos exemplos). */
+export function withExtraCategories(prompt: string, extra: { id: string; name: string; group: string }[]): string {
+  const lines = extra.map(c => `${c.id} — ${c.name} [${c.group}]`).join("\n");
+  return prompt.replace("\n\nExemplos de classificação:", `\n${lines}\n\nExemplos de classificação:`);
+}
+
 export const CLASSIFIER_CACHE_TTL_SECONDS = 24 * 60 * 60;
 
 export function classifierCacheKey(tenantId: string, text: string, filename?: string): string {
@@ -127,7 +133,8 @@ export function parseCachedClassification(raw: string): ClassificationResult | n
   }
 }
 
-export async function suggestCategory(text: string, filename?: string): Promise<ClassificationResult> {
+/** `extraCategories`: as categorias dos setores de atividade da organização (modelos por setor, 0047). */
+export async function suggestCategory(text: string, filename?: string, extraCategories: { id: string; name: string; group: string }[] = []): Promise<ClassificationResult> {
   const { apiKey, url, model, reasoning } = aiConfig();
   const enabled = process.env.CLASSIFIER_ENABLED === "true";
   if (!apiKey || !enabled) {
@@ -153,7 +160,7 @@ export async function suggestCategory(text: string, filename?: string): Promise<
     body: JSON.stringify({
       model,
       messages: [
-        { role: "system", content: SYSTEM_PROMPT },
+        { role: "system", content: extraCategories.length ? withExtraCategories(SYSTEM_PROMPT, extraCategories) : SYSTEM_PROMPT },
         { role: "user", content: userContent },
       ],
       temperature: 0.1,
@@ -195,7 +202,7 @@ export async function suggestCategory(text: string, filename?: string): Promise<
   }
 
   const categoryId = typeof parsed.categoryId === "string" ? parsed.categoryId.toUpperCase().trim() : "";
-  if (!VALID_CATEGORY_IDS.has(categoryId)) {
+  if (!VALID_CATEGORY_IDS.has(categoryId) && !extraCategories.some(c => c.id === categoryId)) {
     return { categoryId: "UNKNOWN", confidence: 0, reasoning: `IA sugeriu categoria desconhecida ("${parsed.categoryId ?? "?"}").` };
   }
 
