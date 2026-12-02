@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { plural } from "../../shared/helpers/plural";
 import { useSearchParams } from "react-router-dom";
 import { api, sync } from "../../infrastructure/di/container";
@@ -8,7 +9,7 @@ import { useOfflineCache } from "../hooks/useOfflineCache";
 import { mapError, friendlyStatus, friendlyMessage } from "../../shared/errors/mapError";
 import { useAuthStore } from "../stores/authStore";
 import { QrAuthenticity } from "../components/QrAuthenticity";
-import { PageHeader, Modal, StatusChip, EmptyState, OfflineNotice, askConfirm, Tabs } from "../components/docid-ui";
+import { PageHeader, Modal, StatusChip, EmptyState, OfflineNotice, askConfirm, Tabs, Pagination } from "../components/docid-ui";
 import { Fingerprint, Plus, Copy, Ban, Search, WifiOff, RefreshCw, AlertTriangle, Trash2, RotateCcw, Clock, Smartphone, Lock, Globe, Monitor, FileText, ChevronDown } from "lucide-react";
 
 interface Category { id: string; name: string; group: string; prefix: string; requiresSequential: boolean; }
@@ -64,10 +65,15 @@ export default function Identifiers() {
   const { items: pendingItems, loading: pendingLoading, error: pendingError, refresh: refreshPending, retryItem, deleteItem, pendingCount, conflictCount, failedCount } = usePendingIdentifiers();
   const pendingTotal = pendingCount + conflictCount + failedCount;
 
+  // Pesquisa e página no servidor (antes só se procurava nos 20 primeiros).
+  const [page, setPage] = useState(1);
+  const debouncedSearch = useDebouncedValue(search.trim());
+  useEffect(() => { setPage(1); }, [debouncedSearch, filterStatus, filterOrigin]);
   const listParams = (() => {
-    const p = new URLSearchParams({ page: "1", limit: "20" });
+    const p = new URLSearchParams({ page: String(page), limit: "20" });
     if (filterStatus) p.set("status", filterStatus);
     if (filterOrigin) p.set("origin", filterOrigin);
+    if (debouncedSearch) p.set("q", debouncedSearch);
     return p.toString();
   })();
 
@@ -99,7 +105,7 @@ export default function Identifiers() {
     onData: setCategories,
   });
 
-  const filteredRows = rows.filter(r => !search || r.identifier.toLowerCase().includes(search.toLowerCase()));
+  const filteredRows = rows;
 
   return (
     <div className="space-y-6">
@@ -122,7 +128,7 @@ export default function Identifiers() {
       {view === "server" ? (
         <>
           <div className="mb-4 flex flex-wrap items-center gap-3">
-            <div className="relative flex-1 max-w-xs"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-docid-outline" /><input value={search} onChange={e => setSearch(e.target.value)} className="docid-input w-full pl-9" placeholder="Pesquisar identificador..." /></div>
+            <div className="relative flex-1 max-w-xs"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-docid-outline" /><input value={search} onChange={e => setSearch(e.target.value)} className="docid-input w-full pl-9" placeholder="Identificador, destinatário, NIF..." /></div>
             <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)} className="docid-input w-40"><option value="">Todos os estados</option><option value="active">Ativo</option><option value="attached">Associado</option><option value="cancelled">Cancelado</option><option value="draft">Rascunho</option></select>
             <select value={filterOrigin} onChange={e => setFilterOrigin(e.target.value)} className="docid-input w-40"><option value="">Todas as origens</option><option value="digital">Digital</option><option value="physical">Físico</option></select>
           </div>
@@ -162,9 +168,7 @@ export default function Identifiers() {
                     ))}
                   </tbody>
                 </table></div>
-                <div className="mt-4 flex items-center justify-between border-t border-docid-border px-4 py-3 text-sm text-docid-muted">
-                  <span>{plural(meta.total, "identificador", "identificadores")}</span>
-                </div>
+                <Pagination totalLabel={plural(meta.total, "identificador", "identificadores")} page={meta.page} pageSize={meta.limit} total={meta.total} onPage={setPage} />
               </>
             )}
           </div>

@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { plural } from "../../shared/helpers/plural";
 import { api } from "../../infrastructure/di/container";
-import { PageHeader, EmptyState, OfflineNotice } from "../components/docid-ui";
+import { PageHeader, EmptyState, OfflineNotice, Pagination } from "../components/docid-ui";
 import { useOfflineCache } from "../hooks/useOfflineCache";
 import { useCachedAux } from "../hooks/useCachedAux";
 import { Filter, ChevronDown, ChevronRight, User, Clock, Tag, HardDrive, Info, AlertCircle, AlertTriangle, CheckCircle2 } from "lucide-react";
@@ -113,8 +113,10 @@ export default function Audit() {
     })();
   }, [fetchAux]);
 
+  const [page, setPage] = useState(1);
+  useEffect(() => { setPage(1); }, [actionFilter, resourceFilter]);
   const listParams = (() => {
-    const p = new URLSearchParams({ page: "1", limit: "50" });
+    const p = new URLSearchParams({ page: String(page), limit: "50" });
     if (actionFilter) p.set("action", actionFilter);
     if (resourceFilter) p.set("resource", resourceFilter);
     return p.toString();
@@ -210,9 +212,7 @@ export default function Audit() {
             })}
           </>
         )}
-        <div className="mt-4 flex items-center justify-between border-t border-docid-border px-4 py-3 text-sm text-docid-muted">
-          <span>{plural(meta.total, "registo", "registos")} · Página {meta.page}</span>
-        </div>
+        <Pagination totalLabel={plural(meta.total, "registo", "registos")} page={meta.page} pageSize={meta.limit} total={meta.total} onPage={setPage} />
       </div>
     </div>
   );
