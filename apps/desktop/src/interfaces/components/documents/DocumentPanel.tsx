@@ -12,9 +12,10 @@ import RequestAccessModal from "./RequestAccessModal";
 import DocumentPreview from "./DocumentPreview";
 import { QrAuthenticity } from "../QrAuthenticity";
 import DocumentFields from "./DocumentFields";
+import { DocumentSummaryCard, useDocumentSummary } from "./DocumentSummary";
 import { DOCUMENT_PRESET_TAGS, formatSize, type DocDetail, type DocRow } from "./types";
 import {
-  X, ExternalLink, Share2, MoreHorizontal, Printer, History, Paperclip, Copy, Lock, Download, Check, Tag,
+  X, ExternalLink, Share2, MoreHorizontal, Printer, History, Paperclip, Copy, Lock, Download, Check, Tag, Sparkles,
 } from "lucide-react";
 
 type Tab = "detalhes" | "versoes" | "anexos" | "partilhas" | "pedidos" | "actividade";
@@ -40,6 +41,7 @@ export default function DocumentPanel({ row, onClose, onChanged, onOpen }: Props
   const [busy, setBusy] = useState("");
   const [offline, setOffline] = useState<boolean | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const summary = useDocumentSummary(row.id);
   const [showShare, setShowShare] = useState(false);
   const [showRequestAccess, setShowRequestAccess] = useState(false);
   const [sharesKey, setSharesKey] = useState(0);
@@ -193,8 +195,8 @@ export default function DocumentPanel({ row, onClose, onChanged, onOpen }: Props
           </button>
         )}
 
-        {/* Ações: as duas principais à vista, o resto em "Mais". */}
-        <div className="mt-4 flex items-center gap-2">
+        {/* Ações: as principais à vista, o resto em "Mais". */}
+        <div className="mt-4 flex flex-wrap items-center gap-2">
           {needsAccess ? (
             <button onClick={() => setShowRequestAccess(true)} className="docid-button-primary"><Lock className="h-4 w-4" /> Pedir acesso</button>
           ) : (
@@ -203,6 +205,7 @@ export default function DocumentPanel({ row, onClose, onChanged, onOpen }: Props
             </button>
           )}
           <button onClick={() => setShowShare(true)} className="docid-button-secondary" data-testid="document-share"><Share2 className="h-4 w-4" /> Partilhar</button>
+          {!needsAccess && <button onClick={() => void summary.run()} disabled={summary.busy} className="docid-button-secondary" data-testid="document-summarize" title="Resumo pela IA a partir do texto do documento"><Sparkles className="h-4 w-4" /> Resumir</button>}
           <div className="relative ml-auto" ref={menuRef}>
             <button onClick={() => setMenuOpen(o => !o)} aria-haspopup="menu" aria-expanded={menuOpen} className="docid-button-secondary px-2.5" title="Mais ações" data-testid="document-more">
               <MoreHorizontal className="h-4 w-4" />
@@ -222,6 +225,8 @@ export default function DocumentPanel({ row, onClose, onChanged, onOpen }: Props
         {notice && <p className="mt-2 text-xs text-docid-secondary" role="status">{notice}</p>}
         {error && <p className="mt-2 text-xs text-docid-error" role="alert">{error}</p>}
       </div>
+
+      <DocumentSummaryCard busy={summary.busy} outcome={summary.outcome} error={summary.error} onClose={summary.clear} />
 
       {/* Separadores */}
       <div className="flex gap-1 overflow-x-auto border-b border-docid-border px-3" role="tablist">

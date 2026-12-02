@@ -26,6 +26,8 @@ test("Ctrl+K encontra um identificador pelo cliente e abre-o; também leva a uma
   await page.getByTestId("login-password").fill(password);
   await page.getByTestId("login-submit").click();
   await expect(page).toHaveURL(/\/$/);
+  // O atalho é do Layout: esperar que esteja montado (o URL muda antes).
+  await expect(page.getByTestId("open-search")).toBeVisible();
 
   await page.keyboard.press("Control+k");
   const palette = page.getByTestId("command-palette");

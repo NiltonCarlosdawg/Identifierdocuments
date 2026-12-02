@@ -24,6 +24,24 @@ a licença em só consulta, porque é uma leitura). Código: `apps/api/src/servi
 4. **Sem IA** (ou se a IA falhar): a resposta é a lista dos documentos encontrados, com o aviso
    de que o assistente de IA está desligado.
 
+## Conversa, períodos e resumos (02/12/2026)
+
+- **Conversa.** A app guarda as últimas voltas (até 3) e envia-as com a pergunta seguinte, com os
+  documentos citados na última resposta (`history`, `contextDocumentIds`). Uma pergunta de
+  seguimento sem palavras próprias ("e desses, quais expiram este ano?") fica nesses documentos;
+  uma pergunta sem relação não os traz. O servidor continua a não guardar perguntas. A IA recebe
+  as voltas anteriores (só o texto).
+- **Períodos.** "Este mês", "próximo mês", "esta semana", "próxima semana", "este ano", "próximo
+  ano", "em 2027", "nos próximos N dias/semanas/meses" e "já expirados" filtram pela validade,
+  mesmo sem IA (até 15 documentos), e a app mostra o período entendido (`expiryPeriod`).
+- **Pré-filtro no SQL.** Só sobem para a classificação os documentos visíveis que correspondem a
+  uma palavra (nos dados ou no texto), ao período ou à conversa; antes vinham todos os da
+  organização.
+- **Resumo de um documento.** Painel do documento → **Resumir** (`POST /assistant/summarize`): só
+  com a IA ligada na organização e com as permissões de descarregar o documento; envia até 8 000
+  caracteres do texto e devolve um resumo, pontos e "atenção" (prazos, valores). Auditoria
+  `ASSISTANT_SUMMARY` (sem o texto). Sem texto (digitalização sem OCR) ou sem IA, diz porquê.
+
 ## Privacidade
 
 - Auditoria `ASSISTANT_QUERY`: quem perguntou, os identificadores consultados e se foram à IA.

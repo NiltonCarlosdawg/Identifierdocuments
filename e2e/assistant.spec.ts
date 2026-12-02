@@ -43,20 +43,30 @@ test("perguntar ao assistente e abrir a fonte", async ({ page, request }) => {
   // Pela outra parte e pelo texto ("geradores" só está dentro do ficheiro).
   await page.getByTestId("assistant-question").fill("Que contratos temos com a Sonangol para os geradores?");
   await page.getByTestId("assistant-ask").click();
-  const result = page.getByTestId("assistant-result");
+  const result = page.getByTestId("assistant-result"); // a última resposta da conversa
+  const sources = result.getByTestId("assistant-source");
   await expect(result).toHaveAttribute("data-mode", "search");
-  await expect(page.getByTestId("assistant-search-note")).toContainText("assistente de IA está desligado");
-  const sources = page.getByTestId("assistant-source");
+  await expect(result.getByTestId("assistant-search-note")).toContainText("assistente de IA está desligado");
   await expect(sources).toHaveCount(1);
   await expect(sources.first()).toContainText(docs.CPS);
   await expect(sources.first()).toContainText("Sonangol Distribuidora");
 
-  // Nada a ver com nenhum documento.
+  // Seguimento: "e desse, …" fica no documento já citado; o período é mostrado.
+  await page.getByTestId("assistant-question").fill("e desse, qual expira em 2027?");
+  await page.getByTestId("assistant-ask").click();
+  await expect(page.getByTestId("assistant-turn")).toHaveCount(1);
+  await expect(result.getByTestId("assistant-period")).toContainText("em 2027");
+  await expect(sources).toHaveCount(1);
+  await expect(sources.first()).toContainText(docs.CPS);
+
+  // Nada a ver com nenhum documento (nem com os da conversa).
   await page.getByTestId("assistant-question").fill("Qual é o horário da cantina?");
   await page.getByTestId("assistant-ask").click();
-  await expect(page.getByTestId("assistant-empty")).toBeVisible();
+  await expect(result.getByTestId("assistant-empty")).toBeVisible();
 
-  // A fonte abre o documento na tela de Documentos.
+  // Nova conversa e a fonte abre o documento na tela de Documentos.
+  await page.getByTestId("assistant-new").click();
+  await expect(page.getByTestId("assistant-turn")).toHaveCount(0);
   await page.getByTestId("assistant-question").fill("factura do cimento");
   await page.getByTestId("assistant-ask").click();
   await expect(sources).toHaveCount(1);
@@ -64,4 +74,8 @@ test("perguntar ao assistente e abrir a fonte", async ({ page, request }) => {
   await expect(page).toHaveURL(/\/documentos\?/);
   await expect(page.getByTestId("document-fields")).toBeVisible();
   await expect(page.getByTestId("document-row").filter({ hasText: docs.FAT })).toBeVisible();
+
+  // Resumir: com a IA desligada na organização, diz como a ligar.
+  await page.getByTestId("document-summarize").click();
+  await expect(page.getByTestId("document-summary")).toContainText("assistente de IA está desligado");
 });
