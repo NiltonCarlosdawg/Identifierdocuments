@@ -377,52 +377,97 @@ export default function Dashboard() {
 
 interface ActivityPoint { date: string; identifiers: number; documents: number; }
 
-const CHART_HEIGHT = 140;
+const CHART_HEIGHT = 160;
+const CHART_PAD = { top: 12, right: 8, bottom: 4, left: 28 };
 // "2026-11-30" → "30/11", como se lê em Angola e em Portugal.
 const dayMonth = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
+// Topo do eixo vertical: um valor redondo e par, para a marca do meio ser inteira.
+function niceMax(v: number): number {
+  if (v <= 4) return 4;
+  const mag = 10 ** Math.floor(Math.log10(v));
+  for (const m of [1, 2, 4, 6, 8, 10]) if (m * mag >= v) return m * mag;
+  return 10 * mag;
+}
+
 function ActivityChart({ data }: { data: ActivityPoint[] }) {
+  const wrap = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  const [hover, setHover] = useState<number | null>(null);
+
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setWidth(Math.round(e.contentRect.width)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   if (data.length === 0) {
     return <p className="text-sm text-docid-muted">Sem dados de atividade.</p>;
   }
 
-  const max = Math.max(1, ...data.map(d => Math.max(d.identifiers, d.documents)));
-  const step = CHART_HEIGHT / (max || 1);
+  const max = niceMax(Math.max(1, ...data.map(d => Math.max(d.identifiers, d.documents))));
+  const innerW = Math.max(0, width - CHART_PAD.left - CHART_PAD.right);
+  const innerH = CHART_HEIGHT - CHART_PAD.top - CHART_PAD.bottom;
+  const x = (i: number) => CHART_PAD.left + (data.length === 1 ? innerW / 2 : (i * innerW) / (data.length - 1));
+  const y = (v: number) => CHART_PAD.top + innerH - (v / max) * innerH;
+  const path = (key: "identifiers" | "documents") =>
+    data.map((d, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(d[key]).toFixed(1)}`).join(" ");
+  const area = `${path("identifiers")} L${x(data.length - 1).toFixed(1)},${y(0)} L${x(0).toFixed(1)},${y(0)} Z`;
+  const ticks = [0, max / 2, max];
   const labelEvery = Math.ceil(data.length / 7);
+
+  const onMove = (e: React.MouseEvent<SVGSVGElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const rel = e.clientX - r.left - CHART_PAD.left;
+    const i = data.length === 1 ? 0 : Math.round((rel / Math.max(1, innerW)) * (data.length - 1));
+    setHover(Math.min(data.length - 1, Math.max(0, i)));
+  };
+
+  const h = hover !== null ? data[hover] : null;
 
   return (
     <div>
-      <div className="flex items-end gap-1" style={{ height: CHART_HEIGHT }}>
-        {data.map(d => {
-          const idH = Math.max(1, Math.round(d.identifiers * step));
-          const docH = Math.max(1, Math.round(d.documents * step));
-          const h = Math.max(idH, docH);
-          const key = dayMonth(d.date);
-          return (
-            <div key={d.date} className="group relative flex flex-1 items-end justify-center gap-[2px]">
-              <div className="flex items-end gap-[2px]">
-                <div className="w-[4px] rounded-sm bg-docid-secondary/80 transition-all group-hover:bg-docid-secondary" style={{ height: `${idH}px` }} title={`${key}: ${plural(d.identifiers, "identificador", "identificadores")}`} />
-                <div className="w-[4px] rounded-sm bg-docid-primary-soft/80 transition-all group-hover:bg-docid-primary-soft" style={{ height: `${docH}px` }} title={`${key}: ${plural(d.documents, "documento", "documentos")}`} />
-              </div>
-              {d.identifiers + d.documents > 0 && (
-                <div className="pointer-events-none absolute -top-1 left-1/2 z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded bg-docid-surface-highest px-1.5 py-0.5 text-xs text-docid-text opacity-0 shadow transition-opacity group-hover:opacity-100">
-                  {d.identifiers + d.documents}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-      <div className="mt-1 flex gap-1">
-        {data.map((d, i) => (
-          <div key={d.date} className="flex-1 text-center">
-            {i % labelEvery === 0 ? <span className="text-xs tabular-nums text-docid-muted">{dayMonth(d.date)}</span> : null}
+      <div ref={wrap} className="relative" style={{ height: CHART_HEIGHT }} data-testid="activity-chart">
+        {width > 0 && (
+          <svg width={width} height={CHART_HEIGHT} className="block overflow-visible" onMouseMove={onMove} onMouseLeave={() => setHover(null)}
+            role="img" aria-label={`Atividade dos últimos ${data.length} dias`}>
+            {ticks.map(t => (
+              <g key={t}>
+                <line x1={CHART_PAD.left} x2={width - CHART_PAD.right} y1={y(t)} y2={y(t)} className="stroke-docid-border" strokeDasharray={t === 0 ? undefined : "3 4"} />
+                <text x={CHART_PAD.left - 8} y={y(t)} dy="0.32em" textAnchor="end" className="fill-docid-muted text-[11px] tabular-nums">{Number.isInteger(t) ? t : t.toFixed(1)}</text>
+              </g>
+            ))}
+            <path d={area} className="fill-docid-secondary/10" />
+            <path d={path("documents")} fill="none" className="stroke-docid-primary-soft" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+            <path d={path("identifiers")} fill="none" className="stroke-docid-secondary" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+            {hover !== null && h && (
+              <g>
+                <line x1={x(hover)} x2={x(hover)} y1={CHART_PAD.top} y2={y(0)} className="stroke-docid-muted/50" />
+                <circle cx={x(hover)} cy={y(h.documents)} r={4} className="fill-docid-surface stroke-docid-primary-soft" strokeWidth={2} />
+                <circle cx={x(hover)} cy={y(h.identifiers)} r={4} className="fill-docid-surface stroke-docid-secondary" strokeWidth={2} />
+              </g>
+            )}
+          </svg>
+        )}
+        {hover !== null && h && (
+          <div className="pointer-events-none absolute top-0 z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md border border-docid-border bg-docid-surface-highest px-2 py-1 text-xs text-docid-text shadow"
+            style={{ left: Math.min(Math.max(x(hover), 70), width - 70) }}>
+            <span className="font-medium">{dayMonth(h.date)}</span>
+            <span className="ml-2 text-docid-secondary">{plural(h.identifiers, "identificador", "identificadores")}</span>
+            <span className="ml-2 text-docid-primary-soft">{plural(h.documents, "documento", "documentos")}</span>
           </div>
-        ))}
+        )}
+      </div>
+      <div className="relative mt-1 h-4">
+        {data.map((d, i) => (i % labelEvery === 0 || i === data.length - 1) && width > 0 && (i === data.length - 1 ? true : data.length - 1 - i >= labelEvery / 2) ? (
+          <span key={d.date} className="absolute -translate-x-1/2 text-xs tabular-nums text-docid-muted" style={{ left: x(i) }}>{dayMonth(d.date)}</span>
+        ) : null)}
       </div>
       <div className="mt-3 flex items-center gap-4 text-xs text-docid-muted">
-        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-docid-secondary/80" /> Identificadores</span>
-        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-docid-primary-soft/80" /> Documentos</span>
+        <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded-full bg-docid-secondary" /> Identificadores</span>
+        <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded-full bg-docid-primary-soft" /> Documentos</span>
       </div>
     </div>
   );
