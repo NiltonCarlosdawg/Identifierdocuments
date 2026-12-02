@@ -49,11 +49,11 @@ export async function notify(tx: DB, event: NotificationEvent & { tenantId: stri
   // sucesso da operação que a originou. A notificação já ficou persistida em
   // `notifications` acima e será visível em GET /notifications mesmo que o push em
   // directo falhe.
-  try {
-    await redis.publish(`notifications:${event.userId}`, JSON.stringify(fullEvent));
-  } catch (err) {
+  // Sem esperar: com o Redis em baixo, o ioredis tenta 20 vezes antes de falhar, e esperar por
+  // isso deixava o pedido (e a transação aberta) pendurado vários segundos por notificação.
+  redis.publish(`notifications:${event.userId}`, JSON.stringify(fullEvent)).catch((err) => {
     console.error("[NOTIFY] Falha ao publicar no Redis (notificação já persistida em BD):", err);
-  }
+  });
 }
 
 export const notificationSSEModule = new (Elysia as any)()

@@ -125,6 +125,16 @@ jobs:
     # Os ecrãs do desktop e o painel da provedora correm contra uma API real (porta 3002,
     # a que os testes esperam) com PostgreSQL próprio.
     services:
+      # Como em produção: sem Redis, cada notificação tentava ligar 20 vezes.
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
       postgres:
         image: postgres:16-alpine
         env:
@@ -189,6 +199,14 @@ jobs:
         run: bun run test:e2e:landing
       - name: Run E2E (versão web)
         run: bun run test:e2e:web
+      # Quando um teste falha: o relatório (traces e capturas).
+      - name: Upload Playwright results (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: test-results/
+          retention-days: 7
       - name: API log
         if: failure()
         run: tail -n 200 /tmp/api.log
