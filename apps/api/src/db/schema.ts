@@ -18,6 +18,8 @@ export const organizations = pgTable("organizations", {
   name: text("name").notNull(),
   slug: text("slug").notNull().unique(),
   identifierPrefix: text("identifier_prefix").notNull().default("VL"),
+  /** Setores de atividade (0047): ativam as categorias desses modelos (lib/industries.ts). */
+  industries: text("industries").array().notNull().default([]),
   planId: uuid("plan_id").notNull().references(() => plans.id),
   subscriptionStatus: text("subscription_status", { enum: ["free","paid","expired","suspended"] }).notNull().default("free"),
   subscriptionExpiresAt: timestamp("subscription_expires_at", { withTimezone: true }),
@@ -170,6 +172,8 @@ export const categories = pgTable("categories", {
   prefix: text("prefix").notNull().unique(),
   defaultVisibility: text("default_visibility", { enum: ["public", "sector_only"] }).notNull().default("public"),
   requiresSequential: boolean("requires_sequential").notNull().default(false),
+  /** Modelo de setor de atividade (0047): NULL = categoria geral, visível a todas as organizações. */
+  industry: text("industry", { enum: ["construcao", "saude", "ensino", "advocacia"] }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
