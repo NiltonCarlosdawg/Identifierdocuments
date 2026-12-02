@@ -23,3 +23,18 @@ describe("catálogo de permissões", () => {
     expect(normalisePermissions(null)).toEqual([]);
   });
 });
+
+describe("permissões legíveis", () => {
+  it("agrupa por área, pela ordem do catálogo, em frases curtas", async () => {
+    const { describePermissions } = await import("../interfaces/pages/Roles");
+    expect(describePermissions([
+      { resource: "audit", action: "read" },
+      { resource: "documents", action: "approve" },
+      { resource: "documents", action: "read" },
+      { resource: "documents", action: "create" },
+      { resource: "users", action: "manage" },
+    ])).toEqual(["Documentos: consultar, criar e aprovar", "Utilizadores: gerir", "Auditoria: consultar"]);
+    expect(describePermissions([])).toEqual([]);
+    expect(describePermissions([{ resource: "billing", action: "manage" }])).toEqual([]);
+  });
+});
