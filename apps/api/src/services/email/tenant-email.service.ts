@@ -418,6 +418,34 @@ export async function onApprovalRequested(tx: DB, e: {
   });
 }
 
+/**
+ * Lembrete diário de pedidos à espera há vários dias (jobs/approval-reminders.ts): um e-mail por
+ * pessoa e por dia, com a lista. Mesma preferência que "aprovação pendente".
+ */
+export async function onApprovalReminder(tx: DB, e: {
+  tenantId: string; userId: string; day: string;
+  items: { identifier: string; days: number }[]; total: number;
+}): Promise<number> {
+  if (!emailNotificationsEnabled() || e.items.length === 0) return 0;
+  const oldest = Math.max(...e.items.map(i => i.days));
+  return enqueueAttention(tx, {
+    tenantId: e.tenantId,
+    event: "approval_requested",
+    recipientIds: [e.userId],
+    dedupe: `approval-reminder:${e.day}`,
+    build: {
+      subject: e.total === 1 ? "Lembrete: 1 pedido aguarda a sua decisão" : `Lembrete: ${e.total} pedidos aguardam a sua decisão`,
+      title: "Pedidos à espera da sua decisão",
+      badge: "Lembrete",
+      tone: "warning",
+      intro: [`O pedido mais antigo espera há ${oldest} dias. Quem pediu fica parado até decidir; se estiver ausente, pode encaminhar o pedido a outra pessoa.`],
+      rows: e.items.slice(0, 10).map(i => [i.identifier, `há ${i.days} dias`] as [string, string]),
+      at: new Date().toISOString(),
+      action: "Abra a aplicação DocID, em Aprovações, para aprovar, recusar ou encaminhar.",
+    },
+  });
+}
+
 /** Recusa de uma partilha ou de um pedido de acesso. Destinatários: quem pediu / quem carregou. */
 export async function onDocumentRejected(tx: DB, e: {
   tenantId: string;
