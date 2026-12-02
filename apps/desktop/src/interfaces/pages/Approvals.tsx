@@ -64,8 +64,20 @@ export default function Approvals() {
     },
     onData: setRows,
   });
-  useEffect(() => { setChecked(new Set()); setBatch(null); }, [tab, rows]);
   const decidable = (r: ApprovalRow) => r.status === "pending" && r.requesterId !== me;
+  // Mudar de separador limpa a seleção. Quando a lista é recarregada (em segundo plano, depois de
+  // decidir), só saem os pedidos que já não estão pendentes: antes, uma atualização a meio
+  // apagava a seleção e a confirmação que a pessoa ia carregar.
+  // (As linhas do separador anterior saem logo, para não aparecerem no outro enquanto carrega.)
+  useEffect(() => { setChecked(new Set()); setBatch(null); setRows([]); }, [tab]);
+  useEffect(() => {
+    setChecked(prev => {
+      const still = new Set(rows.filter(r => prev.has(r.id) && decidable(r)).map(r => r.id));
+      if (still.size === 0) setBatch(null);
+      return still.size === prev.size ? prev : still;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows]);
   const toggle = (id: string) => setChecked(c => { const n = new Set(c); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const runBatch = async () => {
     if (!batch) return;
@@ -97,7 +109,7 @@ export default function Approvals() {
       {isStale && <OfflineNotice cachedAt={cachedAt} onRetry={refresh} />}
       <div className="space-y-3">
         {batchMsg && <p className="rounded-lg bg-docid-surface-low px-4 py-2.5 text-sm text-docid-text" role="status" data-testid="approvals-bulk-result">{batchMsg}</p>}
-        {loading ? (
+        {loading && rows.length === 0 ? (
           <div className="grid grid-cols-1 gap-3 p-6">
             {[...Array(3)].map((_, index) => <SkeletonApproval key={index} />)}
           </div>
