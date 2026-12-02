@@ -4,7 +4,7 @@ import { withTenant } from "../db/withTenant";
 import { onPasswordChanged } from "./email/tenant-email.service";
 import { users, organizations, userRoles, roles, passwordResetTokens, devices } from "../db/schema";
 import { eq, and, gt, isNull, sql } from "drizzle-orm";
-import { signToken, verifyTokenWithGrace, getFreshRoles, sessionExpired, invalidateUserSession, signMfaToken, verifyMfaToken } from "../middleware/auth";
+import { signToken, verifyRefreshableToken, getFreshRoles, sessionExpired, invalidateUserSession, signMfaToken, verifyMfaToken } from "../middleware/auth";
 import { verifyMfaCode } from "./mfa.service";
 import type { AuthPayload } from "../middleware/auth";
 import { upsertWebDevice, type WebDeviceInfo } from "./web-device.service";
@@ -182,7 +182,8 @@ export async function changePassword(auth: AuthPayload, currentPassword: string,
 }
 
 export async function refreshToken(token: string) {
-  const payload = await verifyTokenWithGrace(token);
+  // Renova-se até 48 horas depois de o token ter sido emitido (trabalho offline); depois, novo login.
+  const payload = await verifyRefreshableToken(token);
   // Limite absoluto: sem novo login com password, a sessão acaba ao fim de SESSION_MAX_AGE_HOURS.
   if (sessionExpired(payload.authTime)) throw new Error("Sessão expirada.");
   const user = await withTenant(payload.tenantId, (tx) =>

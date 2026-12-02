@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { clearOfflineSession } from "../../shared/session/offlineGuard";
 import { persist } from "zustand/middleware";
 import { secureJsonStorage } from "../../infrastructure/storage/SecureStorageAdapter";
 import { offlineCache } from "../../infrastructure/storage/OfflineCache";
@@ -30,6 +31,7 @@ export const useAuthStore = create<AuthState>()(
         // O motor de sync nativo guarda o seu próprio token: sem isto continuava a
         // sincronizar com a sessão de quem saiu.
         clearNativeSyncCredentials().catch(() => {});
+        clearOfflineSession();
         set({ token: null, user: null });
       },
     }),

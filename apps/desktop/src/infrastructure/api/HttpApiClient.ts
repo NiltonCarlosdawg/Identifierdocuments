@@ -1,4 +1,5 @@
 import type { IApiClient } from "../../application/ports/IApiClient";
+import { recordServerContact } from "../../shared/session/offlineGuard";
 import type { IAuthRepository } from "../../domain/repositories/IAuthRepository";
 import type { ISyncService } from "../../application/ports/ISyncService";
 import { friendlyMessage, statusMessage } from "../../shared/errors/mapError";
@@ -69,7 +70,7 @@ export class HttpApiClient implements IApiClient {
       });
       if (!res.ok) return false;
       const data = await res.json();
-      if (data.data?.token) { this.authRepo.setSession(data.data.token, data.data.user); return true; }
+      if (data.data?.token) { recordServerContact(); this.authRepo.setSession(data.data.token, data.data.user); return true; }
       return false;
     } catch { return false; }
   }
@@ -107,6 +108,7 @@ export class HttpApiClient implements IApiClient {
         res = await fetch(`${this.baseUrl}${path}`, { ...options, headers });
       } else { this.authRepo.clearSession(); throw new Error(statusMessage(401)); }
     }
+    if (res.ok) recordServerContact(); // conta para as 48 horas de trabalho offline
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
       throw new Error(friendlyMessage(body.message || body.error?.message, statusMessage(res.status)));
@@ -127,6 +129,7 @@ export class HttpApiClient implements IApiClient {
       headers["Authorization"] = `Bearer ${this.authRepo.getToken()}`;
       res = await fetch(`${this.baseUrl}${path}`, { headers });
     }
+    if (res.ok) recordServerContact();
     if (res.status === 204) return null;
     if (!res.ok) throw new Error(statusMessage(res.status));
     return res.blob();
