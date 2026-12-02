@@ -23,6 +23,7 @@ import { useAuthStore } from "../stores/authStore";
 import { useOfflineCache } from "../hooks/useOfflineCache";
 import { pendingCount, useQueueStore } from "../stores/queueStore";
 import { PageHeader, MetricCard, StatusChip, EmptyState, OfflineNotice } from "../components/docid-ui";
+import MyWork from "../components/dashboard/MyWork";
 
 interface StatsData {
   identifiers: {
@@ -109,6 +110,7 @@ export default function Dashboard() {
   useEffect(() => { queueRefresh().catch(() => {}); }, [queueRefresh]);
 
   const isAdmin = (user?.roles || []).includes("ORG_ADMIN");
+  const canApprove = isAdmin || (user?.roles || []).includes("SECTOR_SUPERVISOR");
   const statsEndpoint = isAdmin ? "/tenants/me/stats" : "/stats";
   const { loading, error, isStale, cachedAt, refresh } = useOfflineCache<StatsData>({
     endpoint: statsEndpoint,
@@ -144,12 +146,6 @@ export default function Dashboard() {
   const totalDocs = stats?.documents.total ?? 0;
   const failDocs = stats?.documents.verificationFailures ?? 0;
 
-  const quickActions = [
-    { label: "Novo identificador", icon: Fingerprint, to: "/identificadores?novo=1", tone: "primary" },
-    { label: "Anexar documento", icon: Upload, to: "/documentos?anexar=1", tone: "secondary" },
-    ...(IS_WEB ? [] : [{ label: "Digitalizar", icon: Scan, to: "/digitalizar", tone: "tertiary" }]),
-    { label: "Aprovações", icon: CheckCircle, to: "/aprovacoes", tone: "primary" },
-  ];
 
   return (
     <div className="space-y-6">
@@ -182,6 +178,9 @@ export default function Dashboard() {
       )}
       {isStale && <OfflineNotice cachedAt={cachedAt} onRetry={refresh} />}
 
+      {/* O meu trabalho: antes dos números da organização */}
+      <MyWork approvals={approvals} canApprove={canApprove} />
+
       {/* Loading state */}
       {loading && !stats && (
         <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
@@ -197,6 +196,7 @@ export default function Dashboard() {
       {/* Content */}
       {stats && (
         <>
+          <h2 className="pt-2 text-base font-semibold text-docid-text">Visão geral {isAdmin ? "da organização" : "do setor"}</h2>
           {/* Metric cards */}
           <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             <MetricCard
@@ -225,31 +225,6 @@ export default function Dashboard() {
               accent={failDocs > 0 ? "text-docid-error" : "text-docid-secondary"}
               badge={failDocs > 0 ? "Atenção" : "OK"}
               />
-          </div>
-
-          {/* Quick actions */}
-          <div className="docid-panel p-5">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h2 className="text-sm font-semibold uppercase tracking-wider text-docid-muted">Ações rápidas</h2>
-                <p className="text-xs text-docid-muted">Atalhos para as tarefas mais frequentes.</p>
-              </div>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              {quickActions.map((action) => (
-                <Link
-                  key={action.label}
-                  to={action.to}
-                  className="flex items-center gap-3 rounded-lg border border-docid-border bg-docid-surface-low px-4 py-3 text-sm font-medium text-docid-text transition hover:bg-docid-surface-high hover:text-docid-link"
-                >
-                  <div className={`flex h-9 w-9 items-center justify-center rounded-lg bg-docid-surface-high ${action.tone === "primary" ? "text-docid-link" : action.tone === "secondary" ? "text-docid-secondary" : action.tone === "tertiary" ? "text-docid-tertiary" : "text-docid-muted"}`}>
-                    <action.icon className="h-5 w-5" />
-                  </div>
-                  <span>{action.label}</span>
-                  <ArrowRight className="h-3.5 w-3.5 text-docid-outline shrink-0" />
-                </Link>
-              ))}
-            </div>
           </div>
 
           {/* Activity + Identifier status */}
@@ -302,82 +277,41 @@ export default function Dashboard() {
             </div>
           </div>
 
-          {/* Recent docs + Pending approvals */}
-          <div className="grid gap-6 lg:grid-cols-3">
-            <div className="lg:col-span-2 docid-panel p-5">
-              <div className="flex items-center justify-between mb-4">
-                <div>
-                  <h2 className="text-sm font-semibold uppercase tracking-wider text-docid-muted">Documentos recentes</h2>
-                  <p className="text-xs text-docid-muted">Últimos documentos enviados à organização.</p>
-                </div>
-                <Link
-                  to="/documentos"
-                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-medium text-docid-link hover:underline"
-                >
-                  Ver todos <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
+          {/* Recent docs */}
+          <div className="docid-panel p-5">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h2 className="text-sm font-semibold uppercase tracking-wider text-docid-muted">Documentos recentes</h2>
+                <p className="text-xs text-docid-muted">Últimos documentos enviados à organização.</p>
               </div>
-              {recentDocs.length === 0 ? (
-                <EmptyState bare>Nenhum documento recente.</EmptyState>
-              ) : (
-                <div className="space-y-2">
-                  {recentDocs.map((d) => (
-                    <div key={d.id} className="flex items-center justify-between gap-3 rounded-lg border border-docid-border bg-docid-surface-low p-3">
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-docid-text truncate">{d.filename}</p>
-                        <p className="text-xs text-docid-muted truncate">
-                          {d.uploadedBy ?? "—"} · {new Date(d.createdAt).toLocaleDateString("pt-AO")}
-                        </p>
-                      </div>
-                      <StatusChip
-                        tone={d.status === "active" ? "success" : d.status === "draft" ? "neutral" : "info"}
-                      >
-                        {d.status.charAt(0).toUpperCase() + d.status.slice(1)}
-                      </StatusChip>
+              <Link
+                to="/documentos"
+                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-medium text-docid-link hover:underline"
+              >
+                Ver todos <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+            {recentDocs.length === 0 ? (
+              <EmptyState bare>Nenhum documento recente.</EmptyState>
+            ) : (
+              <div className="space-y-2">
+                {recentDocs.map((d) => (
+                  <div key={d.id} className="flex items-center justify-between gap-3 rounded-lg border border-docid-border bg-docid-surface-low p-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-docid-text truncate">{d.filename}</p>
+                      <p className="text-xs text-docid-muted truncate">
+                        {d.uploadedBy ?? "—"} · {new Date(d.createdAt).toLocaleDateString("pt-AO")}
+                      </p>
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="docid-panel p-5">
-              <div className="flex items-center justify-between mb-4">
-                <div>
-                  <h2 className="text-sm font-semibold uppercase tracking-wider text-docid-muted">Aprovações pendentes</h2>
-                  <p className="text-xs text-docid-muted">Documentos à espera da sua decisão.</p>
-                </div>
-                {approvals.length > 0 && (
-                  <Link
-                    to="/aprovacoes"
-                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-medium text-docid-link hover:underline"
-                  >
-                    Ver todas <ArrowRight className="h-3.5 w-3.5 ml-1" />
-                  </Link>
-                )}
+                    <StatusChip
+                      tone={d.status === "active" ? "success" : d.status === "draft" ? "neutral" : "info"}
+                    >
+                      {STATUS_LABELS[d.status] ?? d.status}
+                    </StatusChip>
+                  </div>
+                ))}
               </div>
-              {approvals.length === 0 ? (
-                <p className="text-sm text-docid-muted">Nenhuma aprovação pendente.</p>
-              ) : (
-                <ul className="space-y-2">
-                  {approvals.slice(0, 5).map((a) => (
-                    <li key={a.id} className="flex items-center justify-between gap-2 rounded-lg border border-docid-border bg-docid-surface-low p-3">
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-docid-text truncate">
-                          {a.document?.identifier?.identifier || a.document?.id?.slice(0, 8) || a.id.slice(0, 8)}
-                        </p>
-                        <p className="text-xs text-docid-muted truncate">
-                          {a.supervisor?.fullName || a.sector?.name || "—"}
-                        </p>
-                      </div>
-                      <StatusChip tone="warning">{a.status.charAt(0).toUpperCase() + a.status.slice(1)}</StatusChip>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {approvals.length > 5 && (
-                <p className="mt-3 text-xs text-docid-muted">{approvals.length} no total.</p>
-              )}
-            </div>
+            )}
           </div>
 
           {/* Top categories */}
