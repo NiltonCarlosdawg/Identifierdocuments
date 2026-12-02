@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, type FormEvent } from "react";
+import { useState, useRef, useEffect } from "react";
 import { IS_WEB } from "../../shared/platform";
 import { Outlet, NavLink, useNavigate, useLocation } from "react-router-dom";
 import { useAuthStore } from "../stores/authStore";
@@ -10,6 +10,7 @@ import NotificationBell from "./NotificationBell";
 import NativeNotificationsBridge from "./NativeNotificationsBridge";
 import LicenseBanner from "./LicenseBanner";
 import { ConfirmHost } from "./docid-ui";
+import CommandPalette from "./CommandPalette";
 import docidMark from "../../assets/docid-mark.png";
 import WhatsNewDialog from "./WhatsNewDialog";
 import { markSeen, notesToShow, readLastSeen } from "../../shared/whatsNew";
@@ -94,17 +95,23 @@ export default function Layout() {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [drawerOpen]);
-  const [mobileSearch, setMobileSearch] = useState(false);
-  // Pesquisa do cabeçalho: Enter abre os Documentos com a pesquisa (procura no nome, no identificador e no texto).
-  const [globalQuery, setGlobalQuery] = useState("");
-  const submitSearch = (e: FormEvent) => {
-    e.preventDefault();
-    const q = globalQuery.trim();
-    if (!q) return;
-    navigate(`/documentos?q=${encodeURIComponent(q)}`);
-    setGlobalQuery("");
-    setMobileSearch(false);
-  };
+  // Pesquisa global (Ctrl+K / ⌘K, o campo do cabeçalho ou a lupa no telemóvel).
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") { e.preventDefault(); setPaletteOpen(o => !o); }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+  useEffect(() => { setPaletteOpen(false); }, [location.pathname, location.search]);
+  const paletteActions = [
+    { to: "/identificadores?novo=1", label: "Gerar identificador", icon: Fingerprint, hint: "Número único para um documento" },
+    { to: "/documentos?anexar=1", label: "Anexar documento", icon: FileText, hint: "PDF, Word ou imagem" },
+    ...(IS_WEB ? [] : [{ to: "/digitalizar", label: "Digitalizar", icon: Scan, hint: "Do scanner deste computador" }]),
+    { to: "/verificar", label: "Verificar um QR", icon: ShieldCheck, hint: "Confirmar se um documento é autêntico" },
+  ];
+  const palettePages = visibleGroups.flatMap(g => g.items).map(({ to, label, icon }) => ({ to, label, icon }));
   // Chaves e revogados dos QR guardados para verificar sem rede (Verificar QR).
   useEffect(() => { void refreshTrust(); }, []);
   // OCR em segundo plano dos digitalizados sem texto (pára ao sair da sessão).
@@ -195,11 +202,12 @@ export default function Layout() {
               ? <button type="button" onClick={toggleSidebar} aria-label={collapsed ? "Mostrar o menu" : "Recolher o menu"} aria-expanded={!collapsed} title={collapsed ? "Mostrar o menu" : "Recolher o menu"} className="rounded-lg p-2 text-docid-muted transition hover:bg-docid-surface-high hover:text-docid-text"><Menu className="h-4 w-4" /></button>
               : <button type="button" onClick={() => setDrawerOpen(true)} aria-label="Abrir o menu" aria-expanded={drawerOpen} className="rounded-lg p-2.5 text-docid-muted transition hover:bg-docid-surface-high hover:text-docid-text"><Menu className="h-5 w-5" /></button>}
             {!wide && <NavLink to="/" aria-label="Início" className="rounded-lg p-1.5 md:hidden"><img src={docidMark} alt="" width={28} height={28} className="h-7 w-7" /></NavLink>}
-            <button type="button" onClick={() => setMobileSearch(v => !v)} aria-label="Pesquisar documentos" aria-expanded={mobileSearch} className="rounded-lg p-2.5 text-docid-muted transition hover:bg-docid-surface-high hover:text-docid-text md:hidden"><Search className="h-5 w-5" /></button>
-            <form role="search" onSubmit={submitSearch} className="hidden w-80 items-center gap-2 rounded-lg border border-docid-border bg-docid-surface-low px-3 py-1.5 focus-within:border-docid-primary md:flex">
-              <Search className="h-4 w-4 shrink-0 text-docid-muted" />
-              <input data-testid="global-search" value={globalQuery} onChange={e => setGlobalQuery(e.target.value)} aria-label="Pesquisar documentos" className="w-full border-none bg-transparent text-sm text-docid-text outline-none placeholder:text-docid-muted" placeholder="Pesquisar documentos, clientes, NIF…" />
-            </form>
+            <button type="button" onClick={() => setPaletteOpen(true)} aria-label="Pesquisar" data-testid="open-search-mobile" className="rounded-lg p-2.5 text-docid-muted transition hover:bg-docid-surface-high hover:text-docid-text md:hidden"><Search className="h-5 w-5" /></button>
+            <button type="button" onClick={() => setPaletteOpen(true)} data-testid="open-search" aria-label="Pesquisar (Ctrl+K)" className="hidden w-80 items-center gap-2 rounded-lg border border-docid-border bg-docid-surface-low px-3 py-1.5 text-left text-sm text-docid-muted transition hover:border-docid-outline md:flex">
+              <Search className="h-4 w-4 shrink-0" />
+              <span className="flex-1 truncate">Pesquisar identificadores, documentos…</span>
+              <kbd className="shrink-0 rounded border border-docid-border px-1.5 text-xs">Ctrl K</kbd>
+            </button>
           </div>
           <div className="flex items-center gap-2">
             {!IS_WEB && <><OfflineQueueBadge /><WriteQueueBadge /></>}<NotificationBell />
@@ -219,12 +227,6 @@ export default function Layout() {
             </div>
           </div>
         </header>
-        {mobileSearch && (
-          <form role="search" onSubmit={submitSearch} className="flex items-center gap-2 border-b border-docid-border bg-docid-surface-low px-4 py-2 md:hidden">
-            <Search className="h-4 w-4 shrink-0 text-docid-muted" />
-            <input autoFocus value={globalQuery} onChange={e => setGlobalQuery(e.target.value)} aria-label="Pesquisar documentos" enterKeyHint="search" className="w-full border-none bg-transparent py-1.5 text-base text-docid-text outline-none placeholder:text-docid-muted" placeholder="Documentos, clientes, NIF…" />
-          </form>
-        )}
         <LicenseBanner />
         {whatsNew && whatsNew.length > 0 && <WhatsNewDialog notes={whatsNew} onClose={() => { markSeen(__APP_VERSION__); setWhatsNew(null); }} />}
         {/* Ecrãs de trabalho (lista + painel) usam a largura toda; os restantes ficam centrados. */}
@@ -242,6 +244,7 @@ export default function Layout() {
       </div>
       {!IS_WEB && <><OfflineQueuePanel /><WriteQueuePanel /><NativeNotificationsBridge /></>}
       <ConfirmHost />
+      {paletteOpen && <CommandPalette onClose={() => setPaletteOpen(false)} actions={paletteActions} pages={palettePages} />}
     </div>
   );
 }
