@@ -6,6 +6,7 @@ import type { AppNotification } from "../../domain/entities/Notification";
 
 export const NOTIFICATION_LABELS: Record<string, string> = {
   "approval:pending": "Nova aprovação pendente",
+  "approval:reminder": "Pedidos à espera da sua decisão",
   "approval:approved": "Documento aprovado",
   "approval:rejected": "Documento rejeitado",
   "document:shared": "Documento partilhado consigo",

@@ -1,15 +1,13 @@
 import Elysia from "elysia";
 import { Type as t } from "@sinclair/typebox";
-import { db } from "../db";
-import { approvals, documents, documentShares, auditLogs, users } from "../db/schema";
-import { eq, and, isNull } from "drizzle-orm";
+import { approvals } from "../db/schema";
+import { eq, and } from "drizzle-orm";
 import { withTenant } from "../db/withTenant";
 import { requireAuth, getFreshRoles } from "../middleware/auth";
-import { notify } from "../services/notification.service";
-import { onDocumentApproved, onDocumentRejected, onDocumentShared } from "../services/email/tenant-email.service";
 import { safeError } from "../lib/errors";
 import { withIdempotency } from "../lib/idempotency";
-import { approvalAuditEntry, canResolveApproval, canSeeApproval, shouldCreateShare, syncCounterpart } from "../services/access-decision.service";
+import { canSeeApproval } from "../services/access-decision.service";
+import { forwardApproval, listApprovers, resolveApproval } from "../services/approval.service";
 
 export const approvalsModule = new (Elysia as any)({ prefix: "/approvals" })
   .use(requireAuth())
@@ -63,187 +61,9 @@ export const approvalsModule = new (Elysia as any)({ prefix: "/approvals" })
     try {
       return await withTenant(tenantId, async (tx) => {
         return await withIdempotency(tx, tenantId, headers["idempotency-key"], async () => {
-          const existing = await tx.query.approvals.findFirst({
-            where: and(eq(approvals.id, params.id), eq(approvals.tenantId, tenantId)),
-            with: { document: { with: { identifier: true } } },
-          });
-
-          if (!existing) {
-            set.status = 404;
-            return { error: { code: "NOT_FOUND", message: "Aprovação não encontrada." } };
-          }
-
-          if (existing.status !== "pending") {
-            set.status = 400;
-            return { error: { code: "ALREADY_RESOLVED", message: "Aprovação já foi resolvida." } };
-          }
-
-          const roleNames = await getFreshRoles(auth!.userId, auth!.tenantId, tx);
-          if (!canResolveApproval(roleNames, auth!.userId, existing)) {
-            set.status = 403;
-            return { error: { code: "FORBIDDEN", message: "Sem permissão para aprovar este documento." } };
-          }
-
-          const now = new Date();
-          const [approval] = await tx.update(approvals)
-            .set({ status: body.status, notes: body.notes ?? null, resolvedAt: now })
-            .where(and(eq(approvals.id, params.id), eq(approvals.tenantId, tenantId)))
-            .returning();
-
-          await tx.insert(auditLogs).values(approvalAuditEntry({
-            tenantId,
-            userId: auth!.userId,
-            status: body.status,
-            documentId: approval.documentId,
-            approvalId: approval.id,
-            notes: body.notes,
-            ip: clientIp,
-          }));
-
-          const doc = existing.document;
-          const identifierStr = doc?.identifier?.identifier;
-          let activatedShare: typeof documentShares.$inferSelect | undefined;
-
-          if (body.status === "approved") {
-            if (existing.type === "cross_sector" && existing.shareId) {
-              const [updatedShare] = await tx.update(documentShares)
-                .set({ status: "active" })
-                .where(eq(documentShares.id, existing.shareId))
-                .returning();
-              activatedShare = updatedShare;
-
-              if (updatedShare?.sharedWithUserId) {
-                await notify(tx, {
-                  type: "document:shared",
-                  userId: updatedShare.sharedWithUserId,
-                  tenantId,
-                  payload: { documentId: approval.documentId, identifier: identifierStr },
-                });
-              } else if (updatedShare?.sharedWithSectorId) {
-                const members = await tx.query.users.findMany({ where: eq(users.sectorId, updatedShare.sharedWithSectorId) });
-                for (const member of members) {
-                  await notify(tx, {
-                    type: "document:shared",
-                    userId: member.id,
-                    tenantId,
-                    payload: { documentId: approval.documentId, identifier: identifierStr },
-                  });
-                }
-              }
-            }
-
-            if (existing.type === "access_request" && existing.requesterId) {
-              const existingShare = await tx.query.documentShares.findFirst({
-                where: and(
-                  eq(documentShares.documentId, approval.documentId),
-                  eq(documentShares.sharedWithUserId, existing.requesterId),
-                  eq(documentShares.status, "active"),
-                  isNull(documentShares.revokedAt),
-                ),
-              });
-              if (shouldCreateShare(existingShare)) {
-                await tx.insert(documentShares).values({
-                  documentId: approval.documentId,
-                  sharedWithUserId: existing.requesterId,
-                  sharedBy: auth!.userId,
-                  status: "active",
-                });
-                await notify(tx, {
-                  type: "document:shared",
-                  userId: existing.requesterId,
-                  tenantId,
-                  payload: { documentId: approval.documentId, identifier: identifierStr },
-                });
-              }
-            }
-          }
-
-          if (body.status === "rejected") {
-            let rejectedShareBy: string | null = null;
-            if (existing.type === "cross_sector" && existing.shareId) {
-              const [revoked] = await tx.update(documentShares)
-                .set({ revokedAt: now })
-                .where(eq(documentShares.id, existing.shareId))
-                .returning({ sharedBy: documentShares.sharedBy });
-              rejectedShareBy = revoked?.sharedBy ?? null;
-            }
-            // E-mail: a partilha recusada vai para quem partilhou; o acesso recusado, para quem pediu.
-            await onDocumentRejected(tx, {
-              tenantId,
-              kind: existing.type === "access_request" ? "access" : "share",
-              documentId: approval.documentId,
-              approvalId: approval.id,
-              rejecterId: auth!.userId,
-              recipientIds: existing.type === "access_request"
-                ? [existing.requesterId]
-                : [rejectedShareBy ?? doc?.uploadedBy],
-              notes: body.notes ?? null,
-              at: now,
-            });
-            if (existing.requesterId) {
-              await notify(tx, {
-                type: "access:rejected",
-                userId: existing.requesterId,
-                tenantId,
-                payload: {
-                  documentId: approval.documentId,
-                  identifier: identifierStr,
-                  notes: body.notes,
-                },
-              });
-            }
-          }
-
-          if (doc?.uploadedBy) {
-            await notify(tx, {
-              type: `approval:${body.status}`,
-              userId: doc.uploadedBy,
-              tenantId,
-              payload: {
-                approvalId: params.id,
-                documentId: approval.documentId,
-                identifier: identifierStr,
-                notes: body.notes,
-                status: body.status,
-              },
-            });
-          }
-
-          // E-mails (fila transaccional): só entram se esta transacção fizer commit.
-          if (body.status === "approved") {
-            await onDocumentApproved(tx, {
-              tenantId,
-              documentId: approval.documentId,
-              approvalId: approval.id,
-              approverId: auth!.userId,
-              approvedAt: now,
-              notes: body.notes ?? null,
-              interestedUserIds: [existing.requesterId, activatedShare?.sharedBy],
-            });
-            if (activatedShare) {
-              await onDocumentShared(tx, {
-                tenantId,
-                documentId: approval.documentId,
-                shareId: activatedShare.id,
-                senderId: activatedShare.sharedBy,
-                sharedWithUserId: activatedShare.sharedWithUserId,
-                sharedWithSectorId: activatedShare.sharedWithSectorId,
-                sharedAt: now,
-              });
-            }
-          }
-
-          if (existing.type === "access_request" && existing.requesterId) {
-            await syncCounterpart(tx, {
-              documentId: approval.documentId,
-              requesterId: existing.requesterId,
-              status: body.status === "approved" ? "approved" : "denied",
-              resolvedBy: auth!.userId,
-              resolvedAt: now,
-            });
-          }
-
-          return { data: approval };
+          const r = await resolveApproval(tx, auth!, tenantId, params.id, body.status, body.notes, clientIp);
+          if ("error" in r) { set.status = r.httpStatus; return { error: r.error }; }
+          return { data: r.data };
         });
       });
     } catch (err: any) {
@@ -257,4 +77,45 @@ export const approvalsModule = new (Elysia as any)({ prefix: "/approvals" })
       notes: t.Optional(t.String()),
     }),
     detail: { summary: "Aprovar ou rejeitar", tags: ["Aprovações"] },
+  })
+
+  // Quem pode receber um pedido encaminhado (supervisores e administradores).
+  .get("/approvers", async ({ tenantId }: any) => withTenant(tenantId, async (tx) => ({ data: await listApprovers(tx, tenantId) })),
+    { detail: { summary: "Quem pode decidir aprovações", tags: ["Aprovações"] } })
+
+  // Decidir vários pedidos de uma vez: cada um na sua transação (um que falhe não desfaz os outros).
+  .post("/batch", async ({ tenantId, auth, body, clientIp }: any) => {
+    const results: { id: string; ok: boolean; error?: string }[] = [];
+    for (const id of [...new Set(body.ids as string[])]) {
+      try {
+        const r = await withTenant(tenantId, (tx) => resolveApproval(tx, auth!, tenantId, id, body.status, body.notes, clientIp));
+        results.push("error" in r ? { id, ok: false, error: r.error.message } : { id, ok: true });
+      } catch (err) {
+        results.push({ id, ok: false, error: safeError(err) });
+      }
+    }
+    return { data: { results, done: results.filter(r => r.ok).length, failed: results.filter(r => !r.ok).length } };
+  }, {
+    body: t.Object({
+      ids: t.Array(t.String(), { minItems: 1, maxItems: 50 }),
+      status: t.Union([t.Literal("approved"), t.Literal("rejected")]),
+      notes: t.Optional(t.String({ maxLength: 1000 })),
+    }),
+    detail: { summary: "Aprovar ou rejeitar vários", tags: ["Aprovações"] },
+  })
+
+  // Encaminhar um pedido pendente (ausência, férias).
+  .post("/:id/forward", async ({ tenantId, auth, params, body, set, clientIp }: any) => {
+    try {
+      const r = await withTenant(tenantId, (tx) => forwardApproval(tx, auth!, tenantId, params.id, body.userId, clientIp));
+      if ("error" in r) { set.status = r.httpStatus; return { error: r.error }; }
+      return { data: r.data };
+    } catch (err) {
+      set.status = 400;
+      return { error: { code: "APPROVAL_ERROR", message: safeError(err) } };
+    }
+  }, {
+    params: t.Object({ id: t.String() }),
+    body: t.Object({ userId: t.String() }),
+    detail: { summary: "Encaminhar um pedido para outra pessoa decidir", tags: ["Aprovações"] },
   });
