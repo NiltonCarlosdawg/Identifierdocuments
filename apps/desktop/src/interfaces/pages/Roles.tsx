@@ -37,6 +37,35 @@ export function normalisePermissions(input: unknown): Permission[] {
   return out;
 }
 
+/** "a, b e c" */
+const joinPt = (xs: string[]) => xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} e ${xs[xs.length - 1]}`;
+
+/**
+ * O que a função permite, em frases curtas por área ("Documentos: consultar, criar e aprovar"),
+ * pela ordem do catálogo. Substitui o número de permissões, que não dizia nada.
+ */
+export function describePermissions(input: unknown): string[] {
+  const perms = normalisePermissions(input);
+  return PERMISSION_RESOURCES.flatMap(resource => {
+    const actions = PERMISSION_ACTIONS.filter(a => perms.some(p => p.resource === resource && p.action === a));
+    if (actions.length === 0) return [];
+    const label = RESOURCE_LABELS[resource] ?? "Outra área";
+    return [`${label}: ${joinPt(actions.map(a => (ACTION_LABELS[a] ?? a).toLowerCase()))}`];
+  });
+}
+
+function PermissionSummary({ permissions, max = 3 }: { permissions: unknown; max?: number }) {
+  const lines = describePermissions(permissions);
+  if (lines.length === 0) return <span className="text-docid-muted">Nenhuma permissão</span>;
+  const shown = lines.slice(0, max);
+  return (
+    <ul className="space-y-0.5" title={lines.join("\n")}>
+      {shown.map(l => <li key={l}>{l}</li>)}
+      {lines.length > max && <li className="text-docid-muted">e mais {lines.length - max} {lines.length - max === 1 ? "área" : "áreas"}</li>}
+    </ul>
+  );
+}
+
 interface RoleRow { id: string; name: string; isSystem: boolean; permissions: Permission[]; }
 interface RoleUserRow { userId: string; email: string; fullName: string; sectorName: string | null; isActive: boolean; grantedAt: string | null; }
 
@@ -96,7 +125,7 @@ export default function Roles() {
                 <tr key={role.id}>
                   <td className="font-medium text-docid-text">{friendlyRole(role.name)}</td>
                   <td><StatusChip tone={role.isSystem ? "neutral" : "info"}>{role.isSystem ? "Predefinida" : "Personalizada"}</StatusChip></td>
-                  <td className="text-xs text-docid-muted">{normalisePermissions(role.permissions).length}</td>
+                  <td className="text-xs text-docid-text" data-testid="role-permissions"><PermissionSummary permissions={role.permissions} /></td>
                   <td>
                     <div className="flex justify-end gap-2">
                       <button title="Utilizadores com esta função de acesso" onClick={() => setViewingUsers(role)} className="rounded-lg p-1.5 text-docid-muted hover:bg-docid-surface-high hover:text-docid-text"><Users className="h-4 w-4" /></button>
@@ -169,6 +198,10 @@ function PermissionsModal({ role, onClose, onDone }: { role: RoleRow; onClose: (
       <div className="space-y-4">
         {error && <div className="rounded-lg border border-docid-error/30 bg-docid-error/10 p-3 text-sm text-docid-error">{error}</div>}
         <p className="text-xs text-docid-muted">Selecione o que esta função de acesso pode fazer. As funções predefinidas não podem ser alteradas.</p>
+        <div className="rounded-lg bg-docid-surface-low p-3 text-sm text-docid-text" aria-live="polite">
+          <p className="mb-1 text-xs font-medium text-docid-muted">Quem tiver esta função pode:</p>
+          <PermissionSummary permissions={selected} max={PERMISSION_RESOURCES.length} />
+        </div>
         <div className="space-y-3">
           {PERMISSION_RESOURCES.map(resource => (
             <div key={resource} className="rounded-lg border border-docid-border p-3">
