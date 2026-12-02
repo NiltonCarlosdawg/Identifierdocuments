@@ -17,6 +17,18 @@ export interface ReleaseNotes {
 
 export const CHANGELOG: ReleaseNotes[] = [
   {
+    version: "2.2.0",
+    date: "2026-12-02",
+    summary: "Ficheiros Excel no DocID e um gráfico de atividade mais fácil de ler.",
+    features: [
+      "Excel: pode anexar folhas de cálculo (.xlsx, .xls e .ods do LibreOffice). O painel do documento mostra as primeiras linhas e, ao clicar, abre a folha completa dentro da app, com as colunas, as linhas e os separadores das folhas, como no Excel.",
+      "A pesquisa e o assistente também procuram no texto das folhas de cálculo, e o identificador escrito numa célula é reconhecido.",
+      "As pastas vigiadas também detetam ficheiros Excel (.xlsx).",
+      "Dashboard: a atividade dos últimos 14 dias aparece num gráfico de linhas. Ao passar o rato vê o dia com o número de identificadores e de documentos.",
+    ],
+    fixes: [],
+  },
+  {
     version: "2.1.0",
     date: "2026-12-02",
     summary: "Menos cliques no dia a dia, aprovações mais rápidas e uma conta mais segura.",
