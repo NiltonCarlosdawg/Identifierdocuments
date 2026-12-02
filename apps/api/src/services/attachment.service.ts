@@ -693,9 +693,9 @@ export function matchesDocumentFilters(d: {
 /* ── Pesquisa sem acentos nem maiúsculas no SQL (o mesmo que normalizeSearch, para o português) ── */
 const ACCENTS_FROM = "ÁÀÂÃÄÅÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑáàâãäåéèêëíìîïóòôõöúùûüçñ";
 const ACCENTS_TO = "AAAAAAEEEEIIIIOOOOOUUUUCNaaaaaaeeeeiiiiooooouuuucn";
-const norm = (expr: SQL) => sql`lower(translate(coalesce(${expr}, ''), ${ACCENTS_FROM}, ${ACCENTS_TO}))`;
+export const norm = (expr: SQL) => sql`lower(translate(coalesce(${expr}, ''), ${ACCENTS_FROM}, ${ACCENTS_TO}))`;
 /** Texto procurado à letra num LIKE (escapa %, _ e \). */
-const likeEscape = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
+export const likeEscape = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 const currentFilename = sql`(select v.filename from document_versions v where v.document_id = ${documents.id} and v.is_current limit 1)`;
 
 export async function listDocumentsForApi(
