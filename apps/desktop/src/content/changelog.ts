@@ -17,6 +17,29 @@ export interface ReleaseNotes {
 
 export const CHANGELOG: ReleaseNotes[] = [
   {
+    version: "2.1.0",
+    date: "2026-12-02",
+    summary: "Menos cliques no dia a dia, aprovações mais rápidas e uma conta mais segura.",
+    features: [
+      "Dashboard: abre com o seu trabalho. Os números que gerou e ainda não têm documento, os documentos a expirar nos próximos 30 dias, os pedidos à espera da sua decisão e os seus últimos números, com \"Copiar\" e \"Anexar\" à mão.",
+      "Pesquisa global: carregue em Ctrl+K em qualquer ecrã para encontrar identificadores, documentos, pessoas e páginas, e abri-los só com o teclado.",
+      "Identificadores: \"Anexar\" na própria linha, imprimir etiquetas autocolantes (folha A4 de 3×7) para os documentos em papel e exportar a lista para Excel (CSV).",
+      "Aprovações: selecione vários pedidos e aprove-os ou rejeite-os de uma vez, encaminhe um pedido a outra pessoa quando estiver ausente e veja há quantos dias cada um espera. Os pedidos parados há 3 dias ou mais geram um lembrete diário.",
+      "Validades: o administrador escolhe com quanta antecedência chega o primeiro aviso (de 30 a 180 dias), também por categoria. Às segundas-feiras chega um resumo por e-mail com o que expira em breve.",
+      "Assistente: responde a perguntas de seguimento (\"e desses, quais expiram este ano?\"), entende períodos como \"este mês\" ou \"nos próximos 3 meses\" e resume um documento a partir do painel do documento.",
+      "Verificação em dois passos (Perfil): além da palavra-passe, um código da aplicação de autenticação do telemóvel. Em Perfil → Sessões vê também os seus computadores e navegadores.",
+      "Modelos por setor de atividade (Construção, Saúde, Ensino, Advocacia): categorias de documentos próprias do setor e departamentos sugeridos.",
+      "Funções de acesso: cada função diz por extenso o que permite, por exemplo \"Documentos: consultar, criar e aprovar\".",
+      "Segurança: pode trabalhar sem ligação durante 48 horas. Nas últimas 12 horas aparece um aviso e, ao fim delas, a sessão termina e é preciso entrar de novo. O que fez sem ligação fica guardado e é sincronizado depois de entrar.",
+    ],
+    fixes: [
+      "As listas de identificadores, utilizadores e auditoria já não param nos primeiros registos: passam de página e a pesquisa procura em todos.",
+      "A lista de documentos abre mais depressa em organizações com muitos documentos.",
+      "Cores e textos revistos em todos os ecrãs, e confirmações mais claras antes de ações que não se desfazem.",
+      "Depois de algum tempo sem ligação, já não é preciso voltar a entrar ao recuperar a ligação (até 48 horas).",
+    ],
+  },
+  {
     version: "2.0.0",
     date: "2026-11-30",
     summary: "O DocID passa a ler os seus documentos, a lembrar-se das validades e a responder às suas perguntas.",
