@@ -23,6 +23,7 @@ import { subscriptionsModule } from "./modules/subscriptions.module";
 import { approvalsModule } from "./modules/approvals.module";
 import { auditModule } from "./modules/audit.module";
 import { statsModule } from "./modules/stats.module";
+import { searchModule } from "./modules/search.module";
 import { devicesModule } from "./modules/devices.module";
 import { classifierModule } from "./modules/classifier.module";
 import { notificationSSEModule } from "./services/notification.service";
@@ -150,6 +151,7 @@ app
   .use(approvalsModule)
   .use(auditModule)
   .use(statsModule)
+  .use(searchModule)
   .use(devicesModule)
   .use(classifierModule)
   .use(emailModule)

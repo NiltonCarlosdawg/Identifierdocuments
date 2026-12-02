@@ -53,7 +53,8 @@ export default function Identifiers() {
   const [showGenerate, setShowGenerate] = useState(false);
   const [selected, setSelected] = useState<IdentifierRow | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [search, setSearch] = useState("");
+  // ?q= (pesquisa global) preenche a pesquisa.
+  const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
   // ?novo=1 (Dashboard → Novo → Gerar identificador) abre logo a janela de gerar.
   const [searchParams, setSearchParams] = useSearchParams();
   useEffect(() => {
@@ -61,6 +62,7 @@ export default function Identifiers() {
     setShowGenerate(true);
     const next = new URLSearchParams(searchParams); next.delete("novo"); setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams]);
+  useEffect(() => { const q = searchParams.get("q"); if (q !== null) setSearch(q); }, [searchParams]);
 
   const { items: pendingItems, loading: pendingLoading, error: pendingError, refresh: refreshPending, retryItem, deleteItem, pendingCount, conflictCount, failedCount } = usePendingIdentifiers();
   const pendingTotal = pendingCount + conflictCount + failedCount;
