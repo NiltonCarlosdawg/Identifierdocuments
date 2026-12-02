@@ -42,7 +42,7 @@ test("aprovar dois pedidos de acesso de uma vez", async ({ page, request }) => {
   await page.getByTestId("login-email").fill(email);
   await page.getByTestId("login-password").fill(password);
   await page.getByTestId("login-submit").click();
-  await page.getByRole("link", { name: "Aprovações" }).click();
+  await page.getByTestId("sidebar").getByRole("link", { name: "Aprovações" }).click(); // o Dashboard também tem um atalho com este nome
 
   for (const ident of idents) await page.getByRole("checkbox", { name: `Selecionar ${ident}` }).check();
   await expect(page.getByTestId("approvals-bulk-bar")).toContainText("2 selecionados");
