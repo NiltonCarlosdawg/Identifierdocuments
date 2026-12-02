@@ -335,6 +335,9 @@ VL  -  PROP  -  2026  -  0620  -  001
 
 ## 13. Categorias de Documentos (42)
 
+> Além destas 42 gerais, há categorias por setor de atividade (Construção, Saúde, Ensino, Advocacia),
+> visíveis só às organizações desse setor: ver `docs/MODELOS_SETOR.md` (migração 0047).
+
 As marcadas com **★** exigem numeração sequencial (`categories.requiresSequential`, migração
 0009) e usam lotes por computador offline. **Pendente:** confirmação desta lista por um
 contabilista angolano; corrige-se só nessa coluna, sem mudar código.

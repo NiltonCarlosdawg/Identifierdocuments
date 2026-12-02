@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react";
+import type { IndustryOption } from "../components/IndustrySettings";
 import docidMark from "../../assets/docid-mark.png";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../infrastructure/di/container";
@@ -14,6 +15,10 @@ export default function Onboarding() {
   const [orgName, setOrgName] = useState("");
   const [slug, setSlug] = useState("");
   const [prefix, setPrefix] = useState("");
+  // Modelo por setor de atividade (opcional): categorias próprias e departamentos sugeridos.
+  const [industry, setIndustry] = useState("");
+  const [industries, setIndustries] = useState<IndustryOption[]>([]);
+  useEffect(() => { api.get<{ data: IndustryOption[] }>("/tenants/industries").then(r => setIndustries(r.data)).catch(() => setIndustries([])); }, []);
   const [autoSlug, setAutoSlug] = useState(true);
   const [autoPrefix, setAutoPrefix] = useState(true);
   const [adminName, setAdminName] = useState("");
@@ -55,6 +60,7 @@ export default function Onboarding() {
         name: orgName,
         slug: slug || undefined,
         identifierPrefix: prefix || undefined,
+        industry: industry || undefined,
         adminEmail,
         adminPassword,
         adminName: adminName || undefined,
@@ -103,6 +109,16 @@ export default function Onboarding() {
               <input value={prefix} onChange={e => { setPrefix(e.target.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 6)); setAutoPrefix(false); }} className="docid-input w-full font-mono text-sm uppercase" placeholder="VL" maxLength={6} />
               {autoPrefix && <p className="mt-1 text-xs text-docid-muted">Gerado automaticamente.</p>}
             </div>
+            {industries.length > 0 && (
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-docid-muted" htmlFor="onb-industry">Setor de atividade <span className="font-normal text-docid-outline">(opcional)</span></label>
+                <select id="onb-industry" value={industry} onChange={e => setIndustry(e.target.value)} className="docid-input w-full" data-testid="onboarding-industry">
+                  <option value="">Outro / geral</option>
+                  {industries.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
+                </select>
+                <p className="mt-1 text-xs text-docid-muted">{industry ? `Acrescenta categorias de ${industries.find(i => i.id === industry)?.name} e cria os departamentos: ${industries.find(i => i.id === industry)?.sectors.map(s => s.name).join(", ")}.` : "Pode escolher mais tarde em Configurações → Organização."}</p>
+              </div>
+            )}
             <div className="flex justify-end pt-4">
               <button onClick={() => setStep("admin")} disabled={!canAdvanceToAdmin} className="docid-button-primary">Avançar <ArrowRight className="h-4 w-4" /></button>
             </div>
@@ -143,6 +159,7 @@ export default function Onboarding() {
                 <div><p className="text-xs text-docid-muted">Nome</p><p className="font-medium">{orgName}</p></div>
                 <div><p className="text-xs text-docid-muted">Endereço</p><p className="font-mono text-xs">{slug}</p></div>
                 <div><p className="text-xs text-docid-muted">Prefixo</p><p className="font-mono text-xs">{prefix}</p></div>
+                {industry && <div><p className="text-xs text-docid-muted">Setor de atividade</p><p className="text-xs">{industries.find(i => i.id === industry)?.name}</p></div>}
               </div>
               <div className="border-t border-docid-border pt-3">
                 <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-docid-text"><UserCheck className="h-4 w-4 text-docid-primary-soft" /> Administrador</h3>

@@ -1,4 +1,5 @@
 import type { DB } from "../db";
+import { orgIndustries, categoryAvailable } from "./industry.service";
 import { amountText } from "./identifier-fields.service";
 import { identifiers, categories, documents, documentShares, auditLogs, organizations, sectors, idempotencyRecords, documentVersions } from "../db/schema";
 import { eq, and, or, desc, sql, isNull, ilike, inArray, count } from "drizzle-orm";
@@ -88,6 +89,10 @@ export async function generateIdentifier(tx: DB, auth: AuthPayload, opts: {
 }, ip: string = "unknown") {
   const cat = await tx.query.categories.findFirst({ where: eq(categories.id, opts.categoryId) });
   if (!cat) throw new Error(`Categoria '${opts.categoryId}' não encontrada.`);
+  // Categorias de um setor de atividade só para as organizações desse setor (0047).
+  if (!categoryAvailable(cat, await orgIndustries(tx, auth.tenantId))) {
+    throw new Error(`A categoria '${cat.name}' não está disponível para esta organização.`);
+  }
 
   const { year, month, day } = identifierDateParts();
 
