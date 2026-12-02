@@ -3,8 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { DB } from "../db";
-import { identifiers, documents, documentVersions, documentShares, auditLogs } from "../db/schema";
-import { eq, and, or, isNull, desc } from "drizzle-orm";
+import { identifiers, documents, documentVersions, documentShares, auditLogs, categories, users } from "../db/schema";
+import { eq, and, or, isNull, desc, inArray, count, sql, type SQL } from "drizzle-orm";
 import { extractDocumentText, verifyDocumentContainsIdentifier } from "./document.service";
 import { findTextMatches, searchWords, textColumns } from "./document-text.service";
 import { amountText, matchesValidity, todayIn, type ValidityFilter } from "./identifier-fields.service";
@@ -655,7 +655,10 @@ export function normalizeSearch(s: string): string {
   return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 }
 
-/** Regra pura dos filtros da lista de documentos (testável sem BD). */
+/**
+ * Regra dos filtros da lista de documentos, em memória. É a especificação: listDocumentsForApi
+ * aplica a mesma regra no SQL, e documents-list-sql.integration.test.ts confirma que dão o mesmo.
+ */
 export function matchesDocumentFilters(d: {
   filename: string | null; label: string | null; tags: string[]; identifier: string | null;
   categoryId: string | null; categoryName: string | null; status: string; uploadedBy: string | null;
@@ -687,16 +690,95 @@ export function matchesDocumentFilters(d: {
   return true;
 }
 
+/* ── Pesquisa sem acentos nem maiúsculas no SQL (o mesmo que normalizeSearch, para o português) ── */
+const ACCENTS_FROM = "ÁÀÂÃÄÅÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑáàâãäåéèêëíìîïóòôõöúùûüçñ";
+const ACCENTS_TO = "AAAAAAEEEEIIIIOOOOOUUUUCNaaaaaaeeeeiiiiooooouuuucn";
+const norm = (expr: SQL) => sql`lower(translate(coalesce(${expr}, ''), ${ACCENTS_FROM}, ${ACCENTS_TO}))`;
+/** Texto procurado à letra num LIKE (escapa %, _ e \). */
+const likeEscape = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
+const currentFilename = sql`(select v.filename from document_versions v where v.document_id = ${documents.id} and v.is_current limit 1)`;
+
 export async function listDocumentsForApi(
   tx: DB,
   auth: AuthPayload,
   opts: { tenantId: string; identifierId?: string; page: number; limit: number; roleNames?: string[] } & DocumentListFilters,
 ) {
-  const conditions = [eq(documents.tenantId, opts.tenantId)];
-  if (opts.identifierId) conditions.push(eq(documents.identifierId, opts.identifierId));
+  const roles = opts.roleNames ?? await getFreshRoles(auth.userId, auth.tenantId, tx);
+  const isAdmin = isTenantAdmin(roles);
+  const sharedDocIds = isAdmin ? new Set<string>() : await getSharedDocIds(tx, auth);
+  const shared = [...sharedDocIds];
 
-  const allRows = await tx.query.documents.findMany({
-    where: and(...conditions),
+  // Tudo no SQL: visibilidade, filtros, pesquisa, contagem e página. Antes carregavam-se todos
+  // os documentos da organização (com identificador, categoria, autor e versão) para filtrar em memória.
+  // A regra é a de matchesDocumentFilters (ver o teste de paridade).
+  const base: SQL[] = [eq(documents.tenantId, opts.tenantId)];
+  // Por omissão uma linha por identificador (o principal); com identifierId, todos os tipos.
+  base.push(opts.identifierId ? eq(documents.identifierId, opts.identifierId) : eq(documents.kind, "primary"));
+  if (!isAdmin) {
+    const visible: SQL[] = [eq(documents.uploadedBy, auth.userId), eq(identifiers.visibility, "public")];
+    if (auth.sectorId) visible.push(eq(identifiers.sectorId, auth.sectorId));
+    if (shared.length) visible.push(inArray(documents.id, shared));
+    base.push(or(...visible)!);
+  }
+
+  const f: SQL[] = [];
+  if (opts.group) f.push(eq(categories.group, opts.group));
+  if (opts.validity) {
+    const today = todayIn(new Date());
+    const in30 = new Date(Date.parse(`${today}T00:00:00Z`) + 30 * 86_400_000).toISOString().slice(0, 10);
+    const v = identifiers.validUntil;
+    f.push(opts.validity === "none" ? isNull(v)
+      : opts.validity === "expired" ? sql`${v} < ${today}`
+      : opts.validity === "expiring" ? sql`${v} >= ${today} and ${v} <= ${in30}`
+      : sql`${v} >= ${today}`);
+  }
+  if (opts.issuedTo) {
+    f.push(opts.issuedTo === NO_PERSON
+      ? sql`btrim(${norm(sql`${identifiers.issuedTo}`)}) = ''`
+      : sql`btrim(${norm(sql`${identifiers.issuedTo}`)}) = ${normalizeSearch(opts.issuedTo)}`);
+  }
+  if (opts.categoryId) f.push(eq(identifiers.categoryId, opts.categoryId));
+  if (opts.status) f.push(eq(identifiers.status, opts.status as any));
+  if (opts.scope === "mine") f.push(eq(documents.uploadedBy, auth.userId));
+  if (opts.scope === "shared") f.push(shared.length ? inArray(documents.id, shared) : sql`false`);
+  if (opts.tag) {
+    // As etiquetas guardam-se como JSON (["urgente","assinado"]): procura a etiqueta inteira entre aspas.
+    f.push(sql`${norm(sql`${documents.tags}`)} like ${`%"${likeEscape(normalizeSearch(opts.tag))}"%`}`);
+  }
+  if (opts.from) f.push(sql`to_char(${documents.createdAt}, 'YYYY-MM-DD') >= ${opts.from}`);
+  if (opts.to) f.push(sql`to_char(${documents.createdAt}, 'YYYY-MM-DD') <= ${opts.to}`);
+
+  const words = opts.q ? searchWords(opts.q) : [];
+  const textHits = words.length ? await findTextMatches(tx, words) : new Map<string, Set<string>>();
+  if (opts.q) {
+    // Todas as palavras têm de aparecer (em qualquer ordem), nos dados ou no texto do documento.
+    const hay = norm(sql`concat_ws(' ', ${currentFilename}, ${documents.label}, ${identifiers.identifier}, ${categories.name},
+      ${users.fullName}, ${identifiers.issuedTo}, ${identifiers.counterparty}, ${identifiers.counterpartyNif}, ${documents.tags})`);
+    for (const w of normalizeSearch(opts.q).split(/\s+/).filter(Boolean)) {
+      const inText = [...(textHits.get(w.replace(/[^a-z0-9]/g, "")) ?? [])];
+      const inData = sql`${hay} like ${`%${likeEscape(w)}%`}`;
+      f.push(inText.length ? or(inData, inArray(documents.id, inText))! : inData);
+    }
+  }
+
+  const fromJoined = <T extends ReturnType<typeof tx.select>>(q: T) => (q as any)
+    .from(documents)
+    .innerJoin(identifiers, eq(identifiers.id, documents.identifierId))
+    .leftJoin(categories, eq(categories.id, identifiers.categoryId))
+    .leftJoin(users, eq(users.id, documents.uploadedBy));
+
+  const where = and(...base, ...f);
+  const [{ total }] = await fromJoined(tx.select({ total: count() })).where(where);
+  const pageIds: { id: string }[] = await fromJoined(tx.select({ id: documents.id })).where(where)
+    .orderBy(desc(documents.createdAt), desc(documents.id))
+    .limit(opts.limit).offset((opts.page - 1) * opts.limit);
+  // Categorias presentes (para o filtro), antes dos filtros de quem pesquisa.
+  const catRows: { id: string; name: string; count: number }[] = await fromJoined(tx.select({ id: categories.id, name: categories.name, count: count() }))
+    .where(and(...base, sql`${categories.id} is not null`)).groupBy(categories.id, categories.name);
+
+  const ids = pageIds.map((r) => r.id);
+  const loaded = ids.length ? await tx.query.documents.findMany({
+    where: inArray(documents.id, ids),
     with: {
       identifier: { with: { category: true } },
       uploader: true,
@@ -706,66 +788,10 @@ export async function listDocumentsForApi(
         columns: { contentText: false },
       },
     },
-    orderBy: [desc(documents.createdAt)],
-  });
-
-  const words = opts.q ? searchWords(opts.q) : [];
-  const textHits = words.length ? await findTextMatches(tx, words) : new Map<string, Set<string>>();
-  // Palavra da pesquisa → forma do índice (só letras e números), para perguntar ao textHits.
-  const indexWord = (w: string) => w.replace(/[^a-z0-9]/g, "");
-
-  const roles = opts.roleNames ?? (allRows.some((d) => (d.identifier?.visibility ?? "public") !== "public")
-    ? await getFreshRoles(auth.userId, auth.tenantId, tx)
-    : []);
-  const isAdmin = isTenantAdmin(roles);
-  const sharedDocIds = isAdmin ? new Set<string>() : await getSharedDocIds(tx, auth);
-  const visibleRows = allRows.filter((d) => {
-    if (isAdmin) return true;
-    const visibility = d.identifier?.visibility ?? "public";
-    if (d.uploadedBy === auth.userId) return true;
-    if (visibility === "public") return true;
-    if (d.identifier?.sectorId != null && d.identifier.sectorId === auth.sectorId) return true;
-    if (sharedDocIds.has(d.id)) return true;
-    return false;
-  });
-
-  // Default listing: one row per identifier (primary). When filtering by identifierId, return all kinds.
-  const listed = opts.identifierId
-    ? visibleRows
-    : visibleRows.filter((d) => d.kind === "primary");
-
-  // Categorias presentes (para o filtro), calculadas antes dos filtros do utilizador.
-  const categoryCounts = new Map<string, { id: string; name: string; count: number }>();
-  for (const d of listed) {
-    const c = d.identifier?.category;
-    if (!c) continue;
-    const cur = categoryCounts.get(c.id) ?? { id: c.id, name: c.name, count: 0 };
-    cur.count++;
-    categoryCounts.set(c.id, cur);
-  }
-
-  const filtered = listed.filter((d) => matchesDocumentFilters({
-    filename: d.versions[0]?.filename ?? null,
-    label: d.label,
-    tags: parseDocumentTags(d.tags),
-    identifier: d.identifier?.identifier ?? null,
-    categoryId: d.identifier?.category?.id ?? null,
-    categoryName: d.identifier?.category?.name ?? null,
-    status: d.identifier?.status || "active",
-    uploadedBy: d.uploadedBy,
-    uploaderName: d.uploader?.fullName ?? null,
-    createdAt: d.createdAt,
-    sharedWithMe: sharedDocIds.has(d.id),
-    issuedTo: d.identifier?.issuedTo ?? null,
-    categoryGroup: d.identifier?.category?.group ?? null,
-    counterparty: d.identifier?.counterparty ?? null,
-    counterpartyNif: d.identifier?.counterpartyNif ?? null,
-    validUntil: d.identifier?.validUntil ?? null,
-  }, opts, auth.userId, (w) => !!textHits.get(indexWord(w))?.has(d.id)));
-
-  const total = filtered.length;
-  const offset = (opts.page - 1) * opts.limit;
-  const paginated = filtered.slice(offset, offset + opts.limit);
+  }) : [];
+  const byId = new Map(loaded.map((d) => [d.id, d]));
+  const paginated = ids.map((id) => byId.get(id)!).filter(Boolean);
+  const categoryCounts = new Map(catRows.map((c) => [c.id, { id: c.id, name: c.name, count: Number(c.count) }]));
 
   const baseUrl = process.env.API_BASE_URL || "http://localhost:3000";
   const safe = paginated.map((d) => {
@@ -809,7 +835,7 @@ export async function listDocumentsForApi(
   return {
     data: safe,
     meta: {
-      total, page: opts.page, limit: opts.limit,
+      total: Number(total), page: opts.page, limit: opts.limit,
       categories: [...categoryCounts.values()].sort((a, b) => a.name.localeCompare(b.name, "pt")),
     },
   };
