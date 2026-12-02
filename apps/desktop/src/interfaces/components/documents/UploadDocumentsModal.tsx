@@ -259,6 +259,12 @@ export default function UploadModal({ onClose, onDone, initialPath = "", initial
         : <><button onClick={onClose} className="docid-button-secondary">Cancelar</button><button onClick={handleUpload} disabled={!canSubmit} className="docid-button-primary">{loading ? "A enviar..." : "Enviar"}</button></>
     }>
       <div className="space-y-4">
+        {/* Aberta a partir de um identificador (Dashboard, detalhe): dizer logo para qual. */}
+        {initialIdentifier && (
+          <p className="rounded-lg bg-docid-surface-low px-3 py-2 text-sm text-docid-text" data-testid="upload-for-identifier">
+            Para o identificador <span className="font-mono font-semibold">{initialIdentifier}</span>
+          </p>
+        )}
         {error && <div className="rounded-lg border border-docid-error/30 bg-docid-error/10 p-3 text-sm text-docid-error">{error}</div>}
 
         <div className="flex gap-2">

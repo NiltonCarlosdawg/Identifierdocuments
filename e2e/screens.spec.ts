@@ -55,7 +55,7 @@ test.describe("Ecrãs da aplicação", () => {
     await page.getByTestId("login-password").fill(password);
     await page.getByTestId("login-submit").click();
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByText("Ações rápidas")).toBeVisible();
+    await expect(page.getByTestId("my-work")).toBeVisible();
 
     for (const label of ["Identificadores", "Documentos", "Aprovações", "Setores", "Utilizadores", "Auditoria", "Configurações"]) {
       await page.getByRole("link", { name: label }).click();
