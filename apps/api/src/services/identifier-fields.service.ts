@@ -158,12 +158,13 @@ export function daysUntil(validUntil: string, today: string): number {
  * Aviso que cabe hoje: 1 (faltam 30 dias ou menos), 2 (7 ou menos), 3 (expirou há 7 dias ou
  * menos). Expirados há mais tempo não avisam (validades antigas registadas depois do facto).
  */
-export function expiryStageFor(validUntil: string, today: string): 0 | 1 | 2 | 3 {
+/** `firstNotice`: dias antes do primeiro aviso (por omissão 30; configurável por organização e categoria, 0048). */
+export function expiryStageFor(validUntil: string, today: string, firstNotice = 30): 0 | 1 | 2 | 3 {
   const d = daysUntil(validUntil, today);
   if (d < -7) return 0;
   if (d < 0) return 3;
   if (d <= 7) return 2;
-  if (d <= 30) return 1;
+  if (d <= Math.max(8, firstNotice)) return 1;
   return 0;
 }
 

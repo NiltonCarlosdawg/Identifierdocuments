@@ -1,5 +1,6 @@
 import { and, gt, isNotNull, lte, ne } from "drizzle-orm";
 import { runApprovalReminders } from "./approval-reminders";
+import { runExpiryDigest } from "./expiry-digest";
 // Job corre fora de qualquer tenant: organizations tem RLS (ver lookupDb).
 import { lookupDb as db } from "../db";
 import { organizations } from "../db/schema";
@@ -33,7 +34,7 @@ export async function findLicensesEndedSince(now: Date): Promise<Array<{ tenantI
  * põe na fila os avisos de licença aos administradores de cada organização
  * (a terminar, tolerância, só consulta — jobs/license-alerts.ts).
  */
-export async function runRenewalSweep(now: Date): Promise<{ providerAlerts: number; licenseAlerts: number; expiryAlerts: number; approvalReminders: number }> {
+export async function runRenewalSweep(now: Date): Promise<{ providerAlerts: number; licenseAlerts: number; expiryAlerts: number; approvalReminders: number; expiryDigests: number }> {
   let providerAlerts = 0;
   for (const org of await findLicensesEndedSince(now)) {
     try {
@@ -67,5 +68,13 @@ export async function runRenewalSweep(now: Date): Promise<{ providerAlerts: numb
     logger.warn({ err }, "[SWEEP] Falha nos lembretes de aprovações.");
   }
 
-  return { providerAlerts, licenseAlerts, expiryAlerts, approvalReminders };
+  // Resumo semanal de validades (às segundas; jobs/expiry-digest.ts).
+  let expiryDigests = 0;
+  try {
+    expiryDigests = await runExpiryDigest(now);
+  } catch (err) {
+    logger.warn({ err }, "[SWEEP] Falha no resumo semanal de validades.");
+  }
+
+  return { providerAlerts, licenseAlerts, expiryAlerts, approvalReminders, expiryDigests };
 }

@@ -18,6 +18,8 @@ export const organizations = pgTable("organizations", {
   name: text("name").notNull(),
   slug: text("slug").notNull().unique(),
   identifierPrefix: text("identifier_prefix").notNull().default("VL"),
+  /** Primeiro aviso de validade, em dias (0048); as categorias podem ter outro (expiry_rules). */
+  expiryFirstNoticeDays: smallint("expiry_first_notice_days").notNull().default(30),
   /** Setores de atividade (0047): ativam as categorias desses modelos (lib/industries.ts). */
   industries: text("industries").array().notNull().default([]),
   planId: uuid("plan_id").notNull().references(() => plans.id),
@@ -407,6 +409,14 @@ export const identifierReleasePool = pgTable("identifier_release_pool", {
   index("pool_tenant_idx").on(t.tenantId),
   index("pool_tenant_category_idx").on(t.tenantId, t.categoryId),
 ] }) );
+
+/** Primeiro aviso de validade por categoria, na organização (0048). */
+export const expiryRules = pgTable("expiry_rules", {
+  tenantId: uuid("tenant_id").notNull().references(() => organizations.id),
+  categoryId: text("category_id").notNull().references(() => categories.id),
+  firstNoticeDays: smallint("first_notice_days").notNull(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => ({ pk: primaryKey({ columns: [t.tenantId, t.categoryId] }) }));
 
 export const notifications = pgTable("notifications", {
   id: uuid("id").primaryKey().defaultRandom(),

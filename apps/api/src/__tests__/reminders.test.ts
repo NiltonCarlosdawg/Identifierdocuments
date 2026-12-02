@@ -78,5 +78,5 @@ describe("verificação diária: alerta à provedora", () => {
     }
     expect(result!.providerAlerts).toBeGreaterThanOrEqual(1);
     expect(alerted).toBe(true);
-  });
+  }, 30_000); // a verificação percorre todas as organizações da BD de testes (avisos, aprovações, validades)
 });

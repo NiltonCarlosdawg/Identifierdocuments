@@ -679,6 +679,41 @@ export async function onDocumentExpiring(tx: DB, e: {
   });
 }
 
+/**
+ * Resumo semanal de validades (jobs/expiry-digest.ts): os documentos de quem os criou ou supervisiona
+ * que expiram nos próximos 30 dias ou expiraram na última semana. Um por pessoa e por semana;
+ * mesma preferência que "documento a expirar".
+ */
+export async function onExpiryDigest(tx: DB, e: {
+  tenantId: string; userId: string; week: string;
+  items: { identifier: string; validUntil: string; daysLeft: number; categoryName: string | null }[];
+}): Promise<number> {
+  if (!emailNotificationsEnabled() || e.items.length === 0) return 0;
+  const expired = e.items.filter(i => i.daysLeft < 0).length;
+  const soon = e.items.length - expired;
+  const parts = [soon ? `${soon} a expirar nos próximos 30 dias` : null, expired ? `${expired} expirado${expired === 1 ? "" : "s"} na última semana` : null].filter(Boolean);
+  return enqueueAttention(tx, {
+    tenantId: e.tenantId,
+    event: "document_expiring",
+    recipientIds: [e.userId],
+    dedupe: `expiry-digest:${e.week}`,
+    build: {
+      subject: `Resumo semanal de validades: ${parts.join(", ")}`,
+      title: "Validades desta semana",
+      badge: "Resumo semanal",
+      tone: "warning",
+      intro: [`Documentos seus ou do seu setor: ${parts.join(" e ")}.`],
+      rows: e.items.slice(0, 15).map(i => [
+        `${i.identifier}${i.categoryName ? ` (${i.categoryName})` : ""}`,
+        i.daysLeft < 0 ? `expirou a ${shortDate(new Date(`${i.validUntil}T12:00:00Z`))}`
+          : i.daysLeft === 0 ? "expira hoje" : `expira a ${shortDate(new Date(`${i.validUntil}T12:00:00Z`))} (${i.daysLeft} dias)`,
+      ] as [string, string]),
+      action: "Abra a aplicação DocID, em Documentos → Validade, para ver todos e renovar.",
+      at: new Date().toISOString(),
+    },
+  });
+}
+
 /** Data por extenso curta (dd/mm/aaaa), no fuso dos e-mails. */
 function shortDate(d: Date): string {
   return new Intl.DateTimeFormat("pt-PT", { timeZone: process.env.EMAIL_TIMEZONE || "Africa/Luanda", day: "2-digit", month: "2-digit", year: "numeric" }).format(d);
