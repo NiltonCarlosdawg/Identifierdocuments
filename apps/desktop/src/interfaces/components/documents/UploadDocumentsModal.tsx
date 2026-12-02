@@ -88,7 +88,7 @@ export default function UploadModal({ onClose, onDone, initialPath = "", initial
       const { open } = await import("@tauri-apps/plugin-dialog");
       const selected = await open({
         multiple: true,
-        filters: [{ name: "Documentos", extensions: ["pdf", "txt", "md", "csv", "docx", "png", "jpg", "jpeg"] }],
+        filters: [{ name: "Documentos", extensions: ["pdf", "txt", "md", "csv", "docx", "xlsx", "xls", "ods", "png", "jpg", "jpeg"] }],
       });
       if (!selected) return;
       const paths = Array.isArray(selected) ? selected : [selected];

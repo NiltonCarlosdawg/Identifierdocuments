@@ -1,4 +1,4 @@
-export type PreviewKind = "pdf" | "docx" | "image" | "text" | "csv" | "none";
+export type PreviewKind = "pdf" | "docx" | "sheet" | "image" | "text" | "csv" | "none";
 
 const ext = (filename: string) => (filename.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] ?? "");
 
@@ -8,6 +8,8 @@ export function previewKind(mime: string | null | undefined, filename: string | 
   const e = ext(filename || "");
   if (m.includes("pdf") || e === "pdf") return "pdf";
   if (m.includes("wordprocessingml") || e === "docx") return "docx";
+  if (m.includes("spreadsheetml") || m.includes("ms-excel") || m.includes("opendocument.spreadsheet")
+    || ["xlsx", "xlsm", "xls", "ods"].includes(e)) return "sheet";
   if (m.startsWith("image/") || ["png", "jpg", "jpeg", "gif", "webp", "bmp"].includes(e)) return "image";
   if (m.includes("csv") || e === "csv") return "csv";
   if (m.startsWith("text/") || ["txt", "md", "log", "json", "xml"].includes(e)) return "text";

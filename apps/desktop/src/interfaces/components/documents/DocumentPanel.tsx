@@ -97,7 +97,7 @@ export default function DocumentPanel({ row, onClose, onChanged, onOpen }: Props
   const pickFile = async (): Promise<string | File | null> => {
     if (isTauri) {
       const { open } = await import("@tauri-apps/plugin-dialog");
-      const selected = await open({ multiple: false, filters: [{ name: "Documentos", extensions: ["pdf", "txt", "md", "csv", "docx"] }] });
+      const selected = await open({ multiple: false, filters: [{ name: "Documentos", extensions: ["pdf", "txt", "md", "csv", "docx", "xlsx", "xls", "ods"] }] });
       return (selected as string) || null;
     }
     return new Promise(resolve => {

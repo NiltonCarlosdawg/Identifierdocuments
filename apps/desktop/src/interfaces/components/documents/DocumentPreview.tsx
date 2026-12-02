@@ -2,7 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { api } from "../../../infrastructure/di/container";
 import { friendlyMime } from "../../../shared/errors/mapError";
 import { fitPage, previewKind, sanitizeDocHtml, A4_RATIO, A4_CSS_WIDTH, type PreviewKind } from "./preview-utils";
-import { FileText, Loader2 } from "lucide-react";
+import { FileText, Loader2, Maximize2 } from "lucide-react";
+import type { WorkBook } from "xlsx";
+import { Modal } from "../docid-ui";
+import { readWorkbook, sheetData, type SheetData } from "./spreadsheet";
+import SpreadsheetView, { SpreadsheetGrid } from "./SpreadsheetView";
 
 /**
  * Pré-visualização da PRIMEIRA PÁGINA, como no Word Online: uma folha branca com a proporção
@@ -13,7 +17,9 @@ import { FileText, Loader2 } from "lucide-react";
  * - PDF: pdf.js desenha só a página 1 em <canvas>, com a proporção real dessa página;
  * - Word (.docx): mammoth → HTML (com lista de elementos permitidos), paginado à largura de uma
  *   folha A4 e reduzido para caber; o que passa da primeira folha fica cortado;
- * - texto e CSV: na mesma folha A4; imagens: a própria imagem.
+ * - texto e CSV: na mesma folha A4; imagens: a própria imagem;
+ * - Excel (.xlsx, .xls) e .ods: SheetJS → grelha da primeira folha; clicar abre a folha de
+ *   cálculo completa dentro da app, com os separadores das folhas.
  * As bibliotecas só são carregadas quando aparece um ficheiro desse tipo.
  */
 export default function DocumentPreview({ documentId, mime, filename, thumbnailUrl, onOpen }: {
@@ -40,6 +46,7 @@ export default function DocumentPreview({ documentId, mime, filename, thumbnailU
   if (!blob) return <Loading />;
   if (kind === "pdf") return <PdfFirstPage blob={blob} onOpen={onOpen} fallback={fallback(true)} />;
   if (kind === "image") return <ImagePreview blob={blob} filename={filename} onOpen={onOpen} />;
+  if (kind === "sheet") return <SheetPreview blob={blob} filename={filename} fallback={fallback(true)} />;
   return <A4FirstPage blob={blob} kind={kind} onOpen={onOpen} fallback={fallback(true)} />;
 }
 
@@ -215,6 +222,52 @@ function A4FirstPage({ blob, kind, onOpen, fallback }: { blob: Blob; kind: Previ
         </Sheet>
       )}
     </SheetArea>
+  );
+}
+
+/** Excel: as primeiras linhas da primeira folha; clicar abre a visualização completa. */
+function SheetPreview({ blob, filename, fallback }: { blob: Blob; filename: string; fallback: ReactNode }) {
+  const [wb, setWb] = useState<WorkBook | null>(null);
+  const [first, setFirst] = useState<SheetData | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [viewing, setViewing] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setWb(null); setFirst(null); setFailed(false);
+    (async () => {
+      try {
+        const book = await readWorkbook(await blob.arrayBuffer());
+        const data = await sheetData(book, book.SheetNames[0] ?? "", 40, 12);
+        if (!cancelled) { setWb(book); setFirst(data); }
+      } catch {
+        if (!cancelled) setFailed(true);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [blob]);
+
+  if (failed) return <>{fallback}</>;
+  if (!wb || !first) return <Loading />;
+  const sheets = wb.SheetNames.length;
+  return (
+    <div className="flex h-full min-h-[18rem] flex-col gap-2 rounded-lg bg-docid-surface-low/60 p-3">
+      <button type="button" onClick={() => setViewing(true)} title="Ver a folha de cálculo completa" data-testid="preview-sheet"
+        className="group relative min-h-0 flex-1 overflow-hidden rounded-sm bg-white text-left shadow-[0_2px_12px_rgba(0,0,0,0.45)] ring-1 ring-black/10 transition hover:ring-2 hover:ring-docid-primary">
+        <div className="pointer-events-none h-full overflow-hidden"><SpreadsheetGrid data={first} compact /></div>
+        <span className="absolute bottom-2 right-2 flex items-center gap-1.5 rounded-md bg-neutral-900/80 px-2 py-1 text-[11px] font-medium text-white opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100">
+          <Maximize2 className="h-3 w-3" /> Ver folha completa
+        </span>
+      </button>
+      <p className="text-center text-[11px] text-docid-muted" data-testid="preview-caption">
+        {first.name} · {sheets === 1 ? "1 folha" : `${sheets} folhas`} · clique para ver tudo
+      </p>
+      {viewing && (
+        <Modal title={filename} onClose={() => setViewing(false)} maxWidth="max-w-[min(96vw,90rem)]">
+          <div className="h-[calc(90vh-12rem)] min-h-[20rem]"><SpreadsheetView workbook={wb} /></div>
+        </Modal>
+      )}
+    </div>
   );
 }
 
