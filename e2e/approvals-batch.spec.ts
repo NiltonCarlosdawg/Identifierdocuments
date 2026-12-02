@@ -7,6 +7,8 @@ const email = `e2e-${suffix}@test.docid`;
 const password = "testpass123";
 
 test("aprovar dois pedidos de acesso de uma vez", async ({ page, request }) => {
+  // A preparação (organização, documentos, membros, pedidos) passa pela API real: no CI demora mais de 30 s.
+  test.setTimeout(90_000);
   expect((await request.post(`${api}/tenants`, {
     data: { name: `Empresa ${suffix}`, slug: suffix, adminEmail: email, adminPassword: password, adminName: "Admin Aprovações", identifierPrefix: "APB", termsAccepted: true },
   })).ok()).toBeTruthy();
