@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { KEY_LOGOUT_REASON } from "../../shared/session/offlineGuard";
 import { browserLabel, webClientId } from "../../shared/webDevice";
 import { IS_WEB } from "../../shared/platform";
 import docidMark from "../../assets/docid-mark.png";
@@ -15,6 +16,14 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
+  // A sessão terminou sozinha (48 horas sem ligação ao servidor): diz porquê, uma vez.
+  const [notice] = useState(() => {
+    try {
+      const reason = sessionStorage.getItem(KEY_LOGOUT_REASON);
+      sessionStorage.removeItem(KEY_LOGOUT_REASON);
+      return reason === "offline" ? "Por segurança, a sessão terminou depois de 48 horas sem ligação ao servidor. Entre de novo para continuar; o que ficou por sincronizar mantém-se neste computador." : "";
+    } catch { return ""; }
+  });
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [view, setView] = useState<View>("login");
@@ -95,6 +104,7 @@ export default function Login() {
             <div><label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-docid-muted">Palavra-passe</label><div className="relative"><Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-docid-outline" /><input data-testid="login-password" type={showPassword ? "text" : "password"} value={password} onChange={e => setPassword(e.target.value)} className="docid-input w-full pl-10 pr-10" placeholder="••••••••" required /><button type="button" onClick={() => setShowPassword(v => !v)} aria-label={showPassword ? "Ocultar palavra-passe" : "Mostrar palavra-passe"} className="absolute right-3 top-1/2 -translate-y-1/2 text-docid-outline transition hover:text-docid-text">{showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button></div></div>
             <div className="flex justify-end text-sm"><button type="button" onClick={() => goTo("forgot")} className="text-docid-link hover:underline">Esqueceu a palavra-passe?</button></div>
             {created && <p className="rounded-lg border border-docid-secondary/30 bg-docid-secondary/10 p-3 text-sm text-docid-secondary">Organização criada com sucesso! Faça login para continuar.</p>}
+            {notice && <p className="rounded-lg border border-docid-tertiary/40 bg-docid-tertiary/10 p-3 text-sm text-docid-text" role="status" data-testid="login-offline-notice">{notice}</p>}
             {info && <p className="flex items-start gap-2 rounded-lg border border-docid-secondary/30 bg-docid-secondary/10 p-3 text-sm text-docid-secondary"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />{info}</p>}
             {error && <p className="rounded-lg border border-docid-error/30 bg-docid-error/10 p-3 text-sm text-docid-error">{error}</p>}
             <button data-testid="login-submit" type="submit" disabled={loading} className="docid-button-primary w-full py-3">{loading ? "A entrar..." : "Entrar"} <LogIn className="h-4 w-4" /></button>

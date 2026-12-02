@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { KEY_LOGOUT_REASON, offlineSessionStatus } from "../shared/session/offlineGuard";
 import { IS_WEB } from "../shared/platform";
 import { Routes, Route, Navigate } from "react-router-dom";
 import { decodeJwtUser } from "../domain/entities/User";
@@ -74,6 +75,22 @@ export default function App() {
   useEffect(() => {
     offlineCache.purgeStaleVersions().catch(() => {});
   }, []);
+
+  // 48 horas sem contacto com o servidor terminam a sessão, mesmo sem rede (ver offlineGuard.ts).
+  useEffect(() => {
+    if (!token) return;
+    const check = () => {
+      if (offlineSessionStatus(useAuthStore.getState().token).expired) {
+        try { sessionStorage.setItem(KEY_LOGOUT_REASON, "offline"); } catch { /* ignore */ }
+        logout();
+      }
+    };
+    check();
+    const timer = setInterval(check, 60_000);
+    const onVisible = () => { if (document.visibilityState === "visible") check(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };
+  }, [token, logout]);
 
   useEffect(() => {
     if (!token) return;

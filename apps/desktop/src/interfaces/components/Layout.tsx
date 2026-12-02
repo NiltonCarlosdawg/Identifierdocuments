@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react";
+import OfflineSessionBanner from "./OfflineSessionBanner";
 import { IS_WEB } from "../../shared/platform";
 import { Outlet, NavLink, useNavigate, useLocation } from "react-router-dom";
 import { useAuthStore } from "../stores/authStore";
@@ -230,6 +231,7 @@ export default function Layout() {
         <LicenseBanner />
         {whatsNew && whatsNew.length > 0 && <WhatsNewDialog notes={whatsNew} onClose={() => { markSeen(__APP_VERSION__); setWhatsNew(null); }} />}
         {/* Ecrãs de trabalho (lista + painel) usam a largura toda; os restantes ficam centrados. */}
+        <OfflineSessionBanner />
         <main className="flex-1 overflow-y-auto bg-docid-background"><div className={fullWidth ? "px-4 py-5 sm:px-6 sm:py-7" : "mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-7"}><Outlet /></div></main>
         <nav aria-label="Navegação rápida" data-testid="bottom-nav" className="flex shrink-0 border-t border-docid-border bg-docid-surface pb-[env(safe-area-inset-bottom)] md:hidden">
           {bottomNav.map(({ to, label, icon: Icon }) => (

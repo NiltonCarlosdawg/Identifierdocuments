@@ -13,7 +13,24 @@ if (process.env.NODE_ENV === "production" && (rawSecret.length < 32 || rawSecret
   throw new Error("JWT_SECRET demasiado fraco para produção: use pelo menos 32 caracteres aleatórios.");
 }
 const JWT_SECRET = new TextEncoder().encode(rawSecret);
-const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || "15m";
+/**
+ * Sessão offline: o token de uma sessão só se renova até 48 horas depois de ter sido emitido.
+ * Quem trabalha online renova-o sempre (cada token dura minutos), e quem fica sem ligação ao
+ * servidor mais de 48 horas tem de entrar de novo. A app desktop aplica a mesma regra sem rede
+ * (shared/session/offlineGuard.ts); aqui garante-se mesmo que a app seja alterada.
+ */
+export const OFFLINE_SESSION_SECONDS = 48 * 3600;
+
+/** "15m", "8h", "2d", "900" (segundos) → segundos; null se não se perceber. */
+export function durationSeconds(v: string): number | null {
+  const m = /^\s*(\d+)\s*(s|m|h|d)?\s*$/i.exec(v);
+  if (!m) return null;
+  const n = Number(m[1]);
+  return n * ({ s: 1, m: 60, h: 3600, d: 86400 } as Record<string, number>)[(m[2] ?? "s").toLowerCase()];
+}
+
+/** Duração de cada token: JWT_EXPIRES_IN (15 min por omissão), nunca mais de 48 horas. */
+export const ACCESS_TOKEN_SECONDS = Math.min(durationSeconds(process.env.JWT_EXPIRES_IN || "15m") ?? 15 * 60, OFFLINE_SESSION_SECONDS);
 
 /** Duração máxima de uma sessão desde o último login com password. Depois disto a renovação falha. */
 const SESSION_MAX_AGE_SECONDS = Math.max(1, Number(process.env.SESSION_MAX_AGE_HOURS) || 168) * 3600;
@@ -49,7 +66,7 @@ export function signToken(payload: AuthPayload): Promise<string> {
     .setIssuedAt()
     .setIssuer("docid-api")
     .setAudience("docid-desktop")
-    .setExpirationTime(JWT_EXPIRES_IN)
+    .setExpirationTime(`${ACCESS_TOKEN_SECONDS}s`)
     .sign(JWT_SECRET);
 }
 
@@ -95,13 +112,25 @@ export function verifyToken(token: string): Promise<AuthPayload> {
   return jwtVerify(token, JWT_SECRET, JWT_VERIFY_OPTS).then(({ payload }) => validateAuthPayload(payload));
 }
 
+/**
+ * Para renovar a sessão: aceita um token já expirado desde que tenha sido emitido há menos de
+ * 48 horas (OFFLINE_SESSION_SECONDS). O resto (assinatura, revogação, limite absoluto) continua.
+ */
+export async function verifyRefreshableToken(token: string, nowSeconds = Math.floor(Date.now() / 1000)): Promise<AuthPayload> {
+  const payload = await verifyTokenWithGrace(token, OFFLINE_SESSION_SECONDS);
+  if (typeof payload.issuedAt !== "number" || nowSeconds - payload.issuedAt > OFFLINE_SESSION_SECONDS) {
+    throw new Error("Sessão expirada: mais de 48 horas sem ligação ao servidor.");
+  }
+  return payload;
+}
+
 export function verifyTokenWithGrace(token: string, graceSeconds = 60): Promise<AuthPayload> {
   return jwtVerify(token, JWT_SECRET, { ...JWT_VERIFY_OPTS, clockTolerance: `${graceSeconds}s` })
     .then(({ payload }) => validateAuthPayload(payload));
 }
 
 /* ───────── Sessões revogadas (token roubado, password mudada, utilizador desactivado) ─────────
- * O JWT vale até expirar (JWT_EXPIRES_IN). Para o cortar antes disso, cada pedido confirma que o
+ * O JWT vale até expirar (ACCESS_TOKEN_SECONDS). Para o cortar antes disso, cada pedido confirma que o
  * utilizador está activo e que o token foi emitido depois de users.tokens_valid_after. A leitura
  * fica em cache AUTH_SESSION_CACHE_MS (10 s) por utilizador; quem muda o estado chama
  * invalidateUserSession() e o efeito é imediato neste processo. */
