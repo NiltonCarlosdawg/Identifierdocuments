@@ -88,6 +88,32 @@ export const devicesModule = new (Elysia as any)({ prefix: "/devices" })
     detail: { summary: "Listar dispositivos (filtrados por sector conforme role)", tags: ["Dispositivos"] },
   })
 
+  // Os meus dispositivos (Perfil): computadores com a app e navegadores onde entrei.
+  .get("/mine", async ({ tenantId, auth }) => withTenant(tenantId, async (tx) => ({
+    data: await tx.select({
+      id: devices.id, name: devices.name, kind: devices.kind, status: devices.status, clientId: devices.clientId,
+      lastSeenAt: devices.lastSeenAt, createdAt: devices.createdAt,
+    }).from(devices).where(and(eq(devices.tenantId, tenantId), eq(devices.registeredByUserId, auth!.userId))).orderBy(devices.createdAt),
+  })), { detail: { summary: "Os meus dispositivos", tags: ["Dispositivos"] } })
+
+  // Terminar a sessão de um navegador meu (ex.: computador de outra pessoa onde entrei).
+  .post("/:id/end-session", async ({ params, tenantId, auth, set, request }) => {
+    const result = await withTenant(tenantId, async (tx) => {
+      const [d] = await tx.select().from(devices).where(and(eq(devices.id, params.id), eq(devices.tenantId, tenantId)));
+      if (!d || d.registeredByUserId !== auth!.userId) return { status: 404 as const };
+      if (d.kind !== "web") return { status: 400 as const };
+      await tx.update(devices).set({ status: "inactive", deactivatedAt: new Date(), deactivatedBy: auth!.userId, tokensValidAfter: new Date(Date.now() + 1000) })
+        .where(eq(devices.id, d.id));
+      await tx.insert(auditLogs).values({ tenantId, userId: auth!.userId, action: "DEVICE_SESSION_ENDED", resource: "devices", resourceId: d.id,
+        metadata: JSON.stringify({ name: d.name }), ip: getClientIp(request) });
+      return { status: 200 as const };
+    });
+    if (result.status === 404) { set.status = 404; return { error: { code: "NOT_FOUND", message: "Dispositivo não encontrado." } }; }
+    if (result.status === 400) { set.status = 400; return { error: { code: "NOT_WEB", message: "Só se termina a sessão de navegadores; a app instalada termina-se em \"Sair de todos\"." } }; }
+    invalidateDeviceSession(params.id);
+    return { data: { ended: true } };
+  }, { params: t.Object({ id: t.String() }), detail: { summary: "Terminar a sessão de um navegador meu", tags: ["Dispositivos"] } })
+
   .use(requireRole("ORG_ADMIN"))
   .patch("/:id/deactivate", async ({ params, tenantId, auth, set, request }) => {
     try {

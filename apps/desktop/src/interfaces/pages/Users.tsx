@@ -10,7 +10,7 @@ import { mapError, friendlyRole } from "../../shared/errors/mapError";
 import { useAuthStore } from "../stores/authStore";
 import { Search, Plus, Shield, RefreshCw, Upload, Download, CheckCircle2, AlertTriangle, Ban, Mail, Eye, X } from "lucide-react";
 
-interface UserRow { id: string; email: string; fullName: string; isActive: boolean; sectorId: string | null; sectorName: string | null; roles: RoleOption[]; createdAt: string; }
+interface UserRow { id: string; email: string; fullName: string; isActive: boolean; sectorId: string | null; sectorName: string | null; roles: RoleOption[]; createdAt: string; totpEnabled?: boolean; }
 interface Sector { id: string; name: string; }
 interface RoleOption { id: string; name: string; }
 
@@ -264,6 +264,14 @@ function DetailUserModal({ user, sectors, roles, onClose, onDone }: { user: User
   };
 
   const [sessionsMsg, setSessionsMsg] = useState("");
+  const [mfaOn, setMfaOn] = useState(!!user.totpEnabled);
+  // Perdeu o telemóvel e os códigos de recuperação: o administrador desliga a verificação.
+  const handleMfaReset = async () => {
+    if (!(await askConfirm({ title: "Desligar a verificação em dois passos?", message: `${user.fullName} passa a entrar só com a palavra-passe e pode voltar a ligá-la no Perfil. Faça-o só depois de confirmar que é mesmo a pessoa a pedir.`, confirmLabel: "Desligar", danger: true }))) return;
+    setLoading(true); setError(""); setSessionsMsg("");
+    try { await api.post(`/users/${user.id}/mfa-reset`, {}); setMfaOn(false); setSessionsMsg("Verificação em dois passos desligada."); }
+    catch (err: any) { setError(mapError(err, "Não foi possível desligar a verificação.")); } finally { setLoading(false); }
+  };
   const handleRevokeSessions = async () => {
     if (!(await askConfirm({ title: "Terminar as sessões?", message: `${user.fullName} sai do DocID em todos os computadores e tem de entrar de novo com a palavra-passe.`, confirmLabel: "Terminar sessões" }))) return;
     setLoading(true); setError(""); setSessionsMsg("");
@@ -290,6 +298,7 @@ function DetailUserModal({ user, sectors, roles, onClose, onDone }: { user: User
       <div className="flex gap-2">
         <button onClick={handleDeactivate} disabled={loading || !user.isActive} className="docid-button-secondary text-docid-error">Desativar</button>
         <button onClick={handleRevokeSessions} disabled={loading || !user.isActive} className="docid-button-secondary" title="Ex.: computador perdido" data-testid="revoke-sessions">Terminar sessões</button>
+        {mfaOn && <button onClick={handleMfaReset} disabled={loading} className="docid-button-secondary" title="Perdeu o telemóvel e os códigos de recuperação" data-testid="mfa-reset">Desligar verificação em dois passos</button>}
         {editing ? <><button onClick={() => setEditing(false)} className="docid-button-secondary">Cancelar</button><button onClick={handleSave} disabled={loading} className="docid-button-primary">{loading ? "A guardar..." : "Guardar"}</button></> : <button onClick={() => setEditing(true)} className="docid-button-primary">Editar</button>}
       </div>
     }>

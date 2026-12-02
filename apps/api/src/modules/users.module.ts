@@ -1,4 +1,5 @@
 import { hashPassword } from "../lib/password";
+import { MfaError, resetMfaByAdmin } from "../services/mfa.service";
 import Elysia from "elysia";
 import { Type as t } from "@sinclair/typebox";
 import { auditLogs, users, userRoles, sectors, roles, organizations } from "../db/schema";
@@ -83,7 +84,7 @@ export const usersModule = new (Elysia as any)({ prefix: "/users" })
       });
       const data = rows.map(r => ({
         id: r.id, email: r.email, fullName: r.fullName, isActive: r.isActive,
-        sectorId: r.sectorId, sectorName: r.sector?.name ?? null,
+        sectorId: r.sectorId, sectorName: r.sector?.name ?? null, totpEnabled: r.totpEnabled,
         roles: r.userRoles.map(ur => ({ id: ur.role.id, name: ur.role.name })),
         createdAt: r.createdAt,
       }));
@@ -370,6 +371,20 @@ export const usersModule = new (Elysia as any)({ prefix: "/users" })
     }, {
       params: t.Object({ id: t.String() }),
       detail: { summary: "Terminar todas as sessões de um utilizador (ex.: computador perdido)", tags: ["Utilizadores"] },
+    })
+
+    // Desligar a verificação em dois passos de alguém que perdeu o telemóvel e os códigos.
+    .post("/:id/mfa-reset", async ({ tenantId, auth, params, set, request }: any) => {
+      try {
+        await withTenant(tenantId, (tx) => resetMfaByAdmin(tx, auth.userId, tenantId, params.id, getClientIp(request)));
+        return { data: { reset: true } };
+      } catch (err: any) {
+        set.status = err instanceof MfaError ? err.status : 400;
+        return { error: { code: err.code ?? "MFA_ERROR", message: safeError(err) } };
+      }
+    }, {
+      params: t.Object({ id: t.String() }),
+      detail: { summary: "Desligar a verificação em dois passos de um utilizador", tags: ["Utilizadores"] },
     })
 
     .delete("/:id", async ({ tenantId, params, set }: any) => {

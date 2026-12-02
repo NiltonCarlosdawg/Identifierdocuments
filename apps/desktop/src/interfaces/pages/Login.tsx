@@ -8,7 +8,7 @@ import { api, sync } from "../../infrastructure/di/container";
 import { mapError } from "../../shared/errors/mapError";
 import { ArrowLeft, CheckCircle2, Eye, EyeOff, KeyRound, Lock, LogIn, Mail } from "lucide-react";
 
-type View = "login" | "forgot" | "reset";
+type View = "login" | "forgot" | "reset" | "mfa";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -18,6 +18,9 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [view, setView] = useState<View>("login");
+  // Verificação em dois passos: depois da palavra-passe, o código da app de autenticação.
+  const [mfaToken, setMfaToken] = useState("");
+  const [mfaCode, setMfaCode] = useState("");
   const [token, setToken] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const login = useAuthStore(s => s.login);
@@ -30,10 +33,25 @@ export default function Login() {
     try {
       // Versão web: o navegador conta como dispositivo (e a sessão fica ligada a ele).
       const res: any = await api.post("/auth/login", { email, password, ...(IS_WEB ? { device: { clientId: webClientId(), name: browserLabel() } } : {}) });
-      login(res.data.token, res.data.user);
-      await sync.setCredentials(res.data.token);
-      navigate("/");
+      if (res.data.mfaRequired) { setMfaToken(res.data.mfaToken); setMfaCode(""); setView("mfa"); return; }
+      await finishLogin(res.data);
     } catch (err: any) { setError(mapError(err, "Credenciais inválidas")); } finally { setLoading(false); }
+  };
+
+  const finishLogin = async (data: { token: string; user: any }) => {
+    login(data.token, data.user);
+    await sync.setCredentials(data.token);
+    navigate("/");
+  };
+
+  const handleMfa = async (e: React.FormEvent) => {
+    e.preventDefault(); setError(""); setLoading(true);
+    try {
+      const res: any = await api.post("/auth/login/mfa", { mfaToken, code: mfaCode.trim() });
+      await finishLogin(res.data);
+    } catch (err: any) {
+      setError(mapError(err, "Código errado ou já usado."));
+    } finally { setLoading(false); }
   };
 
   const handleForgot = async (e: React.FormEvent) => {
@@ -68,7 +86,7 @@ export default function Login() {
       <div className="docid-panel relative z-10 w-full max-w-[400px] p-8 shadow-2xl shadow-black/20">
         <div className="mb-8 flex flex-col items-center text-center">
           <div className="mb-3 flex items-center gap-2"><img src={docidMark} alt="" width={32} height={32} className="h-8 w-8 select-none" draggable={false} /><h1 className="text-xl font-bold text-docid-primary-soft">DocID</h1></div>
-          <p className="text-sm text-docid-muted">{view === "login" ? "Gestão Documental Empresarial" : view === "forgot" ? "Recuperar acesso" : "Redefinir palavra-passe"}</p>
+          <p className="text-sm text-docid-muted">{view === "login" ? "Gestão Documental Empresarial" : view === "forgot" ? "Recuperar acesso" : view === "mfa" ? "Verificação em dois passos" : "Redefinir palavra-passe"}</p>
         </div>
 
         {view === "login" && (
@@ -90,6 +108,21 @@ export default function Login() {
             {error && <p className="rounded-lg border border-docid-error/30 bg-docid-error/10 p-3 text-sm text-docid-error">{error}</p>}
             <button type="submit" disabled={loading} className="docid-button-primary w-full py-3">{loading ? "A enviar..." : "Enviar código"}</button>
             <button type="button" onClick={() => goTo("login")} className="flex w-full items-center justify-center gap-2 text-sm text-docid-muted hover:text-docid-text"><ArrowLeft className="h-4 w-4" /> Voltar ao login</button>
+          </form>
+        )}
+
+        {view === "mfa" && (
+          <form onSubmit={handleMfa} className="space-y-4" data-testid="login-mfa">
+            <p className="text-sm text-docid-text">Abra a aplicação de autenticação no telemóvel e escreva o código de 6 dígitos do DocID.</p>
+            <div>
+              <label htmlFor="mfa-code" className="mb-2 block text-xs font-semibold uppercase tracking-wider text-docid-muted">Código</label>
+              <input id="mfa-code" data-testid="login-mfa-code" value={mfaCode} onChange={e => setMfaCode(e.target.value)} autoFocus autoComplete="one-time-code" inputMode="text" maxLength={20}
+                className="docid-input w-full text-center font-mono text-lg tracking-widest" placeholder="000000" required />
+              <p className="mt-1.5 text-xs text-docid-muted">Sem o telemóvel? Use um dos códigos de recuperação (formato xxxx-xxxx).</p>
+            </div>
+            {error && <p className="rounded-lg border border-docid-error/30 bg-docid-error/10 p-3 text-sm text-docid-error">{error}</p>}
+            <button data-testid="login-mfa-submit" type="submit" disabled={loading || mfaCode.trim().length < 6} className="docid-button-primary w-full py-3">{loading ? "A verificar..." : "Confirmar"}</button>
+            <button type="button" onClick={() => goTo("login")} className="flex w-full items-center justify-center gap-2 text-sm text-docid-muted hover:text-docid-text"><ArrowLeft className="h-4 w-4" /> Voltar</button>
           </form>
         )}
 

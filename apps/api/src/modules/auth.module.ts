@@ -1,6 +1,8 @@
 import Elysia from "elysia";
 import { Type as t } from "@sinclair/typebox";
-import { login, getMe, changePassword, refreshToken, forgotPassword, resetPassword } from "../services/auth.service";
+import { login, getMe, changePassword, refreshToken, forgotPassword, resetPassword, completeMfaLogin } from "../services/auth.service";
+import { disableMfa, enableMfa, MfaError, mfaStatus, startMfaSetup } from "../services/mfa.service";
+import { createHash } from "node:crypto";
 import { WEB_CLIENT_ID_PATTERN } from "../services/web-device.service";
 import { invalidateUserSession, requireAuth, revokeUserSessions } from "../middleware/auth";
 import { checkRateLimit } from "../middleware/rateLimit";
@@ -57,6 +59,26 @@ export const authModule = new (Elysia as any)({ prefix: "/auth" })
       device: t.Optional(t.Object({ clientId: t.String({ maxLength: 64 }), name: t.String({ maxLength: 80 }) })),
     }),
     detail: { summary: "Login", tags: ["Autenticação"] },
+  })
+
+  // 2.º passo do login (verificação em dois passos): o código da app ou um de recuperação.
+  .post("/login/mfa", async (ctx: any) => {
+    const { body, request, set } = ctx;
+    const ip = getClientIp(request);
+    const tokenKey = createHash("sha256").update(body.mfaToken).digest("hex").slice(0, 32);
+    if (!(await checkRateLimit(`login-mfa:${tokenKey}`, 5, 5 * 60_000)) || !(await checkRateLimit(`login-mfa-ip:${ip}`, 20, 60_000))) {
+      set.status = 429;
+      return { error: { code: "RATE_LIMITED", message: "Demasiadas tentativas. Entre de novo com a palavra-passe daqui a uns minutos." } };
+    }
+    try {
+      return { data: await completeMfaLogin(body.mfaToken, body.code, ip) };
+    } catch (err: any) {
+      set.status = err instanceof MfaError ? err.status : 401;
+      return { error: { code: err instanceof MfaError ? err.code : "INVALID_CREDENTIALS", message: err.message } };
+    }
+  }, {
+    body: t.Object({ mfaToken: t.String({ maxLength: 2000 }), code: t.String({ minLength: 6, maxLength: 20 }) }),
+    detail: { summary: "Login: código da verificação em dois passos", tags: ["Autenticação"] },
   })
 
   .post("/refresh", async (ctx: any) => {
@@ -118,6 +140,25 @@ export const authModule = new (Elysia as any)({ prefix: "/auth" })
 
   .use(requireAuth())
   // "Sair de todos os dispositivos": também esta sessão termina (o cliente volta ao login).
+  // Verificação em dois passos da própria pessoa (Perfil).
+  .get("/mfa", ({ auth }: any) => withTenant(auth.tenantId, async (tx) => ({ data: await mfaStatus(tx, auth.userId) })),
+    { detail: { summary: "Estado da verificação em dois passos", tags: ["Autenticação"] } })
+  .post("/mfa/setup", async ({ auth, set }: any) => {
+    try { return { data: await withTenant(auth.tenantId, (tx) => startMfaSetup(tx, auth.userId)) }; }
+    catch (err: any) { set.status = err instanceof MfaError ? err.status : 400; return { error: { code: err.code ?? "MFA_ERROR", message: err.message } }; }
+  }, { detail: { summary: "Começar a ativar a verificação em dois passos", tags: ["Autenticação"] } })
+  .post("/mfa/enable", async ({ auth, body, set, request }: any) => {
+    try { return { data: await withTenant(auth.tenantId, (tx) => enableMfa(tx, auth.userId, auth.tenantId, body.code, getClientIp(request))) }; }
+    catch (err: any) { set.status = err instanceof MfaError ? err.status : 400; return { error: { code: err.code ?? "MFA_ERROR", message: err.message } }; }
+  }, { body: t.Object({ code: t.String({ minLength: 6, maxLength: 10 }) }), detail: { summary: "Ligar a verificação em dois passos", tags: ["Autenticação"] } })
+  .post("/mfa/disable", async ({ auth, body, set, request }: any) => {
+    if (!(await checkRateLimit(`mfa-disable:${auth.userId}`, 5, 15 * 60_000))) {
+      set.status = 429; return { error: { code: "RATE_LIMITED", message: "Demasiadas tentativas. Tente mais tarde." } };
+    }
+    try { await withTenant(auth.tenantId, (tx) => disableMfa(tx, auth.userId, auth.tenantId, body.password, body.code, getClientIp(request))); return { data: { enabled: false } }; }
+    catch (err: any) { set.status = err instanceof MfaError ? err.status : 400; return { error: { code: err.code ?? "MFA_ERROR", message: err.message } }; }
+  }, { body: t.Object({ password: t.String({ minLength: 1 }), code: t.String({ minLength: 6, maxLength: 20 }) }), detail: { summary: "Desligar a verificação em dois passos", tags: ["Autenticação"] } })
+
   .post("/logout-all", async (ctx: any) => {
     const auth = ctx.auth!;
     try {

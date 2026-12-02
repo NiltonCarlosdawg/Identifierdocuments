@@ -71,6 +71,26 @@ function validateAuthPayload(raw: unknown): AuthPayload {
 
 const JWT_VERIFY_OPTS = { issuer: "docid-api", audience: "docid-desktop" };
 
+/* ───────── 2.º passo do login (verificação em dois passos) ─────────
+ * Depois da palavra-passe certa, quem tem TOTP recebe só este token (5 minutos, audiência própria):
+ * não serve para a API, só para /auth/login/mfa. Leva o navegador (versão web) para registar o
+ * dispositivo depois do código. */
+export interface MfaPending { userId: string; tenantId: string; device?: { clientId: string; name: string } }
+
+export function signMfaToken(p: MfaPending): Promise<string> {
+  return new SignJWT({ uid: p.userId, tid: p.tenantId, ...(p.device ? { dev: p.device } : {}) })
+    .setProtectedHeader({ alg: "HS256" }).setIssuedAt().setIssuer("docid-api").setAudience("docid-mfa").setExpirationTime("5m")
+    .sign(JWT_SECRET);
+}
+
+export async function verifyMfaToken(token: string): Promise<MfaPending> {
+  const { payload } = await jwtVerify(token, JWT_SECRET, { issuer: "docid-api", audience: "docid-mfa" });
+  if (typeof payload.uid !== "string" || typeof payload.tid !== "string") throw new Error("Token inválido.");
+  const dev = payload.dev as { clientId?: unknown; name?: unknown } | undefined;
+  return { userId: payload.uid, tenantId: payload.tid,
+    ...(dev && typeof dev.clientId === "string" && typeof dev.name === "string" ? { device: { clientId: dev.clientId, name: dev.name } } : {}) };
+}
+
 export function verifyToken(token: string): Promise<AuthPayload> {
   return jwtVerify(token, JWT_SECRET, JWT_VERIFY_OPTS).then(({ payload }) => validateAuthPayload(payload));
 }
