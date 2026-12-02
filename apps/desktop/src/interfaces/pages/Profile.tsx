@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { MyDevices, TwoFactorSettings } from "../components/AccountSecurity";
 import { useAuthStore } from "../stores/authStore";
 import { useAppConfigStore } from "../stores/configStore";
 import { api } from "../../infrastructure/di/container";
@@ -121,6 +122,8 @@ export default function Profile() {
 
       <WhatsAppSettings />
 
+      <TwoFactorSettings />
+
       <div className="docid-panel p-6">
         <h2 className="flex items-center gap-2 text-base font-semibold mb-2"><LogOut className="h-4 w-4" /> Sessões</h2>
         <p className="mb-4 text-sm text-docid-muted">Se perdeu um computador ou suspeita que alguém entrou com a sua conta, termine a sessão em todos os computadores. Para entrar de novo, use a sua palavra-passe.</p>
@@ -128,6 +131,7 @@ export default function Profile() {
         <button onClick={handleLogoutAll} disabled={logoutAllBusy} className="docid-button-secondary text-docid-error" data-testid="logout-all">
           <LogOut className="h-4 w-4" /> {logoutAllBusy ? "A terminar..." : "Sair de todos os dispositivos"}
         </button>
+        <MyDevices />
       </div>
 
       <div className="docid-panel p-6">

@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, integer, boolean, timestamp, jsonb, uniqueIndex, index, primaryKey, bigserial, real, date, numeric, smallint } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, integer, boolean, timestamp, jsonb, uniqueIndex, index, primaryKey, bigserial, bigint, real, date, numeric, smallint } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
 
 export const plans = pgTable("plans", {
@@ -121,6 +121,12 @@ export const users = pgTable("users", {
   whatsappCodeAttempts: smallint("whatsapp_code_attempts").notNull().default(0),
   /** Tokens emitidos antes deste instante já não podem ser renovados (mudança/reposição de password). */
   tokensValidAfter: timestamp("tokens_valid_after", { withTimezone: true }).notNull().defaultNow(),
+  /** Verificação em dois passos (0049): segredo TOTP cifrado (secret-box), ligado/desligado, último passo usado, hashes de recuperação (JSON). */
+  totpSecret: text("totp_secret"),
+  totpEnabled: boolean("totp_enabled").notNull().default(false),
+  totpEnabledAt: timestamp("totp_enabled_at"),
+  totpLastStep: bigint("totp_last_step", { mode: "number" }),
+  totpRecoveryHashes: text("totp_recovery_hashes"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => ({ indexes: [
   uniqueIndex("users_tenant_email_idx").on(t.tenantId, t.email),

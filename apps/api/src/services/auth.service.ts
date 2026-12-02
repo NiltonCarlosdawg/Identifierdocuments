@@ -4,7 +4,8 @@ import { withTenant } from "../db/withTenant";
 import { onPasswordChanged } from "./email/tenant-email.service";
 import { users, organizations, userRoles, roles, passwordResetTokens, devices } from "../db/schema";
 import { eq, and, gt, isNull, sql } from "drizzle-orm";
-import { signToken, verifyTokenWithGrace, getFreshRoles, sessionExpired, invalidateUserSession } from "../middleware/auth";
+import { signToken, verifyTokenWithGrace, getFreshRoles, sessionExpired, invalidateUserSession, signMfaToken, verifyMfaToken } from "../middleware/auth";
+import { verifyMfaCode } from "./mfa.service";
 import type { AuthPayload } from "../middleware/auth";
 import { upsertWebDevice, type WebDeviceInfo } from "./web-device.service";
 import { enqueueResetPasswordEmail } from "../jobs/queues";
@@ -63,6 +64,39 @@ export async function login(email: string, password: string, organizationSlug?: 
     throw new Error("Credenciais inválidas.");
   }
 
+  // Verificação em dois passos: a palavra-passe estava certa, falta o código (/auth/login/mfa).
+  if (user.totpEnabled) {
+    return { mfaRequired: true as const, mfaToken: await signMfaToken({ userId: user.id, tenantId: user.tenantId, device: webDevice }) };
+  }
+  return issueSession(user, webDevice, ip);
+}
+
+/** 2.º passo do login: o código da app (ou de recuperação) e depois a sessão normal. */
+export async function completeMfaLogin(mfaToken: string, code: string, ip?: string | null) {
+  let pending;
+  try { pending = await verifyMfaToken(mfaToken); } catch { throw new Error("O pedido expirou. Entre de novo com a palavra-passe."); }
+  const used = await withTenant(pending.tenantId, (tx) => verifyMfaCode(tx, pending.userId, code));
+  const user = await withTenant(pending.tenantId, (tx) =>
+    tx.query.users.findFirst({
+      where: eq(users.id, pending.userId),
+      with: { organization: true, sector: true, userRoles: { with: { role: true } } },
+    }),
+  );
+  if (!user || !user.isActive) throw new Error("Credenciais inválidas.");
+  const session = await issueSession(user, pending.device, ip);
+  return { ...session, usedRecoveryCode: used === "recovery" };
+}
+
+type LoginUser = NonNullable<Awaited<ReturnType<typeof loadLoginUser>>>;
+function loadLoginUser(tenantId: string, userId: string) {
+  return withTenant(tenantId, (tx) => tx.query.users.findFirst({
+    where: eq(users.id, userId),
+    with: { organization: true, sector: true, userRoles: { with: { role: true } } },
+  }));
+}
+
+/** Sessão depois de provar quem é: regista o navegador (versão web) e assina o token. */
+async function issueSession(user: LoginUser, webDevice?: WebDeviceInfo, ip?: string | null) {
   const userRolesList = user.userRoles.map((ur) => ur.role.name);
   // Versão web: o navegador conta como dispositivo e o token fica ligado a ele.
   const deviceId = webDevice
