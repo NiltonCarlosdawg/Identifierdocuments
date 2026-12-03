@@ -199,7 +199,7 @@ async function getCurrentVersion(tx: DB, documentId: string) {
 export async function attachDocument(
   tx: DB,
   auth: AuthPayload,
-  opts: { identifier: string; file: File; uploadSource?: "manual" | "scanner" | "sync"; idempotencyKey?: string },
+  opts: { identifier: string; file: File; uploadSource?: "manual" | "scanner" | "sync" | "integration"; idempotencyKey?: string },
   ip: string = "unknown",
 ) {
   const { identifier, file, uploadSource = "manual", idempotencyKey } = opts;
@@ -299,7 +299,7 @@ export async function attachDocument(
 export async function createDocumentVersion(
   tx: DB,
   auth: AuthPayload,
-  opts: { documentId: string; file: File; uploadSource?: "manual" | "scanner" | "sync"; idempotencyKey?: string },
+  opts: { documentId: string; file: File; uploadSource?: "manual" | "scanner" | "sync" | "integration"; idempotencyKey?: string },
   ip: string = "unknown",
 ) {
   const { documentId, file, uploadSource = "manual", idempotencyKey } = opts;
@@ -392,7 +392,7 @@ export async function createDocumentVersion(
 export async function attachAttachment(
   tx: DB,
   auth: AuthPayload,
-  opts: { identifier: string; file: File; label?: string; uploadSource?: "manual" | "scanner" | "sync"; idempotencyKey?: string },
+  opts: { identifier: string; file: File; label?: string; uploadSource?: "manual" | "scanner" | "sync" | "integration"; idempotencyKey?: string },
   ip: string = "unknown",
 ) {
   const { identifier, file, label, uploadSource = "manual", idempotencyKey } = opts;

@@ -1,3 +1,4 @@
+import { integrationsApiModule, integrationKeysModule } from "./modules/integrations.module";
 import Elysia from "elysia";
 import { swagger } from "@elysiajs/swagger";
 import { cors } from "@elysiajs/cors";
@@ -154,6 +155,8 @@ app
   .use(statsModule)
   .use(dashboardModule)
   .use(searchModule)
+  .use(integrationsApiModule)
+  .use(integrationKeysModule)
   .use(devicesModule)
   .use(classifierModule)
   .use(emailModule)

@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import IndustrySettings from "../components/IndustrySettings";
 import ExpirySettings from "../components/ExpirySettings";
+import IntegrationsSettings from "../components/IntegrationsSettings";
 import { webClientId } from "../../shared/webDevice";
 import { IS_WEB } from "../../shared/platform";
 import { plural } from "../../shared/helpers/plural";
@@ -18,12 +19,12 @@ import { useCachedAux } from "../hooks/useCachedAux";
 import { mapError, friendlyMessage, friendlyPlan, friendlyLicenseState, friendlySubscription, friendlyStatus } from "../../shared/errors/mapError";
 import { sync, api } from "../../infrastructure/di/container";
 import type { WatcherFileRow } from "../../domain/entities/Watcher";
-import { Server, Globe, Monitor, Save, RotateCcw, FolderPlus, Trash2, Play, Square, Eye, RefreshCw, Building2, Bell, Download, Smartphone, AlertTriangle, Printer, Mail, CheckCircle2, ChevronDown } from "lucide-react";
+import { Server, Globe, Monitor, Save, RotateCcw, FolderPlus, Trash2, Play, Square, Eye, RefreshCw, Building2, Bell, Download, Smartphone, AlertTriangle, Printer, Mail, CheckCircle2, ChevronDown, Plug } from "lucide-react";
 
 export default function Settings() {
   const user = useAuthStore(s => s.user);
   const isAdmin = user?.roles?.includes("ORG_ADMIN") ?? false;
-  type Tab = "server" | "watcher" | "ocr" | "organizacao" | "notificacoes" | "dispositivos" | "email";
+  type Tab = "server" | "watcher" | "ocr" | "organizacao" | "notificacoes" | "dispositivos" | "email" | "integracoes";
   // Abre nas preferências de cada pessoa; o endereço do servidor fica no fim, em "Avançado" (só administradores).
   const [tab, setTab] = useState<Tab>("notificacoes");
   const tabs: TabItem<Tab>[] = [
@@ -34,6 +35,7 @@ export default function Settings() {
     ...(isAdmin ? [
       { value: "organizacao" as const, label: "Organização", icon: Building2 },
       { value: "email" as const, label: "E-mail", icon: Mail },
+      { value: "integracoes" as const, label: "Integrações", icon: Plug },
     ] : []),
     // Endereço do servidor e atualizações da app: só no desktop.
     ...(isAdmin && !IS_WEB ? [{ value: "server" as const, label: "Avançado", icon: Server }] : []),
@@ -44,7 +46,7 @@ export default function Settings() {
       <PageHeader title="Configurações" description={IS_WEB ? "Notificações, leitura de digitalizações, dispositivos e definições da organização. O tema escolhe-se no Perfil." : "Notificações, pastas, dispositivos e definições da organização. O tema escolhe-se no Perfil."} />
       <Tabs label="Secções das configurações" className="mb-4" value={tab} onChange={setTab} items={tabs} />
       <div className="w-full">
-        {tab === "server" ? <ServerTab /> : tab === "watcher" ? <WatcherTab /> : tab === "ocr" ? <OcrSettings /> : tab === "organizacao" ? <OrganizationTab /> : tab === "dispositivos" ? <DevicesTab /> : tab === "email" ? <EmailTab /> : <NotificationsTab isAdmin={isAdmin} />}
+        {tab === "server" ? <ServerTab /> : tab === "watcher" ? <WatcherTab /> : tab === "ocr" ? <OcrSettings /> : tab === "organizacao" ? <OrganizationTab /> : tab === "dispositivos" ? <DevicesTab /> : tab === "email" ? <EmailTab /> : tab === "integracoes" ? <IntegrationsSettings /> : <NotificationsTab isAdmin={isAdmin} />}
       </div>
     </div>
   );

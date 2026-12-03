@@ -214,6 +214,9 @@ export const identifiers = pgTable("identifiers", {
   /** AAAA-MM-DD */
   validUntil: date("valid_until", { mode: "string" }),
   expiryStage: smallint("expiry_stage").notNull().default(0),
+  // API de integração (0050): sistema de origem e referência nele ("suafatura", "FT A2026/63").
+  externalSystem: text("external_system"),
+  externalRef: text("external_ref"),
 }, (t) => ({ indexes: [
   index("identifiers_tenant_idx").on(t.tenantId),
   index("identifiers_status_idx").on(t.status),
@@ -261,7 +264,7 @@ export const documentVersions = pgTable("document_versions", {
   textSource: text("text_source", { enum: ["extracted", "ocr", "none"] }),
   ocrClaimedAt: timestamp("ocr_claimed_at", { withTimezone: true }),
   uploadedBy: uuid("uploaded_by").references(() => users.id),
-  uploadSource: text("upload_source", { enum: ["manual", "scanner", "sync"] }).notNull().default("manual"),
+  uploadSource: text("upload_source", { enum: ["manual", "scanner", "sync", "integration"] }).notNull().default("manual"),
   isCurrent: boolean("is_current").notNull().default(false),
   /** SHA-256 do ficheiro (migração 0039): a verificação pública compara ficheiros recebidos. */
   sha256: text("sha256"),
@@ -329,6 +332,21 @@ export const approvals = pgTable("approvals", {
   index("approvals_status_idx").on(t.status),
   index("approvals_document_idx").on(t.documentId),
 ] }) );
+
+/** Chaves da API de integração (0050). Só o hash é guardado; a chave mostra-se uma vez. */
+export const apiKeys = pgTable("api_keys", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => organizations.id),
+  name: text("name").notNull(),
+  keyPrefix: text("key_prefix").notNull(),
+  keyHash: text("key_hash").notNull().unique(),
+  scopes: text("scopes").array().notNull().default(sql`'{}'::text[]`),
+  createdBy: uuid("created_by").notNull().references(() => users.id),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  lastUsedAt: timestamp("last_used_at"),
+  revokedAt: timestamp("revoked_at"),
+  revokedBy: uuid("revoked_by").references(() => users.id),
+}, (t) => ({ indexes: [index("api_keys_tenant_idx").on(t.tenantId)] }));
 
 export const auditLogs = pgTable("audit_logs", {
   id: uuid("id").primaryKey().defaultRandom(),
