@@ -1,3 +1,4 @@
+import { requireFeature } from "../middleware/plan";
 import Elysia from "elysia";
 import { Type as t } from "@sinclair/typebox";
 import { requireAuth } from "../middleware/auth";
@@ -24,6 +25,13 @@ export const whatsappMeModule = new (Elysia as any)({ prefix: "/me/whatsapp" })
   .use(requireAuth())
   .get("/", async ({ auth, tenantId }) => ({ data: await withTenant(tenantId, (tx) => phoneStatus(tx, auth!)) }),
     { detail: { summary: "Estado do WhatsApp do utilizador", tags: ["WhatsApp"] } })
+  // Desligar fica sempre disponível, mesmo depois de o plano deixar de incluir o WhatsApp.
+  .delete("/", async ({ auth, tenantId }) => {
+    await withTenant(tenantId, (tx) => removePhone(tx, auth!));
+    return { data: await withTenant(tenantId, (tx) => phoneStatus(tx, auth!)) };
+  }, { detail: { summary: "Deixar de receber avisos por WhatsApp", tags: ["WhatsApp"] } })
+  // Registar um número novo só com o WhatsApp no plano.
+  .use(requireFeature("whatsapp"))
   .post("/", async ({ auth, body, set, tenantId }) => {
     if (!(await checkRateLimit(`wa-code:${auth!.userId}`, 3, 10 * 60_000))) {
       set.status = 429; return { error: { code: "RATE_LIMITED", message: "Já pediu vários códigos. Tente daqui a 10 minutos." } };
@@ -40,11 +48,7 @@ export const whatsappMeModule = new (Elysia as any)({ prefix: "/me/whatsapp" })
   }, {
     body: t.Object({ code: t.String({ minLength: 6, maxLength: 6 }) }),
     detail: { summary: "Confirmar o número com o código", tags: ["WhatsApp"] },
-  })
-  .delete("/", async ({ auth, tenantId }) => {
-    await withTenant(tenantId, (tx) => removePhone(tx, auth!));
-    return { data: await withTenant(tenantId, (tx) => phoneStatus(tx, auth!)) };
-  }, { detail: { summary: "Deixar de receber avisos por WhatsApp", tags: ["WhatsApp"] } });
+  });
 
 /**
  * Webhook da Meta (público): GET para a verificação inicial, POST com os estados das mensagens

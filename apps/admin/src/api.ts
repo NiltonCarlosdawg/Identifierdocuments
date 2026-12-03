@@ -15,8 +15,16 @@ export const friendlyError = (e: unknown) =>
 export type Plan = {
   id: string; name: string; price: number; maxUsers: number;
   monthlyOnlineIdentifiers: number; offlineBudgetPerMachine: number;
+  /** Identificadores por utilizador e por mês; null = sem limite por utilizador. */
+  monthlyIdentifiersPerUser: number | null;
+  /** Funcionalidades incluídas (catálogo em GET /provider/plan-features). */
+  features: string[];
   isFree: boolean; active: boolean;
 };
+
+export type PlanFeatureInfo = { key: string; name: string; description: string };
+
+export type PlanDraft = Pick<Plan, "name" | "price" | "maxUsers" | "monthlyOnlineIdentifiers" | "offlineBudgetPerMachine" | "monthlyIdentifiersPerUser" | "features"> & { id?: string; active?: boolean };
 
 export type Order = {
   id: string; tenantId: string | null; planId: string; paymentMethod: string;
@@ -107,7 +115,8 @@ export const api = {
   login: (email: string, password: string) =>
     request<{ token: string }>("/provider/login", { method: "POST", body: JSON.stringify({ email, password }) }),
   plans: () => request<{ plans: Plan[] }>("/provider/plans"),
-  savePlan: (plan: Partial<Plan> & { name: string; price: number; maxUsers: number; monthlyOnlineIdentifiers: number; offlineBudgetPerMachine: number }) =>
+  planFeatures: () => request<{ data: PlanFeatureInfo[] }>("/provider/plan-features"),
+  savePlan: (plan: PlanDraft) =>
     request<Plan>(plan.id ? `/provider/plans/${plan.id}` : "/provider/plans", {
       method: plan.id ? "PUT" : "POST",
       body: JSON.stringify(plan),

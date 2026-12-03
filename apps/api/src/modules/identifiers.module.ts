@@ -210,7 +210,7 @@ export const identifiersModule = new (Elysia as any)({ prefix: "/identifiers" })
           if (targetSectorId !== auth!.sectorId && !isAdmin) {
             set.status = 403; return { error: { code: "FORBIDDEN", message: "Não pode gerar identificadores para outro sector." } };
           }
-          const limit = await checkIdentifierQuota(tenantId, tx, isAdmin);
+          const limit = await checkIdentifierQuota(tenantId, tx, isAdmin, auth!.userId);
           if (limit) { set.status = 403; return { error: limit }; }
           const result = await generateIdentifier(tx, auth!, {
             categoryId: body.categoryId, issuedTo: body.issuedTo,

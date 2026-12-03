@@ -1,4 +1,6 @@
 import { useState, useEffect } from "react";
+import PlanGate from "../components/PlanGate";
+import { usePlanFeature } from "../stores/planStore";
 import IndustrySettings from "../components/IndustrySettings";
 import ExpirySettings from "../components/ExpirySettings";
 import IntegrationsSettings from "../components/IntegrationsSettings";
@@ -48,7 +50,7 @@ export default function Settings() {
       <PageHeader title="Configurações" description={IS_WEB ? "Notificações, leitura de digitalizações, dispositivos e definições da organização. O tema escolhe-se no Perfil." : "Notificações, pastas, dispositivos e definições da organização. O tema escolhe-se no Perfil."} />
       <Tabs label="Secções das configurações" className="mb-4" value={tab} onChange={setTab} items={tabs} />
       <div className="w-full">
-        {tab === "server" ? <ServerTab /> : tab === "watcher" ? <WatcherTab /> : tab === "ocr" ? <OcrSettings /> : tab === "organizacao" ? <OrganizationTab /> : tab === "dispositivos" ? <DevicesTab /> : tab === "email" ? <EmailTab /> : tab === "integracoes" ? <IntegrationsSettings /> : <NotificationsTab isAdmin={isAdmin} />}
+        {tab === "server" ? <ServerTab /> : tab === "watcher" ? <WatcherTab /> : tab === "ocr" ? <OcrSettings /> : tab === "organizacao" ? <OrganizationTab /> : tab === "dispositivos" ? <DevicesTab /> : tab === "email" ? <EmailTab /> : tab === "integracoes" ? <PlanGate feature="integrations"><IntegrationsSettings /></PlanGate> : <NotificationsTab isAdmin={isAdmin} />}
       </div>
     </div>
   );
@@ -231,6 +233,7 @@ function OrganizationTab() {
     URL.revokeObjectURL(url);
   };
 
+  const auditInPlan = usePlanFeature("audit");
   const handleExport = async (type: "audit" | "stats") => {
     const setter = type === "audit" ? setExportingAudit : setExportingStats;
     const path = type === "audit" ? "/audit/export?format=csv" : "/stats/export?format=json";
@@ -300,7 +303,7 @@ function OrganizationTab() {
         {exportError && <p className="text-xs text-docid-error">{exportError}</p>}
         <p className="text-xs text-docid-muted">Limite de 5 exportações por hora.</p>
         <div className="flex gap-3 flex-wrap">
-          <button onClick={() => handleExport("audit")} disabled={exportingAudit} className="docid-button-secondary"><Download className="h-4 w-4" /> {exportingAudit ? "A exportar..." : "Exportar auditoria"}</button>
+          {auditInPlan && <button onClick={() => handleExport("audit")} disabled={exportingAudit} className="docid-button-secondary"><Download className="h-4 w-4" /> {exportingAudit ? "A exportar..." : "Exportar auditoria"}</button>}
           <button onClick={() => handleExport("stats")} disabled={exportingStats} className="docid-button-secondary"><Download className="h-4 w-4" /> {exportingStats ? "A exportar..." : "Exportar estatísticas"}</button>
         </div>
       </div>

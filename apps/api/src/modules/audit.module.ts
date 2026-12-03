@@ -1,3 +1,5 @@
+import { checkPlanFeature } from "../services/subscription.service";
+import { requireFeature } from "../middleware/plan";
 import Elysia from "elysia";
 import { Type as t } from "@sinclair/typebox";
 import { db } from "../db";
@@ -22,6 +24,12 @@ export const auditModule = new (Elysia as any)({ prefix: "/audit" })
 
   .get("/", async (ctx: any) => {
     const { query, tenantId, auth } = ctx;
+    // O histórico de um documento ou identificador (resourceId) é básico; o registo completo
+    // depende do plano.
+    if (!query.resourceId) {
+      const locked = await checkPlanFeature(tenantId, "audit");
+      if (locked) { ctx.set.status = 403; return { error: locked }; }
+    }
     return withTenant(tenantId, async (tx) => {
       const roleNames = await getFreshRoles(auth!.userId, tenantId);
       const isAdmin = roleNames.includes("ORG_ADMIN");
@@ -82,6 +90,7 @@ export const auditModule = new (Elysia as any)({ prefix: "/audit" })
     detail: { summary: "Listar logs de auditoria (filtrados por sector conforme role)", tags: ["Auditoria"] },
   })
 
+  .use(requireFeature("audit"))
   .get("/export", async ({ query, tenantId, set, clientIp, auth, request }) => {
     if (!(await checkRateLimit(`audit:export:${clientIp}:${tenantId}`, 5, 3_600_000))) {
       set.status = 429;

@@ -1,3 +1,4 @@
+import { checkPlanFeature } from "./subscription.service";
 /**
  * Avisos por WhatsApp (API oficial: WhatsApp Cloud API da Meta). Tudo pronto e desligado até
  * haver credenciais: sem WHATSAPP_ENABLED=true, token e número, nada é posto na fila nem enviado.
@@ -156,6 +157,7 @@ export async function enqueueWhatsApp(tx: DB, e: {
   if (!whatsappConfig().enabled) return 0;
   const ids = [...new Set(e.userIds.filter((x): x is string => !!x))];
   if (!ids.length) return 0;
+  if (await checkPlanFeature(e.tenantId, "whatsapp", tx)) return 0; // o plano não inclui o WhatsApp
   const rows = await tx.select({
     id: users.id, name: users.fullName, phone: users.whatsappPhone, verified: users.whatsappVerifiedAt,
     optOut: users.whatsappOptOutAt, active: users.isActive, prefs: users.notificationPreferences,

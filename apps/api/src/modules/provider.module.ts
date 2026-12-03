@@ -5,6 +5,7 @@ import { desc, eq, sql } from "drizzle-orm";
 import { lookupDb as db } from "../db";
 import { withTenant } from "../db/withTenant";
 import { organizations, orders, plans, providerUsers, users } from "../db/schema";
+import { cleanFeatures, PLAN_FEATURE_KEYS, PLAN_FEATURES } from "../lib/plan-features";
 import { verifyPassword } from "../lib/password";
 import { signProviderToken, requireProvider } from "../middleware/auth";
 import { checkRateLimit } from "../middleware/rateLimit";
@@ -32,7 +33,21 @@ const planFields = {
   maxUsers: t.Integer({ minimum: 1 }),
   monthlyOnlineIdentifiers: t.Integer({ minimum: 1 }),
   offlineBudgetPerMachine: t.Integer({ minimum: 1 }),
+  /** Funcionalidades incluídas (lib/plan-features.ts); chaves desconhecidas são ignoradas. */
+  features: t.Optional(t.Array(t.String({ maxLength: 40 }), { maxItems: 50 })),
+  /** Identificadores por utilizador e por mês; null = sem limite por utilizador. */
+  monthlyIdentifiersPerUser: t.Optional(t.Union([t.Integer({ minimum: 1 }), t.Null()])),
 };
+
+/** Campos do plano a gravar, a partir do corpo validado por planFields. */
+function planValues(body: any) {
+  const { name, price, maxUsers, monthlyOnlineIdentifiers, offlineBudgetPerMachine, features, monthlyIdentifiersPerUser } = body;
+  return {
+    name, price, maxUsers, monthlyOnlineIdentifiers, offlineBudgetPerMachine,
+    ...(features === undefined ? {} : { features: cleanFeatures(features) }),
+    ...(monthlyIdentifiersPerUser === undefined ? {} : { monthlyIdentifiersPerUser }),
+  };
+}
 
 export const providerModule = new (Elysia as any)({ prefix: "/provider" })
 
@@ -75,10 +90,15 @@ export const providerModule = new (Elysia as any)({ prefix: "/provider" })
     detail: { summary: "Listar planos", tags: ["Painel"] },
   })
 
+  .get("/plan-features", () => ({
+    data: PLAN_FEATURE_KEYS.map(key => ({ key, ...PLAN_FEATURES[key] })),
+  }), { detail: { summary: "Funcionalidades que um plano pode incluir", tags: ["Painel"] } })
+
   .post("/plans", async ({ body }: any) => {
-    const { name, price, maxUsers, monthlyOnlineIdentifiers, offlineBudgetPerMachine } = body;
+    // Plano novo: começa só com o básico, a não ser que se escolham funcionalidades.
     const [created] = await db.insert(plans).values({
-      name, price, maxUsers, monthlyOnlineIdentifiers, offlineBudgetPerMachine,
+      features: [],
+      ...planValues(body),
       isFree: false,
       active: true,
     }).returning();
@@ -94,14 +114,15 @@ export const providerModule = new (Elysia as any)({ prefix: "/provider" })
       set.status = 404;
       return { error: { code: "NOT_FOUND", message: "Plano não encontrado." } };
     }
-    // Free é imutável: nem campos nem active=false.
-    if (plan.isFree) {
+    // O plano gratuito (o básico) pode ser ajustado, mas continua gratuito e activo: é para ele
+    // que vão as organizações novas e as que deixam de pagar.
+    const { active } = body;
+    if (plan.isFree && (active === false || body.price !== 0)) {
       set.status = 403;
-      return { error: { code: "FREE_PLAN_IMMUTABLE", message: "O plano free não pode ser alterado." } };
+      return { error: { code: "FREE_PLAN_IMMUTABLE", message: "O plano gratuito tem de continuar activo e com preço 0." } };
     }
-    const { name, price, maxUsers, monthlyOnlineIdentifiers, offlineBudgetPerMachine, active } = body;
     const [updated] = await db.update(plans).set({
-      name, price, maxUsers, monthlyOnlineIdentifiers, offlineBudgetPerMachine,
+      ...planValues(body),
       ...(active === undefined ? {} : { active }),
     }).where(eq(plans.id, params.id)).returning();
     return updated;

@@ -4,7 +4,7 @@ import { IS_WEB } from "../../shared/platform";
 import { Outlet, NavLink, useNavigate, useLocation } from "react-router-dom";
 import { useAuthStore } from "../stores/authStore";
 import { useAppConfigStore } from "../stores/configStore";
-import { LayoutDashboard, FileText, Fingerprint, CheckSquare, Users, UserPlus, Cog, History, Scan, CloudOff, Search, Menu, LogOut, User, Shield, RefreshCw, Loader2, CheckCircle2, AlertCircle, Sparkles, ShieldCheck, MessageSquareText, X, MoreHorizontal } from "lucide-react";
+import { LayoutDashboard, FileText, Fingerprint, CheckSquare, Users, UserPlus, Cog, History, Scan, CloudOff, Search, Menu, LogOut, User, Shield, RefreshCw, Loader2, CheckCircle2, AlertCircle, Sparkles, ShieldCheck, MessageSquareText, X, MoreHorizontal, Lock } from "lucide-react";
 import OfflineQueuePanel, { OfflineQueueBadge } from "./OfflineQueuePanel";
 import WriteQueuePanel, { WriteQueueBadge } from "./WriteQueuePanel";
 import NotificationBell from "./NotificationBell";
@@ -21,8 +21,9 @@ import { refreshTrust } from "../../infrastructure/qr/qrTrust";
 import { startOcrSweeper } from "../../infrastructure/ocr/ocrSweeper";
 import { useSyncStatus, syncStatusLabel } from "../hooks/useSyncStatus";
 import { useQueueStore } from "../stores/queueStore";
+import { planHas, usePlanStore, type PlanFeature } from "../stores/planStore";
 
-type NavItem = { to: string; label: string; icon: typeof LayoutDashboard; roles?: string[]; desktopOnly?: boolean };
+type NavItem = { to: string; label: string; icon: typeof LayoutDashboard; roles?: string[]; desktopOnly?: boolean; feature?: PlanFeature };
 // Menu em dois grupos: o trabalho de todos os dias primeiro, a gestão da organização depois.
 const navGroups: { label: string | null; items: NavItem[] }[] = [
   { label: null, items: [
@@ -31,14 +32,14 @@ const navGroups: { label: string | null; items: NavItem[] }[] = [
     { to: "/documentos", label: "Documentos", icon: FileText },
     { to: "/digitalizar", label: "Digitalizar", icon: Scan, desktopOnly: true },
     { to: "/verificar", label: "Verificar QR", icon: ShieldCheck },
-    { to: "/assistente", label: "Assistente", icon: MessageSquareText },
+    { to: "/assistente", label: "Assistente", icon: MessageSquareText, feature: "assistant" },
     { to: "/aprovacoes", label: "Aprovações", icon: CheckSquare, roles: ["ORG_ADMIN", "SECTOR_SUPERVISOR"] },
   ] },
   { label: "Administração", items: [
     { to: "/sectores", label: "Setores", icon: Users, roles: ["ORG_ADMIN"] },
     { to: "/utilizadores", label: "Utilizadores", icon: UserPlus, roles: ["ORG_ADMIN", "SECTOR_SUPERVISOR"] },
     { to: "/roles", label: "Permissões", icon: Shield, roles: ["ORG_ADMIN"] },
-    { to: "/auditoria", label: "Auditoria", icon: History, roles: ["ORG_ADMIN"] },
+    { to: "/auditoria", label: "Auditoria", icon: History, roles: ["ORG_ADMIN"], feature: "audit" },
   ] },
   { label: null, items: [
     { to: "/configuracoes", label: "Configurações", icon: Cog },
@@ -116,6 +117,14 @@ export default function Layout() {
   const palettePages = visibleGroups.flatMap(g => g.items).map(({ to, label, icon }) => ({ to, label, icon }));
   // Chaves e revogados dos QR guardados para verificar sem rede (Verificar QR).
   useEffect(() => { void refreshTrust(); }, []);
+  // O que o plano inclui: tranca no menu e nos ecrãs o que fica de fora. Revê de 10 em 10 min.
+  const planFeatures = usePlanStore(s => s.features);
+  useEffect(() => {
+    const { load, reset } = usePlanStore.getState();
+    void load();
+    const t = setInterval(() => { void load(); }, 10 * 60_000);
+    return () => { clearInterval(t); reset(); };
+  }, []);
   // OCR em segundo plano dos digitalizados sem texto (pára ao sair da sessão).
   useEffect(() => startOcrSweeper(), []);
   // Novidades: abre sozinha na primeira vez depois de uma atualização (shared/whatsNew.ts).
@@ -150,9 +159,10 @@ export default function Layout() {
             <div key={gi} className={gi > 0 ? "mt-3 border-t border-docid-border pt-3" : ""}>
               {group.label && !sidebarCollapsed && <p className="px-3 pb-1.5 text-xs font-medium text-docid-muted">{group.label}</p>}
               <div className="space-y-0.5">
-                {group.items.map(({ to, label, icon: Icon }) => (
+                {group.items.map(({ to, label, icon: Icon, feature }) => (
                   <NavLink key={to} to={to} end={to === "/"} title={sidebarCollapsed ? label : undefined} className={({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors max-lg:py-2.5 ${sidebarCollapsed ? "justify-center" : ""} ${isActive ? "bg-docid-primary text-white" : "text-docid-muted hover:bg-docid-surface-high hover:text-docid-text"}`}>
                     <Icon className="h-4 w-4 shrink-0" /><span className={sidebarCollapsed ? "sr-only" : ""}>{label}</span>
+                    {feature && !planHas(planFeatures, feature) && !sidebarCollapsed && <Lock className="ml-auto h-3 w-3 opacity-60" aria-label="Fora do plano" />}
                   </NavLink>
                 ))}
               </div>

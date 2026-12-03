@@ -1,5 +1,6 @@
 import { db, queryClient } from "./index";
 import { categories, roles, rolePermissions, plans } from "./schema";
+import { PLAN_FEATURE_KEYS } from "../lib/plan-features";
 import { eq, and, isNull } from "drizzle-orm";
 
 const CATEGORIES: Array<{ id: string; name: string; group: string; prefix: string; defaultVisibility: "public" | "sector_only" }> = [
@@ -90,6 +91,8 @@ async function seed() {
     await db.insert(plans).values({
       name: "Free", price: 0, maxUsers: 1, monthlyOnlineIdentifiers: 10,
       offlineBudgetPerMachine: 10, isFree: true, active: true,
+      // Como a migração 0052 deixou os planos existentes; a provedora ajusta-o no painel.
+      features: [...PLAN_FEATURE_KEYS],
     });
   }
 

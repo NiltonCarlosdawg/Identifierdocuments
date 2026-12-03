@@ -1,3 +1,4 @@
+import { requireFeature } from "../middleware/plan";
 import Elysia from "elysia";
 import { Type as t } from "@sinclair/typebox";
 import { requireAuth } from "../middleware/auth";
@@ -9,6 +10,7 @@ import { ask, summarizeDocument } from "../services/assistant.service";
 /** Assistente: perguntas sobre os documentos que a pessoa pode abrir (services/assistant.service.ts). */
 export const assistantModule = new (Elysia as any)({ prefix: "/assistant" })
   .use(requireAuth())
+  .use(requireFeature("assistant"))
   .post("/ask", async ({ auth, body, set, clientIp, tenantId }) => {
     if (!(await checkRateLimit(`assistant:${auth!.userId}`, 10, 60_000))) {
       set.status = 429;

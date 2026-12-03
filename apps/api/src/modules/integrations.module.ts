@@ -1,3 +1,4 @@
+import { requireFeature } from "../middleware/plan";
 import Elysia from "elysia";
 import { Type as t } from "@sinclair/typebox";
 import { eq } from "drizzle-orm";
@@ -57,6 +58,7 @@ const pgUnique = (e: any) => e?.code === "23505" || e?.cause?.code === "23505";
  * Guia: docs/integracoes.md.
  */
 export const integrationsApiModule = new (Elysia as any)({ prefix: "/integrations/v1" })
+  .use(requireFeature("integrations"))
   .get("/", async (ctx: any) => {
     const { auth, set, tenantId } = ctx;
     if (!auth?.apiKey) return err(set, 401, "UNAUTHORIZED", "Chave de API em falta, inválida ou revogada. Envie-a em Authorization: Bearer did_…");
@@ -112,6 +114,7 @@ export const integrationsApiModule = new (Elysia as any)({ prefix: "/integration
 /** Gestão das chaves (sessão normal da app; só o administrador da organização). */
 export const integrationKeysModule = new (Elysia as any)({ prefix: "/integrations/keys" })
   .use(requireAuth())
+  .use(requireFeature("integrations"))
   .onBeforeHandle(async (ctx: any) => {
     if (!isTenantAdmin(await getFreshRoles(ctx.auth.userId, ctx.auth.tenantId))) {
       return err(ctx.set, 403, "FORBIDDEN", "Só o administrador da organização gere as chaves de API.");
@@ -160,6 +163,7 @@ export const integrationHooksModule = new (Elysia as any)({ prefix: "/integratio
 /** Configuração da ligação (administrador da organização). */
 export const integrationSuaFaturaModule = new (Elysia as any)({ prefix: "/integrations/suafatura" })
   .use(requireAuth())
+  .use(requireFeature("integrations"))
   .onBeforeHandle(async (ctx: any) => {
     if (!isTenantAdmin(await getFreshRoles(ctx.auth.userId, ctx.auth.tenantId))) {
       return err(ctx.set, 403, "FORBIDDEN", "Só o administrador da organização gere as integrações.");
@@ -209,6 +213,7 @@ export const integrationSuaFaturaModule = new (Elysia as any)({ prefix: "/integr
  */
 export const integrationImportModule = new (Elysia as any)({ prefix: "/integrations/import" })
   .use(requireAuth())
+  .use(requireFeature("integrations"))
   .post("/", async ({ auth, body, set, clientIp, tenantId }: any) => {
     if (!(await checkRateLimit(`import:${auth.userId}`, 120, 60_000))) return err(set, 429, "RATE_LIMITED", "Demasiados ficheiros num minuto. Os restantes seguem a seguir.");
     try {

@@ -42,3 +42,18 @@ section { display: grid; gap: 12px; }
 .kpi.state-unknown strong { color: #fbbf24; }
 h3 { font-size: 14px; margin: 8px 0 0; color: #c9d1d9; }
 .log { max-height: 360px; overflow: auto; background: #010409; border: 1px solid #30363d; border-radius: 8px; padding: 12px; font-size: 11px; line-height: 1.5; white-space: pre-wrap; word-break: break-all; margin: 0; }
+
+/* Construtor de planos */
+.plan-builder { display: grid; gap: 10px; }
+.plan-builder h3 { margin: 0; }
+.plan-builder h4 { margin: 6px 0 0; font-size: 13px; color: #c9d1d9; }
+.plan-builder .form-grid { margin-bottom: 0; align-items: end; }
+.feature-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; }
+.feature { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid #30363d; border-radius: 8px; cursor: pointer; font-size: 13px; color: #e8eaf0; }
+.feature:has(input:checked) { border-color: #2563eb; background: #0d1a33; }
+.feature input { margin-top: 3px; }
+.feature small { margin: 2px 0 0; }
+button.secondary { background: #21262d; border: 1px solid #30363d; }
+.table-scroll { overflow-x: auto; }
+td.check { text-align: center; }
+tr.muted td { color: #6e7681; }

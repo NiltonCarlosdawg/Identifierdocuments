@@ -3,6 +3,7 @@ import { db } from "../db";
 import { withTenant } from "../db/withTenant";
 import { identifiers, organizations, plans, users } from "../db/schema";
 import { and, eq, gte, sql } from "drizzle-orm";
+import { PLAN_FEATURE_LOCKED, type PlanFeature } from "../lib/plan-features";
 import { computeLicenseState, type LicenseState } from "./license.service";
 
 /**
@@ -89,7 +90,12 @@ export async function checkUserLimit(tenantId: string, executor?: DB): Promise<L
   });
 }
 
-export async function checkIdentifierQuota(tenantId: string, executor?: DB, isAdmin = false): Promise<LimitError | null> {
+/**
+ * Teto mensal de identificadores digitais: o da organização e, quando o plano o define e é
+ * indicado `userId`, o de cada utilizador (só na geração manual; as integrações e a fila
+ * offline contam apenas para o teto da organização).
+ */
+export async function checkIdentifierQuota(tenantId: string, executor?: DB, isAdmin = false, userId?: string): Promise<LimitError | null> {
   return inTenant(tenantId, executor, async (t) => {
     const { plan, status } = await getSubscriptionContext(tenantId, t);
     // Admin pode continuar em tenant expirado; só o teto mensal se aplica.
@@ -101,13 +107,37 @@ export async function checkIdentifierQuota(tenantId: string, executor?: DB, isAd
         eq(identifiers.origin, "digital"),
         gte(identifiers.createdAt, sql`date_trunc('month', now())`),
       ));
-    return row.n >= plan.monthlyOnlineIdentifiers
-      ? {
+    if (row.n >= plan.monthlyOnlineIdentifiers) {
+      return {
         code: "IDENTIFIER_QUOTA_EXCEEDED",
         message: "O limite mensal de identificadores do seu plano foi atingido. Actualize o plano para continuar.",
+      };
+    }
+    const perUser = plan.monthlyIdentifiersPerUser;
+    if (userId && perUser != null) {
+      const [mine] = await t.select({ n: sql<number>`count(*)::int` })
+        .from(identifiers)
+        .where(and(
+          eq(identifiers.tenantId, tenantId),
+          eq(identifiers.createdBy, userId),
+          eq(identifiers.origin, "digital"),
+          gte(identifiers.createdAt, sql`date_trunc('month', now())`),
+        ));
+      if (mine.n >= perUser) {
+        return {
+          code: "IDENTIFIER_USER_QUOTA_EXCEEDED",
+          message: `Já gerou os ${perUser} identificadores que o plano permite a cada utilizador este mês. Actualize o plano para continuar.`,
+        };
       }
-      : null;
+    }
+    return null;
   });
+}
+
+/** null se o plano da organização inclui a funcionalidade; senão, o erro a devolver (403). */
+export async function checkPlanFeature(tenantId: string, feature: PlanFeature, executor?: DB): Promise<LimitError | null> {
+  const { plan } = await getSubscriptionContext(tenantId, executor);
+  return (plan.features ?? []).includes(feature) ? null : PLAN_FEATURE_LOCKED(feature);
 }
 
 export async function getTenantContactEmail(tenantId: string, executor?: DB): Promise<string | null> {

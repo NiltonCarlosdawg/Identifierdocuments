@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Zap } from "lucide-react";
 import { loadRules, saveRule, type FolderImportRule } from "../../shared/folderImport";
+import { usePlanFeature } from "../stores/planStore";
+import { PlanLockedNotice } from "./PlanGate";
 
 interface Category { id: string; name: string }
 
@@ -8,6 +10,7 @@ interface Category { id: string; name: string }
 export default function FolderImportRuleEditor({ folder, categories }: { folder: string; categories: Category[] }) {
   const [rule, setRule] = useState<FolderImportRule | null>(() => loadRules()[folder] ?? null);
   const [open, setOpen] = useState(false);
+  const inPlan = usePlanFeature("integrations");
   const [draft, setDraft] = useState<FolderImportRule>({ categoryId: rule?.categoryId ?? "FAT", system: rule?.system ?? "Primavera" });
 
   useEffect(() => {
@@ -17,6 +20,12 @@ export default function FolderImportRuleEditor({ folder, categories }: { folder:
   }, [folder]);
 
   const catName = (id: string) => categories.find(c => c.id === id)?.name ?? id;
+
+  if (!inPlan) {
+    return rule
+      ? <p className="text-xs text-docid-muted" data-testid="folder-import-paused">Importação automática em pausa: as integrações não estão incluídas no plano da organização.</p>
+      : <PlanLockedNotice feature="integrations" compact />;
+  }
 
   if (!open) {
     return (

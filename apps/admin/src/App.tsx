@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { api, clearToken, friendlyError, getPlatformToken, getToken, setPlatformToken, setToken, type License, type Order, type Plan, type PlatformLicense, type PlatformLicensePatch, type ServiceStatus, type Tenant } from "./api";
+import { api, clearToken, friendlyError, getPlatformToken, getToken, setPlatformToken, setToken, type License, type Order, type Plan, type PlanDraft, type PlatformLicense, type PlatformLicensePatch, type ServiceStatus, type Tenant } from "./api";
 
 type Tab = "orders" | "plans" | "tenants" | "licenses" | "platform";
 
@@ -85,36 +85,121 @@ function Orders() {
   );
 }
 
+const EMPTY_PLAN: PlanDraft = {
+  name: "", price: 0, maxUsers: 5, monthlyOnlineIdentifiers: 100, monthlyIdentifiersPerUser: null,
+  offlineBudgetPerMachine: 100, features: [],
+};
+const kz = (n: number) => n === 0 ? "Gratuito" : `${n.toLocaleString("pt-PT")} Kz`;
+
+/**
+ * Construtor de planos: limites e funcionalidades de cada plano. O básico (identificadores,
+ * documentos, QR, pesquisa, aprovações, pastas vigiadas) está em todos; as funcionalidades
+ * marcadas aqui somam-se a ele. As mudanças valem logo para as organizações nesse plano.
+ */
 function Plans() {
   const { data, error, refresh } = useLoad(api.plans, []);
-  const [form, setForm] = useState({ name: "", price: 0, maxUsers: 5, monthlyOnlineIdentifiers: 100, offlineBudgetPerMachine: 100 });
-  const [editing, setEditing] = useState<string | null>(null);
+  const catalog = useLoad(api.planFeatures, []);
+  const features = catalog.data?.data ?? [];
+  const [form, setForm] = useState<PlanDraft>(EMPTY_PLAN);
+  const [editing, setEditing] = useState<Plan | null>(null);
+  const [busy, setBusy] = useState(false);
+  const plansSorted = [...(data?.plans || [])].sort((a, b) => Number(b.isFree) - Number(a.isFree) || a.price - b.price);
+  const num = (k: keyof PlanDraft) => (e: { target: { value: string } }) => setForm(f => ({ ...f, [k]: Number(e.target.value) }));
+  const toggle = (key: string) => setForm(f => ({ ...f, features: f.features.includes(key) ? f.features.filter(k => k !== key) : [...f.features, key] }));
+  const reset = () => { setForm(EMPTY_PLAN); setEditing(null); };
+  const edit = (p: Plan) => {
+    setEditing(p);
+    setForm({
+      name: p.name, price: p.price, maxUsers: p.maxUsers, monthlyOnlineIdentifiers: p.monthlyOnlineIdentifiers,
+      monthlyIdentifiersPerUser: p.monthlyIdentifiersPerUser, offlineBudgetPerMachine: p.offlineBudgetPerMachine,
+      features: p.features ?? [],
+    });
+  };
   const save = async () => {
+    setBusy(true);
     try {
-      await api.savePlan({ ...form, id: editing || undefined });
-      setForm({ name: "", price: 0, maxUsers: 5, monthlyOnlineIdentifiers: 100, offlineBudgetPerMachine: 100 });
-      setEditing(null); refresh();
+      await api.savePlan({ ...form, id: editing?.id });
+      reset(); refresh();
+    } catch (e) { alert(friendlyError(e)); } finally { setBusy(false); }
+  };
+  const setActive = async (p: Plan, active: boolean) => {
+    try {
+      await api.savePlan({
+        id: p.id, name: p.name, price: p.price, maxUsers: p.maxUsers, monthlyOnlineIdentifiers: p.monthlyOnlineIdentifiers,
+        monthlyIdentifiersPerUser: p.monthlyIdentifiersPerUser, offlineBudgetPerMachine: p.offlineBudgetPerMachine,
+        features: p.features ?? [], active,
+      });
+      refresh();
     } catch (e) { alert(friendlyError(e)); }
   };
+
   return (
     <section data-testid="plans-panel">
       <h2>Planos</h2>
-      {error && <p className="error">{error}</p>}
-      <div className="card form-grid">
-        <label>Nome<input data-testid="plan-name" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} /></label>
-        <label>Preço (Kz)<input data-testid="plan-price" type="number" value={form.price} onChange={e => setForm(f => ({ ...f, price: Number(e.target.value) }))} /></label>
-        <label>Utilizadores<input data-testid="plan-users" type="number" value={form.maxUsers} onChange={e => setForm(f => ({ ...f, maxUsers: Number(e.target.value) }))} /></label>
-        <label>Identificadores/mês<input type="number" value={form.monthlyOnlineIdentifiers} onChange={e => setForm(f => ({ ...f, monthlyOnlineIdentifiers: Number(e.target.value) }))} /></label>
-        <label>Offline por máquina<input type="number" value={form.offlineBudgetPerMachine} onChange={e => setForm(f => ({ ...f, offlineBudgetPerMachine: Number(e.target.value) }))} /></label>
-        <button data-testid="plan-save" onClick={save} disabled={!form.name}>{editing ? "Guardar" : "Criar plano"}</button>
+      <p className="hint">
+        Todos os planos incluem o básico: identificadores, documentos, QR, pesquisa, aprovações e pastas vigiadas.
+        Cada plano soma as funcionalidades que marcar e tem os seus limites. As alterações valem logo para as organizações nesse plano.
+      </p>
+      {(error || catalog.error) && <p className="error">{error || catalog.error}</p>}
+
+      <div className="card plan-builder" data-testid="plan-builder">
+        <h3>{editing ? `Editar ${editing.name}` : "Novo plano"}{editing?.isFree && <span className="badge">plano gratuito</span>}</h3>
+        <div className="form-grid">
+          <label>Nome<input data-testid="plan-name" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} /></label>
+          <label>Preço (Kz){editing?.isFree
+            ? <input value={0} disabled title="O plano gratuito continua com preço 0." />
+            : <input data-testid="plan-price" type="number" min={0} value={form.price} onChange={num("price")} />}</label>
+        </div>
+        <h4>Limites</h4>
+        <div className="form-grid">
+          <label>Utilizadores<input data-testid="plan-users" type="number" min={1} value={form.maxUsers} onChange={num("maxUsers")} /></label>
+          <label>Identificadores por mês (organização)<input data-testid="plan-ids-month" type="number" min={1} value={form.monthlyOnlineIdentifiers} onChange={num("monthlyOnlineIdentifiers")} /></label>
+          <label>Identificadores por mês, por utilizador
+            <input data-testid="plan-ids-user" type="number" min={1} placeholder="Sem limite"
+              value={form.monthlyIdentifiersPerUser ?? ""}
+              onChange={e => setForm(f => ({ ...f, monthlyIdentifiersPerUser: e.target.value === "" ? null : Number(e.target.value) }))} />
+          </label>
+          <label>Números offline por máquina<input type="number" min={1} value={form.offlineBudgetPerMachine} onChange={num("offlineBudgetPerMachine")} /></label>
+        </div>
+        <h4>Funcionalidades extra</h4>
+        <div className="feature-list">
+          {features.map(f => (
+            <label key={f.key} className="feature">
+              <input type="checkbox" data-testid={`plan-feature-${f.key}`} checked={form.features.includes(f.key)} onChange={() => toggle(f.key)} />
+              <span><strong>{f.name}</strong><small>{f.description}</small></span>
+            </label>
+          ))}
+        </div>
+        <div className="row-actions">
+          <button data-testid="plan-save" onClick={save} disabled={!form.name.trim() || busy}>{editing ? "Guardar" : "Criar plano"}</button>
+          {editing && <button className="secondary" onClick={reset}>Cancelar</button>}
+        </div>
       </div>
-      <table><thead><tr><th>Plano</th><th>Preço</th><th>Utilizadores</th><th>Activo</th><th></th></tr></thead>
-        <tbody>{(data?.plans || []).map((p: Plan) => (
-          <tr key={p.id} data-testid="plan-row">
-            <td>{p.name}</td><td>{p.price}</td><td>{p.maxUsers}</td><td>{p.active ? "sim" : "não"}</td>
-            <td>{!p.isFree && <button onClick={() => { setEditing(p.id); setForm({ name: p.name, price: p.price, maxUsers: p.maxUsers, monthlyOnlineIdentifiers: p.monthlyOnlineIdentifiers, offlineBudgetPerMachine: p.offlineBudgetPerMachine }); }}>Editar</button>}</td>
-          </tr>
-        ))}</tbody></table>
+
+      <div className="table-scroll">
+        <table data-testid="plans-matrix">
+          <thead><tr>
+            <th>Plano</th><th>Preço</th><th>Utilizadores</th><th>Ident./mês</th><th>Por utilizador</th>
+            {features.map(f => <th key={f.key}>{f.name}</th>)}
+            <th>Estado</th><th></th>
+          </tr></thead>
+          <tbody>{plansSorted.map(p => (
+            <tr key={p.id} data-testid="plan-row" className={p.active ? "" : "muted"}>
+              <td>{p.name}{p.isFree && <span className="badge">gratuito</span>}</td>
+              <td>{kz(p.price)}</td>
+              <td>{p.maxUsers}</td>
+              <td>{p.monthlyOnlineIdentifiers}</td>
+              <td>{p.monthlyIdentifiersPerUser ?? "—"}</td>
+              {features.map(f => <td key={f.key} className="check">{(p.features ?? []).includes(f.key) ? "✓" : "—"}</td>)}
+              <td>{p.active ? "Activo" : "Inactivo"}</td>
+              <td className="row-actions">
+                <button onClick={() => edit(p)}>Editar</button>
+                {!p.isFree && <button className="secondary" onClick={() => setActive(p, !p.active)}>{p.active ? "Desactivar" : "Activar"}</button>}
+              </td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
     </section>
   );
 }
