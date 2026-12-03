@@ -33,6 +33,22 @@ function failure(set: any, e: unknown) {
   return err(set, 400, "INTEGRATION_ERROR", safeError(e as any));
 }
 
+const ARCHIVE_BODY = t.Object({
+      file: t.Any(),
+      categoryId: t.String({ minLength: 1, maxLength: 40 }),
+      externalSystem: t.Optional(t.String({ maxLength: 60 })),
+      externalRef: t.Optional(t.String({ maxLength: 200 })),
+      issuedTo: t.Optional(t.String({ maxLength: 200 })),
+      description: t.Optional(t.String({ maxLength: 1000 })),
+      counterparty: t.Optional(t.String({ maxLength: 300 })),
+      counterpartyNif: t.Optional(t.String({ maxLength: 40 })),
+      amount: t.Optional(t.String({ maxLength: 40 })),
+      currency: t.Optional(t.String({ maxLength: 3 })),
+      validUntil: t.Optional(t.String({ maxLength: 10 })),
+      sectorId: t.Optional(t.String({ maxLength: 40 })),
+      visibility: t.Optional(t.Union([t.Literal("public"), t.Literal("sector_only")])),
+    });
+
 const pgUnique = (e: any) => e?.code === "23505" || e?.cause?.code === "23505";
 
 /**
@@ -70,21 +86,7 @@ export const integrationsApiModule = new (Elysia as any)({ prefix: "/integration
       return failure(set, e);
     }
   }, {
-    body: t.Object({
-      file: t.Any(),
-      categoryId: t.String({ minLength: 1, maxLength: 40 }),
-      externalSystem: t.Optional(t.String({ maxLength: 60 })),
-      externalRef: t.Optional(t.String({ maxLength: 200 })),
-      issuedTo: t.Optional(t.String({ maxLength: 200 })),
-      description: t.Optional(t.String({ maxLength: 1000 })),
-      counterparty: t.Optional(t.String({ maxLength: 300 })),
-      counterpartyNif: t.Optional(t.String({ maxLength: 40 })),
-      amount: t.Optional(t.String({ maxLength: 40 })),
-      currency: t.Optional(t.String({ maxLength: 3 })),
-      validUntil: t.Optional(t.String({ maxLength: 10 })),
-      sectorId: t.Optional(t.String({ maxLength: 40 })),
-      visibility: t.Optional(t.Union([t.Literal("public"), t.Literal("sector_only")])),
-    }),
+    body: ARCHIVE_BODY,
     detail: { summary: "Arquivar um documento (gera o identificador)", tags: ["Integração"] },
   })
 
@@ -199,3 +201,25 @@ export const integrationSuaFaturaModule = new (Elysia as any)({ prefix: "/integr
       return err(set, 400, "INTEGRATION_ERROR", safeError(e as any));
     }
   });
+
+/**
+ * Importação a partir do computador (pastas vigiadas com importação automática: Primavera e
+ * outros programas que só gravam PDFs numa pasta). Sessão normal da app; o documento fica no
+ * sector de quem está a usar o computador. Mesmas regras e sem duplicados, como a API v1.
+ */
+export const integrationImportModule = new (Elysia as any)({ prefix: "/integrations/import" })
+  .use(requireAuth())
+  .post("/", async ({ auth, body, set, clientIp, tenantId }: any) => {
+    if (!(await checkRateLimit(`import:${auth.userId}`, 120, 60_000))) return err(set, 429, "RATE_LIMITED", "Demasiados ficheiros num minuto. Os restantes seguem a seguir.");
+    try {
+      const result = await withTenant(tenantId, (tx) => archiveDocument(tx, auth, { ...body, file: body.file }, clientIp));
+      set.status = result.duplicate ? 200 : 201;
+      return { data: result.document, duplicate: result.duplicate };
+    } catch (e: any) {
+      if (pgUnique(e) && body.externalRef) {
+        const existing = await withTenant(tenantId, (tx) => findByExternalRef(tx, auth, normalizeSystem(body.externalSystem), String(body.externalRef).trim().replace(/\s+/g, " "), clientIp));
+        if (existing) { set.status = 200; return { data: existing, duplicate: true }; }
+      }
+      return failure(set, e);
+    }
+  }, { body: ARCHIVE_BODY, detail: { summary: "Importar um ficheiro de uma pasta vigiada", tags: ["Integração"] } });
