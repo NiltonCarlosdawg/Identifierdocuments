@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import PlanGate from "./components/PlanGate";
 import { KEY_LOGOUT_REASON, offlineSessionStatus } from "../shared/session/offlineGuard";
 import { IS_WEB } from "../shared/platform";
 import { Routes, Route, Navigate } from "react-router-dom";
@@ -128,10 +129,10 @@ export default function App() {
           <Route path="utilizadores" element={<RoleProtectedRoute roles={["ORG_ADMIN", "SECTOR_SUPERVISOR"]}><Users /></RoleProtectedRoute>} />
           <Route path="utilizadores/:id" element={<RoleProtectedRoute roles={["ORG_ADMIN", "SECTOR_SUPERVISOR"]}><UserProfile /></RoleProtectedRoute>} />
           <Route path="roles" element={<RoleProtectedRoute roles={["ORG_ADMIN"]}><Roles /></RoleProtectedRoute>} />
-          <Route path="auditoria" element={<RoleProtectedRoute roles={["ORG_ADMIN"]}><Audit /></RoleProtectedRoute>} />
+          <Route path="auditoria" element={<RoleProtectedRoute roles={["ORG_ADMIN"]}><PlanGate feature="audit"><Audit /></PlanGate></RoleProtectedRoute>} />
           <Route path="digitalizar" element={IS_WEB ? <Navigate to="/" replace /> : <Scanner />} />
           <Route path="verificar" element={<VerifyQr />} />
-          <Route path="assistente" element={<Assistant />} />
+          <Route path="assistente" element={<PlanGate feature="assistant"><Assistant /></PlanGate>} />
           <Route path="configuracoes" element={<Settings />} />
           <Route path="perfil" element={<Profile />} />
         </Route>

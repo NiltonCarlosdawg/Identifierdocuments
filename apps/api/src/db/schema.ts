@@ -8,6 +8,10 @@ export const plans = pgTable("plans", {
   maxUsers: integer("max_users").notNull(),
   monthlyOnlineIdentifiers: integer("monthly_online_identifiers").notNull(),
   offlineBudgetPerMachine: integer("offline_budget_per_machine").notNull(),
+  /** Funcionalidades incluídas (0052, lib/plan-features.ts). */
+  features: text("features").array().notNull().default([]),
+  /** Identificadores por utilizador e por mês (0052); null = só conta o limite da organização. */
+  monthlyIdentifiersPerUser: integer("monthly_identifiers_per_user"),
   isFree: boolean("is_free").notNull().default(false),
   active: boolean("active").notNull().default(true),
   createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -221,6 +225,7 @@ export const identifiers = pgTable("identifiers", {
   index("identifiers_tenant_idx").on(t.tenantId),
   index("identifiers_status_idx").on(t.status),
   index("identifiers_created_idx").on(t.createdAt),
+  index("identifiers_creator_month_idx").on(t.tenantId, t.createdBy, t.createdAt),
   uniqueIndex("identifiers_tenant_identifier_idx").on(t.tenantId, t.identifier),
 ] }) );
 

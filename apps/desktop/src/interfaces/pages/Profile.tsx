@@ -1,4 +1,5 @@
 import { useState } from "react";
+import PlanGate from "../components/PlanGate";
 import { MyDevices, TwoFactorSettings } from "../components/AccountSecurity";
 import { useAuthStore } from "../stores/authStore";
 import { useAppConfigStore } from "../stores/configStore";
@@ -120,7 +121,7 @@ export default function Profile() {
         </form>
       </div>
 
-      <WhatsAppSettings />
+      <PlanGate feature="whatsapp" compact><WhatsAppSettings /></PlanGate>
 
       <TwoFactorSettings />
 

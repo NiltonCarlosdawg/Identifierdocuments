@@ -1,6 +1,6 @@
 -- Planos pagos para os testes E2E (iguais aos de produção a 27/11/2026). Idempotente.
-INSERT INTO plans (name, price, max_users, monthly_online_identifiers, offline_budget_per_machine, is_free, active)
-SELECT v.name, v.price, v.max_users, v.ids, v.offline, false, true
+INSERT INTO plans (name, price, max_users, monthly_online_identifiers, offline_budget_per_machine, is_free, active, features)
+SELECT v.name, v.price, v.max_users, v.ids, v.offline, false, true, ARRAY['assistant','integrations','whatsapp','audit']
 FROM (VALUES
   ('Essencial', 15000, 3, 100, 50),
   ('Profissional', 49990, 10, 500, 100),

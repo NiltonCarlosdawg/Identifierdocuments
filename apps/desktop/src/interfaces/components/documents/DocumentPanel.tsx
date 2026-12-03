@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { usePlanFeature } from "../../stores/planStore";
 import { api, sync } from "../../../infrastructure/di/container";
 import { StatusChip } from "../docid-ui";
 import { mapError, friendlyStatus, friendlyMime } from "../../../shared/errors/mapError";
@@ -42,6 +43,7 @@ export default function DocumentPanel({ row, onClose, onChanged, onOpen }: Props
   const [offline, setOffline] = useState<boolean | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const summary = useDocumentSummary(row.id);
+  const assistantInPlan = usePlanFeature("assistant");
   const [showShare, setShowShare] = useState(false);
   const [showRequestAccess, setShowRequestAccess] = useState(false);
   const [sharesKey, setSharesKey] = useState(0);
@@ -205,7 +207,7 @@ export default function DocumentPanel({ row, onClose, onChanged, onOpen }: Props
             </button>
           )}
           <button onClick={() => setShowShare(true)} className="docid-button-secondary" data-testid="document-share"><Share2 className="h-4 w-4" /> Partilhar</button>
-          {!needsAccess && <button onClick={() => void summary.run()} disabled={summary.busy} className="docid-button-secondary" data-testid="document-summarize" title="Resumo pela IA a partir do texto do documento"><Sparkles className="h-4 w-4" /> Resumir</button>}
+          {!needsAccess && assistantInPlan && <button onClick={() => void summary.run()} disabled={summary.busy} className="docid-button-secondary" data-testid="document-summarize" title="Resumo pela IA a partir do texto do documento"><Sparkles className="h-4 w-4" /> Resumir</button>}
           <div className="relative ml-auto" ref={menuRef}>
             <button onClick={() => setMenuOpen(o => !o)} aria-haspopup="menu" aria-expanded={menuOpen} className="docid-button-secondary px-2.5" title="Mais ações" data-testid="document-more">
               <MoreHorizontal className="h-4 w-4" />

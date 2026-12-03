@@ -172,6 +172,14 @@ export const tenantsModule = new (Elysia as any)({ prefix: "/tenants" })
           status,
           planName: plan.name,
           price: plan.price,
+          isFree: plan.isFree,
+          /** Funcionalidades do plano: a app esconde ou tranca o que não está incluído. */
+          features: plan.features ?? [],
+          limits: {
+            maxUsers: org.licenseMaxUsers ?? plan.maxUsers,
+            monthlyIdentifiers: plan.monthlyOnlineIdentifiers,
+            monthlyIdentifiersPerUser: plan.monthlyIdentifiersPerUser,
+          },
           expiresAt: org.licenseValidUntil?.toISOString() ?? null,
         },
       },

@@ -9,7 +9,7 @@ import { amountText, normalizeFields, type FieldsError } from "./identifier-fiel
 import { generateIdentifier } from "./identifier.service";
 import { categoryAvailable, orgIndustries } from "./industry.service";
 import { getOrIssueQr } from "./qr-issue.service";
-import { checkIdentifierQuota } from "./subscription.service";
+import { checkIdentifierQuota, checkPlanFeature } from "./subscription.service";
 
 /**
  * API de integração: um faturador ou ERP envia o PDF de um documento com alguns dados e o DocID
@@ -140,6 +140,9 @@ export async function archiveDocument(tx: DB, auth: AuthPayload, input: ArchiveI
   if (!input.file || typeof (input.file as any).arrayBuffer !== "function" || input.file.size === 0) {
     throw new IntegrationError("VALIDATION_ERROR", "Envie o ficheiro do documento no campo \"file\".", 422);
   }
+  // Também cobre o webhook do SuaFatura, que não passa pelos guards das rotas.
+  const locked = await checkPlanFeature(auth.tenantId, "integrations", tx);
+  if (locked) throw new IntegrationError(locked.code, locked.message, 403);
   const system = normalizeSystem(input.externalSystem);
   const ref = normalizeRef(input.externalRef);
 

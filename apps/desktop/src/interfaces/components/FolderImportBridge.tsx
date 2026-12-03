@@ -6,6 +6,7 @@ import { isTauriRuntime, notifyNative } from "../../shared/helpers/notifications
 import { fileNameFromPath, importable, loadRules, mimeFor, referenceFromPath, ruleFor } from "../../shared/folderImport";
 import { useAppConfigStore } from "../stores/configStore";
 import { useWatcherStore } from "../stores/watcherStore";
+import { planHas, usePlanStore } from "../stores/planStore";
 
 /** Segundos desde a última alteração antes de importar: o programa pode ainda estar a gravar o PDF. */
 const SETTLE_SECONDS = 5;
@@ -33,6 +34,8 @@ export default function FolderImportBridge() {
       try {
         const rules = loadRules();
         if (Object.keys(rules).length === 0) return;
+        // Fora do plano: os ficheiros ficam na lista de detetados, como numa pasta sem regra.
+        if (!planHas(usePlanStore.getState().features, "integrations")) return;
         const files = await watcher.getFiles("detected");
         const { invoke } = await import("@tauri-apps/api/core");
         for (const f of files) {

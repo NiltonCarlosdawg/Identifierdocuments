@@ -127,26 +127,46 @@ describe("planos", () => {
     expect(row).toMatchObject({ ...paidBody, isFree: false, active: true });
   });
 
-  test("PUT /provider/plans/:id do free responde 403 FREE_PLAN_IMMUTABLE", async () => {
-    const edited = await api<AnyBody>(`/provider/plans/${freePlanId}`, {
-      method: "PUT",
-      token: providerToken,
-      body: JSON.stringify({ ...paidBody, name: "Free editado" }),
-    });
-    expect(edited.status).toBe(403);
-    expect(edited.body.error?.code).toBe("FREE_PLAN_IMMUTABLE");
+  test("o free ajusta-se (limites e funcionalidades), mas continua gratuito e activo", async () => {
+    const [before] = await db.select().from(plans).where(eq(plans.id, freePlanId));
+    const restore = {
+      name: before.name, price: 0, maxUsers: before.maxUsers,
+      monthlyOnlineIdentifiers: before.monthlyOnlineIdentifiers,
+      offlineBudgetPerMachine: before.offlineBudgetPerMachine,
+      features: before.features, monthlyIdentifiersPerUser: before.monthlyIdentifiersPerUser,
+    };
+    try {
+      const edited = await api<AnyBody>(`/provider/plans/${freePlanId}`, {
+        method: "PUT",
+        token: providerToken,
+        body: JSON.stringify({ ...restore, maxUsers: 2, monthlyIdentifiersPerUser: 5, features: ["audit", "nao-existe", "audit"] }),
+      });
+      expect(edited.status).toBe(200);
+      expect(edited.body).toMatchObject({ maxUsers: 2, monthlyIdentifiersPerUser: 5, features: ["audit"], isFree: true, active: true });
 
-    // tentativa de desactivar o free também é recusada
-    const deactivate = await api<AnyBody>(`/provider/plans/${freePlanId}`, {
-      method: "PUT",
-      token: providerToken,
-      body: JSON.stringify({ ...paidBody, name: "Free", active: false }),
-    });
-    expect(deactivate.status).toBe(403);
-    expect(deactivate.body.error?.code).toBe("FREE_PLAN_IMMUTABLE");
+      // Preço diferente de 0 ou desactivar: recusado.
+      for (const body of [{ ...restore, price: 1000 }, { ...restore, active: false }]) {
+        const refused = await api<AnyBody>(`/provider/plans/${freePlanId}`, { method: "PUT", token: providerToken, body: JSON.stringify(body) });
+        expect(refused.status).toBe(403);
+        expect(refused.body.error?.code).toBe("FREE_PLAN_IMMUTABLE");
+      }
+      const [free] = await db.select().from(plans).where(eq(plans.id, freePlanId));
+      expect(free).toMatchObject({ price: 0, isFree: true, active: true });
+    } finally {
+      await db.update(plans).set(restore).where(eq(plans.id, freePlanId));
+    }
+  });
 
-    const [free] = await db.select().from(plans).where(eq(plans.id, freePlanId));
-    expect(free).toMatchObject({ name: "Free", price: 0, isFree: true, active: true });
+  test("catálogo de funcionalidades no painel; plano novo começa só com o básico", async () => {
+    const catalog = await api<AnyBody>("/provider/plan-features", { token: providerToken });
+    expect(catalog.status).toBe(200);
+    expect(catalog.body.data.map((f: AnyBody) => f.key)).toEqual(["assistant", "integrations", "whatsapp", "audit"]);
+    const created = await api<AnyBody>("/provider/plans", {
+      method: "POST", token: providerToken, body: JSON.stringify({ ...paidBody, name: `Básico ${RUN_ID}` }),
+    });
+    expect(created.status).toBe(200);
+    createdPlanIds.push(created.body.id);
+    expect(created.body).toMatchObject({ features: [], monthlyIdentifiersPerUser: null });
   });
 
   test("PUT num plano pago altera preço/limites e é reflectido", async () => {

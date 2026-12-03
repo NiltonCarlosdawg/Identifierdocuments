@@ -21,8 +21,14 @@ test.describe("Painel da provedora", () => {
     await page.getByTestId("plan-name").fill(PLAN);
     await page.getByTestId("plan-price").fill("250000");
     await page.getByTestId("plan-users").fill("20");
+    // Construtor: limite por utilizador e só uma funcionalidade extra.
+    await page.getByTestId("plan-ids-user").fill("50");
+    await page.getByTestId("plan-feature-integrations").check();
     await page.getByTestId("plan-save").click();
-    await expect(page.locator("tr[data-testid='plan-row']").filter({ hasText: PLAN })).toBeVisible();
+    const row = page.locator("tr[data-testid='plan-row']").filter({ hasText: PLAN });
+    await expect(row).toBeVisible();
+    await expect(row.locator("td.check")).toHaveText(["—", "✓", "—", "—"]);
+    await expect(row).toContainText("50");
 
     const setup = await page.evaluate(async ({ base, planName }) => {
       const token = localStorage.getItem("docid-provider-token");
