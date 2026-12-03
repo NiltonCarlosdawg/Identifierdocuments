@@ -9,7 +9,7 @@ import { authMiddleware } from "../middleware/auth";
 import { tenantMiddleware } from "../middleware/tenant";
 import { authModule } from "../modules/auth.module";
 import { identifiersModule } from "../modules/identifiers.module";
-import { integrationKeysModule, integrationsApiModule } from "../modules/integrations.module";
+import { integrationImportModule, integrationKeysModule, integrationsApiModule } from "../modules/integrations.module";
 import { hashPassword } from "../lib/password";
 import { hashApiKey } from "../services/api-key.service";
 import { normalizeSystem } from "../services/integration.service";
@@ -19,7 +19,7 @@ const password = "testpass123";
 const adminEmail = `int-a-${tag}@test.com`, userEmail = `int-u-${tag}@test.com`;
 let orgId = "";
 const app = new (Elysia as any)().use(authMiddleware).use(tenantMiddleware).use(authModule).use(identifiersModule)
-  .use(integrationsApiModule).use(integrationKeysModule);
+  .use(integrationsApiModule).use(integrationKeysModule).use(integrationImportModule);
 
 async function call(path: string, opts: { method?: string; token?: string; key?: string; xKey?: string; json?: unknown; form?: FormData } = {}) {
   const headers: Record<string, string> = {};
@@ -159,6 +159,26 @@ describe("arquivar documentos", () => {
     expect((await call(`/integrations/keys/${keyId}`, { method: "DELETE", token: adminToken })).status).toBe(200);
     expect((await call("/integrations/v1", { key })).status).toBe(401);
     expect((await call(`/integrations/keys/${keyId}`, { method: "DELETE", token: adminToken })).status).toBe(404);
+  });
+});
+
+describe("importar de uma pasta vigiada (sessão da app)", () => {
+  test("arquiva no sector de quem importa e não duplica o mesmo ficheiro", async () => {
+    const form = () => {
+      const fd = invoiceForm("FA 2026-0042");
+      fd.set("externalSystem", "Primavera");
+      return fd;
+    };
+    const first = await call("/integrations/import", { method: "POST", token: userToken, form: form() });
+    expect(first.status).toBe(201);
+    expect(first.json.data).toMatchObject({ externalSystem: "primavera", externalRef: "FA 2026-0042", status: "attached" });
+    const again = await call("/integrations/import", { method: "POST", token: userToken, form: form() });
+    expect(again.status).toBe(200);
+    expect(again.json.duplicate).toBe(true);
+    expect(again.json.data.identifier).toBe(first.json.data.identifier);
+    // Sem sessão: recusado. Uma chave de API não abre esta rota.
+    expect((await call("/integrations/import", { method: "POST", form: form() })).status).toBe(401);
+    expect((await call("/integrations/import", { method: "POST", key: readKey, form: form() })).status).toBe(403);
   });
 });
 
