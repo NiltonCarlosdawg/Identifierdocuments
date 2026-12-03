@@ -358,6 +358,13 @@
       "when": 1798100000000,
       "tag": "0050_api_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1798200000000,
+      "tag": "0051_integration_connections",
+      "breakpoints": true
     }
   ]
 }

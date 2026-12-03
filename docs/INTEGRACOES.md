@@ -147,7 +147,42 @@ está em português e pode ser mostrada ao utilizador.
 
 Quando um pedido falha, nada fica a meio: não é gerado nenhum identificador nem guardado nenhum ficheiro.
 
-## 4. Testes
+## 4. SuaFatura (ligação pronta, sem programação)
 
-O teste de integração da API está em `apps/api/src/__tests__/integrations.integration.test.ts`.
-O teste de ponta a ponta do ecrã de configuração está em `e2e/integrations.spec.ts`.
+Em **Configurações → Integrações → SuaFatura**, o administrador:
+
+1. cola o endereço da API do SuaFatura e uma chave do SuaFatura (`sf_…`) com a permissão
+   `documents:read`. O DocID testa a chave antes de guardar;
+2. escolhe em que categoria fica cada tipo de documento. Por omissão:
+   - FT e FR → Factura;
+   - NC → Nota de Crédito;
+   - ND → Nota de Débito;
+   - RC → Recibo;
+   - PF e OR → Cotação;
+   - GR e GT → Guia de Entrega;
+
+   "Não arquivar" ignora esse tipo;
+3. regista no SuaFatura o endereço de webhook que o DocID mostra e cola no DocID o segredo
+   (`whsec_…`) que o SuaFatura gera.
+
+**O que o DocID faz com cada aviso:**
+- `document.issued`: pede o PDF oficial (ferramenta MCP `documents_get_pdf`) e arquiva-o como
+  `externalSystem=suafatura`, `externalRef=<código do documento>`, com o cliente, o NIF, o total e
+  a moeda;
+- `document.cancelled`: revoga o QR de autenticidade do documento, com o motivo "anulado no
+  SuaFatura", visível a quem verificar o QR.
+
+**Segurança e repetições:**
+- A assinatura `SuaFatura-Signature` é verificada (HMAC-SHA256, até 5 minutos).
+- Cada aviso fica registado em `integration_events` pelo `SuaFatura-Event-Id` e é processado uma só vez.
+- Se algo falhar (SuaFatura sem resposta, licença em modo só consulta…), o DocID responde `503` e
+  o SuaFatura volta a tentar durante 24 horas. O ecrã mostra o último erro e os últimos avisos.
+- A chave e o segredo ficam cifrados com `EMAIL_SECRETS_KEY` e não voltam a aparecer no ecrã.
+- O endereço do SuaFatura tem de ser `https` e público. O servidor recusa endereços internos.
+- Os documentos ficam em nome de quem guardou a ligação, no setor dessa pessoa. Se essa pessoa
+  for desativada, outro administrador tem de voltar a guardar a ligação.
+
+## 5. Testes
+
+- API: `apps/api/src/__tests__/integrations.integration.test.ts` e `suafatura-connector.integration.test.ts`. Este último usa um SuaFatura falso, com o MCP e o PDF.
+- De ponta a ponta: `e2e/integrations.spec.ts` e `e2e/suafatura-connector.spec.ts`.
