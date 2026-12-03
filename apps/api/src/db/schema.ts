@@ -348,6 +348,39 @@ export const apiKeys = pgTable("api_keys", {
   revokedBy: uuid("revoked_by").references(() => users.id),
 }, (t) => ({ indexes: [index("api_keys_tenant_idx").on(t.tenantId)] }));
 
+/** Ligações prontas a outros sistemas (0051): por agora, o SuaFatura. */
+export const integrationConnections = pgTable("integration_connections", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => organizations.id),
+  provider: text("provider", { enum: ["suafatura"] }).notNull(),
+  baseUrl: text("base_url").notNull(),
+  apiKeyEnc: text("api_key_enc").notNull(),
+  webhookSecretEnc: text("webhook_secret_enc"),
+  webhookToken: text("webhook_token").notNull().unique(),
+  categoryMap: jsonb("category_map").$type<Record<string, string>>().notNull().default({}),
+  actingUserId: uuid("acting_user_id").notNull().references(() => users.id),
+  enabled: boolean("enabled").notNull().default(true),
+  lastEventAt: timestamp("last_event_at"),
+  lastError: text("last_error"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => ({ indexes: [uniqueIndex("integration_connections_tenant_provider_key").on(t.tenantId, t.provider)] }));
+
+export const integrationEvents = pgTable("integration_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => organizations.id),
+  connectionId: uuid("connection_id").notNull().references(() => integrationConnections.id, { onDelete: "cascade" }),
+  eventId: text("event_id").notNull(),
+  eventType: text("event_type").notNull(),
+  documentCode: text("document_code"),
+  status: text("status", { enum: ["processing", "archived", "duplicate", "revoked", "ignored", "failed"] }).notNull(),
+  identifier: text("identifier"),
+  error: text("error"),
+  attempts: integer("attempts").notNull().default(1),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => ({ indexes: [uniqueIndex("integration_events_connection_event_key").on(t.connectionId, t.eventId)] }));
+
 export const auditLogs = pgTable("audit_logs", {
   id: uuid("id").primaryKey().defaultRandom(),
   tenantId: uuid("tenant_id").notNull().references(() => organizations.id),

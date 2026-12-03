@@ -2,6 +2,8 @@ import { useState, useEffect } from "react";
 import IndustrySettings from "../components/IndustrySettings";
 import ExpirySettings from "../components/ExpirySettings";
 import IntegrationsSettings from "../components/IntegrationsSettings";
+import FolderImportRuleEditor from "../components/FolderImportRuleEditor";
+import { saveRule } from "../../shared/folderImport";
 import { webClientId } from "../../shared/webDevice";
 import { IS_WEB } from "../../shared/platform";
 import { plural } from "../../shared/helpers/plural";
@@ -799,8 +801,14 @@ function WatcherTab() {
   const { folders, running, loading, error, detectedCount, files, reminders, report, loadFolders, addFolder, removeFolder, start, stop, refreshFiles, refreshReminders, refreshReport, setFileStatus, attachDetectedFile } = useWatcherStore();
   const [busyPath, setBusyPath] = useState<string | null>(null);
   const [actionInfo, setActionInfo] = useState("");
+  const [categories, setCategories] = useState<Array<{ id: string; name: string }>>([]);
 
   useEffect(() => { loadFolders(); }, [loadFolders]);
+  useEffect(() => {
+    api.get<{ data: { groups: Record<string, Array<{ id: string; name: string }>> } }>("/categories")
+      .then(r => setCategories(Object.values(r.data.groups).flat().sort((a, b) => a.name.localeCompare(b.name, "pt"))))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     let unlisteners: (() => void)[] = [];
@@ -903,9 +911,12 @@ function WatcherTab() {
         ) : (
           <ul className="divide-y divide-docid-border">
             {folders.map(f => (
-              <li key={f} className="flex items-center justify-between px-4 py-3">
-                <span className="truncate text-sm font-mono text-docid-text" title={f}>{f}</span>
-                <button onClick={() => removeFolder(f)} className="shrink-0 rounded p-1.5 text-docid-muted hover:bg-docid-surface-high hover:text-docid-error"><Trash2 className="h-4 w-4" /></button>
+              <li key={f} className="space-y-2 px-4 py-3" data-testid="watched-folder">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="truncate text-sm font-mono text-docid-text" title={f}>{f}</span>
+                  <button onClick={() => { saveRule(f, null); void removeFolder(f); }} aria-label={`Deixar de vigiar ${f}`} className="shrink-0 rounded p-1.5 text-docid-muted hover:bg-docid-surface-high hover:text-docid-error"><Trash2 className="h-4 w-4" /></button>
+                </div>
+                <FolderImportRuleEditor folder={f} categories={categories} />
               </li>
             ))}
           </ul>

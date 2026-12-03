@@ -9,6 +9,7 @@ import OfflineQueuePanel, { OfflineQueueBadge } from "./OfflineQueuePanel";
 import WriteQueuePanel, { WriteQueueBadge } from "./WriteQueuePanel";
 import NotificationBell from "./NotificationBell";
 import NativeNotificationsBridge from "./NativeNotificationsBridge";
+import FolderImportBridge from "./FolderImportBridge";
 import LicenseBanner from "./LicenseBanner";
 import { ConfirmHost } from "./docid-ui";
 import CommandPalette from "./CommandPalette";
@@ -244,7 +245,7 @@ export default function Layout() {
           </button>
         </nav>
       </div>
-      {!IS_WEB && <><OfflineQueuePanel /><WriteQueuePanel /><NativeNotificationsBridge /></>}
+      {!IS_WEB && <><OfflineQueuePanel /><WriteQueuePanel /><NativeNotificationsBridge /><FolderImportBridge /></>}
       <ConfirmHost />
       {paletteOpen && <CommandPalette onClose={() => setPaletteOpen(false)} actions={paletteActions} pages={palettePages} />}
     </div>

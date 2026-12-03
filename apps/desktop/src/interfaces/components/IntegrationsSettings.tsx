@@ -4,6 +4,7 @@ import { api } from "../../infrastructure/di/container";
 import { useAppConfigStore } from "../stores/configStore";
 import { mapError } from "../../shared/errors/mapError";
 import { askConfirm, StatusChip } from "./docid-ui";
+import SuaFaturaSettings from "./SuaFaturaSettings";
 
 interface ApiKeyRow {
   id: string; name: string; keyPrefix: string; scopes: string[];
@@ -66,6 +67,7 @@ export default function IntegrationsSettings() {
 
   return (
     <div className="space-y-6" data-testid="integrations-settings">
+      <SuaFaturaSettings />
       <div className="docid-panel space-y-4 p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="max-w-2xl">

@@ -8,6 +8,10 @@ import { checkRateLimit } from "../middleware/rateLimit";
 import { safeError } from "../lib/errors";
 import { isTenantAdmin } from "../services/access-decision.service";
 import { API_KEY_SCOPES, ApiKeyError, SCOPE_LABELS, createApiKey, listApiKeys, revokeApiKey } from "../services/api-key.service";
+import {
+  SUAFATURA_TYPES, SuaFaturaError, deleteConnection as deleteSuaFaturaConnection, getConnection as getSuaFaturaConnection,
+  handleWebhook as handleSuaFaturaWebhook, saveConnection as saveSuaFaturaConnection, testSavedConnection as testSavedSuaFatura,
+} from "../services/suafatura.service";
 import { IntegrationError, archiveDocument, availableCategories, findByExternalRef, findByIdentifier, normalizeSystem } from "../services/integration.service";
 
 const err = (set: any, status: number, code: string, message: string) => { set.status = status; return { error: { code, message } }; };
@@ -28,6 +32,22 @@ function failure(set: any, e: unknown) {
   if (e instanceof IntegrationError) return err(set, e.status, e.code, e.message);
   return err(set, 400, "INTEGRATION_ERROR", safeError(e as any));
 }
+
+const ARCHIVE_BODY = t.Object({
+      file: t.Any(),
+      categoryId: t.String({ minLength: 1, maxLength: 40 }),
+      externalSystem: t.Optional(t.String({ maxLength: 60 })),
+      externalRef: t.Optional(t.String({ maxLength: 200 })),
+      issuedTo: t.Optional(t.String({ maxLength: 200 })),
+      description: t.Optional(t.String({ maxLength: 1000 })),
+      counterparty: t.Optional(t.String({ maxLength: 300 })),
+      counterpartyNif: t.Optional(t.String({ maxLength: 40 })),
+      amount: t.Optional(t.String({ maxLength: 40 })),
+      currency: t.Optional(t.String({ maxLength: 3 })),
+      validUntil: t.Optional(t.String({ maxLength: 10 })),
+      sectorId: t.Optional(t.String({ maxLength: 40 })),
+      visibility: t.Optional(t.Union([t.Literal("public"), t.Literal("sector_only")])),
+    });
 
 const pgUnique = (e: any) => e?.code === "23505" || e?.cause?.code === "23505";
 
@@ -66,21 +86,7 @@ export const integrationsApiModule = new (Elysia as any)({ prefix: "/integration
       return failure(set, e);
     }
   }, {
-    body: t.Object({
-      file: t.Any(),
-      categoryId: t.String({ minLength: 1, maxLength: 40 }),
-      externalSystem: t.Optional(t.String({ maxLength: 60 })),
-      externalRef: t.Optional(t.String({ maxLength: 200 })),
-      issuedTo: t.Optional(t.String({ maxLength: 200 })),
-      description: t.Optional(t.String({ maxLength: 1000 })),
-      counterparty: t.Optional(t.String({ maxLength: 300 })),
-      counterpartyNif: t.Optional(t.String({ maxLength: 40 })),
-      amount: t.Optional(t.String({ maxLength: 40 })),
-      currency: t.Optional(t.String({ maxLength: 3 })),
-      validUntil: t.Optional(t.String({ maxLength: 10 })),
-      sectorId: t.Optional(t.String({ maxLength: 40 })),
-      visibility: t.Optional(t.Union([t.Literal("public"), t.Literal("sector_only")])),
-    }),
+    body: ARCHIVE_BODY,
     detail: { summary: "Arquivar um documento (gera o identificador)", tags: ["Integração"] },
   })
 
@@ -133,3 +139,87 @@ export const integrationKeysModule = new (Elysia as any)({ prefix: "/integration
       return err(set, 400, "API_KEY_ERROR", safeError(e as any));
     }
   });
+
+/* ───────── SuaFatura (ligação pronta) ───────── */
+
+/** Webhook público: o SuaFatura chama-o; a assinatura HMAC prova que veio dele. */
+export const integrationHooksModule = new (Elysia as any)({ prefix: "/integrations/hooks" })
+  .post("/suafatura/:token", async ({ params, request, set, clientIp }: any) => {
+    if (!(await checkRateLimit(`hook:suafatura:${clientIp}`, 300, 60_000))) { set.status = 429; return { error: "rate limited" }; }
+    const raw = await request.text();
+    if (raw.length > 1_000_000) { set.status = 413; return { error: "payload too large" }; }
+    const out = await handleSuaFaturaWebhook(params.token, raw, {
+      signature: request.headers.get("suafatura-signature"),
+      eventId: request.headers.get("suafatura-event-id"),
+      event: request.headers.get("suafatura-event"),
+    });
+    set.status = out.status;
+    return out.body;
+  }, { parse: "none", detail: { hide: true } });
+
+/** Configuração da ligação (administrador da organização). */
+export const integrationSuaFaturaModule = new (Elysia as any)({ prefix: "/integrations/suafatura" })
+  .use(requireAuth())
+  .onBeforeHandle(async (ctx: any) => {
+    if (!isTenantAdmin(await getFreshRoles(ctx.auth.userId, ctx.auth.tenantId))) {
+      return err(ctx.set, 403, "FORBIDDEN", "Só o administrador da organização gere as integrações.");
+    }
+  })
+  .get("/", async ({ tenantId }: any) => ({
+    data: await withTenant(tenantId, (tx) => getSuaFaturaConnection(tx, tenantId)),
+    types: SUAFATURA_TYPES,
+  }))
+  .put("/", async ({ auth, body, set, clientIp, tenantId }: any) => {
+    try {
+      return { data: await withTenant(tenantId, (tx) => saveSuaFaturaConnection(tx, tenantId, auth.userId, body, clientIp)) };
+    } catch (e) {
+      if (e instanceof SuaFaturaError) return err(set, e.status, e.code, e.message);
+      return err(set, 400, "INTEGRATION_ERROR", safeError(e as any));
+    }
+  }, {
+    body: t.Object({
+      baseUrl: t.String({ maxLength: 300 }),
+      apiKey: t.Optional(t.String({ maxLength: 300 })),
+      webhookSecret: t.Optional(t.String({ maxLength: 300 })),
+      categoryMap: t.Optional(t.Record(t.String({ maxLength: 4 }), t.String({ maxLength: 40 }))),
+      enabled: t.Optional(t.Boolean()),
+    }),
+  })
+  .post("/test", async ({ set, tenantId }: any) => {
+    try {
+      return { data: await withTenant(tenantId, (tx) => testSavedSuaFatura(tx, tenantId)) };
+    } catch (e) {
+      if (e instanceof SuaFaturaError) return err(set, e.status, e.code, e.message);
+      return err(set, 400, "INTEGRATION_ERROR", safeError(e as any));
+    }
+  })
+  .delete("/", async ({ auth, set, clientIp, tenantId }: any) => {
+    try {
+      return { data: await withTenant(tenantId, (tx) => deleteSuaFaturaConnection(tx, tenantId, auth.userId, clientIp)) };
+    } catch (e) {
+      if (e instanceof SuaFaturaError) return err(set, e.status, e.code, e.message);
+      return err(set, 400, "INTEGRATION_ERROR", safeError(e as any));
+    }
+  });
+
+/**
+ * Importação a partir do computador (pastas vigiadas com importação automática: Primavera e
+ * outros programas que só gravam PDFs numa pasta). Sessão normal da app; o documento fica no
+ * sector de quem está a usar o computador. Mesmas regras e sem duplicados, como a API v1.
+ */
+export const integrationImportModule = new (Elysia as any)({ prefix: "/integrations/import" })
+  .use(requireAuth())
+  .post("/", async ({ auth, body, set, clientIp, tenantId }: any) => {
+    if (!(await checkRateLimit(`import:${auth.userId}`, 120, 60_000))) return err(set, 429, "RATE_LIMITED", "Demasiados ficheiros num minuto. Os restantes seguem a seguir.");
+    try {
+      const result = await withTenant(tenantId, (tx) => archiveDocument(tx, auth, { ...body, file: body.file }, clientIp));
+      set.status = result.duplicate ? 200 : 201;
+      return { data: result.document, duplicate: result.duplicate };
+    } catch (e: any) {
+      if (pgUnique(e) && body.externalRef) {
+        const existing = await withTenant(tenantId, (tx) => findByExternalRef(tx, auth, normalizeSystem(body.externalSystem), String(body.externalRef).trim().replace(/\s+/g, " "), clientIp));
+        if (existing) { set.status = 200; return { data: existing, duplicate: true }; }
+      }
+      return failure(set, e);
+    }
+  }, { body: ARCHIVE_BODY, detail: { summary: "Importar um ficheiro de uma pasta vigiada", tags: ["Integração"] } });
