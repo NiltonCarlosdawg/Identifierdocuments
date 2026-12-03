@@ -1,3 +1,4 @@
+import { apiKeyFromHeaders, resolveApiKey, touchApiKey } from "../services/api-key.service";
 import Elysia from "elysia";
 import { jwtVerify } from "jose";
 import { SignJWT } from "jose";
@@ -46,6 +47,8 @@ export interface AuthPayload {
   issuedAt?: number;
   /** Sessão da versão web: o dispositivo (navegador + utilizador) a que o token pertence (claim `did`). */
   deviceId?: string;
+  /** Pedido feito com uma chave da API de integração (nunca vem de um JWT). */
+  apiKey?: { id: string; scopes: string[] };
 }
 
 export function sessionExpired(authTime: number | undefined, nowSeconds = Math.floor(Date.now() / 1000)): boolean {
@@ -202,6 +205,21 @@ export const authMiddleware = new (Elysia as any)()
     const { request, headers } = ctx;
     const clientIp = getClientIp(request);
 
+    // Chave da API de integração (did_…): actua em nome de quem a criou.
+    const key = apiKeyFromHeaders(headers ?? {});
+    if (key) {
+      try {
+        const k = await resolveApiKey(key);
+        if (!k) return { auth: null, clientIp };
+        void touchApiKey(k).catch(() => {});
+        const roles = await getFreshRoles(k.userId, k.tenantId);
+        return { auth: { userId: k.userId, tenantId: k.tenantId, sectorId: k.sectorId, roles, apiKey: { id: k.id, scopes: k.scopes } }, clientIp };
+      } catch (err) {
+        console.warn("[AUTH] Falha a validar a chave de API:", err instanceof Error ? err.message : err);
+        return { auth: null, clientIp };
+      }
+    }
+
     const authHeader = headers?.authorization;
     if (!authHeader?.startsWith("Bearer ")) {
       return { auth: null, clientIp };
@@ -228,6 +246,14 @@ export const authMiddleware = new (Elysia as any)()
       console.warn("[AUTH] Não foi possível confirmar a sessão; pedido permitido:", err instanceof Error ? err.message : err);
     }
     return { auth: payload, clientIp };
+  })
+  // Uma chave de API só abre a API de integração, nunca o resto da API da app.
+  .onBeforeHandle({ as: "global" }, (ctx: any) => {
+    if (!ctx.auth?.apiKey) return;
+    const path = new URL(ctx.request.url).pathname;
+    if (path === "/integrations/v1" || path.startsWith("/integrations/v1/")) return;
+    ctx.set.status = 403;
+    return { error: { code: "API_KEY_SCOPE", message: "As chaves de API só servem para a API de integração (/integrations/v1)." } };
   });
 
 export function requireAuth() {
