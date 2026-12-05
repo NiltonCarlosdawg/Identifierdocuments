@@ -1,8 +1,22 @@
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath, URL } from "node:url";
 import { verifyPwa } from "./verify-pwa";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { FAQ } from "./src/content/faq";
+
+// O <lastmod> da home passa a ser a data do build em vez de uma data fixa no repositório.
+// Só corre no build do cliente (o --ssr escreve em dist-ssr/); se o sitemap ainda não existir, não faz nada.
+const sitemapLastmod = {
+  name: "sitemap-lastmod",
+  closeBundle() {
+    const file = fileURLToPath(new URL("./dist/sitemap.xml", import.meta.url));
+    if (!existsSync(file)) return;
+    const xml = readFileSync(file, "utf8");
+    const lastmod = new Date().toISOString().slice(0, 10);
+    writeFileSync(file, xml.replace(/<lastmod>[^<]*<\/lastmod>/, `<lastmod>${lastmod}</lastmod>`));
+  },
+};
 
 // Gera o JSON-LD FAQPage do index.html a partir das mesmas perguntas que a página mostra.
 const faqJsonLd = {
@@ -24,7 +38,7 @@ const faqJsonLd = {
 };
 
 export default defineConfig(({ isSsrBuild }) => ({
-  plugins: [react(), faqJsonLd, verifyPwa()],
+  plugins: [react(), faqJsonLd, sitemapLastmod, verifyPwa()],
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },

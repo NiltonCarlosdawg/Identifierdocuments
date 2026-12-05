@@ -1,6 +1,16 @@
 # cPanel/Apache serving for docid.milvendas.ao
 AddDefaultCharset utf-8
 
+# Sem listagem de directório (403 em /assets/, /fonts/, /downloads/); os ficheiros concretos servem na mesma.
+Options -Indexes
+
+# www -> apex: 301 para o domínio canónico. Vem primeiro que qualquer outra regra. O destino
+# nunca contém "www", por isso não pode criar loop. (O redirect HTTP->HTTPS é feito pelo cPanel,
+# não está neste ficheiro.)
+RewriteEngine On
+RewriteCond %{HTTP_HOST} ^www\.(.+)$ [NC]
+RewriteRule ^(.*)$ https://%1/$1 [R=301,L]
+
 <IfModule mod_headers.c>
   # Hashed bundles and font files never change under the same name.
   <FilesMatch "\.(js|css|woff2)$">
