@@ -458,7 +458,7 @@ A lista completa, comentada, está em `apps/api/.env.example`. As que mais impor
 ## 16. Estado Actual (27/11/2026)
 
 - **Em produção:** API, painel e site em `didall.milvendas.ao` / `docid.milvendas.ao`; app
-  desktop 1.2.7 (Windows e Linux; o macOS gera `.dmg` mas não está assinado nem é distribuído).
+  desktop 2.2.0 (Windows e Linux; o macOS gera `.dmg` mas não está assinado nem é distribuído).
 - **Deploy e releases automáticos** (ver `README.md`, secção Operação, e `apps/desktop/UPDATER.md`).
 - **Comercial:** planos em Kwanzas, checkout com validação manual do pagamento, período de teste,
   licenças com modo só consulta. Uma só licença por organização (`organizations.license_*`,

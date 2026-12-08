@@ -27,7 +27,7 @@ export default function TermsContent() {
           <li><strong>Organização:</strong> entidade empresarial que subscreve o Serviço e cujos dados estão separados dos das restantes organizações.</li>
           <li><strong>Utilizador:</strong> pessoa singular com uma conta ativa associada a uma organização.</li>
           <li><strong>Sector:</strong> unidade interna da organização à qual são atribuídas permissões e visibilidade de documentos.</li>
-          <li><strong>Identificador Fiscalmente Válido:</strong> número sequencial e cronológico atribuído a documentos de categorias fiscais (ex.: Factura, Recibo, Nota de Crédito/Débito), em conformidade com o Decreto Presidencial n.º 292/18 e o Decreto Presidencial n.º 71/25.</li>
+          <li><strong>Identificador DocID:</strong> número sequencial e cronológico atribuído a cada documento, incluindo os de categorias fiscais (ex.: Factura, Recibo, Nota de Crédito/Débito). A numeração interna segue as regras de sequência e de ordem cronológica do regime jurídico das facturas (Decreto Presidencial n.º 71/25, que revogou o Decreto Presidencial n.º 292/18), mas não é uma série da AGT nem substitui a numeração do software de facturação validado.</li>
           <li><strong>Dispositivo:</strong> computador onde a aplicação está instalada e registada junto da organização.</li>
           <li><strong>Documento:</strong> qualquer ficheiro, registo ou identificador criado, digitalizado, importado ou processado através do Serviço.</li>
         </ul>
@@ -40,7 +40,7 @@ export default function TermsContent() {
         </p>
         <ul className="list-disc space-y-1 pl-5 text-docid-muted">
           <li>Separação reforçada dos dados de cada organização;</li>
-          <li>Geração de identificadores fiscalmente válidos, incluindo em modo offline;</li>
+          <li>Geração de identificadores, incluindo em modo offline;</li>
           <li>Sincronização automática de documentos e identificadores gerados sem ligação à internet;</li>
           <li>Vigilância de pastas locais para deteção de identificadores em ficheiros;</li>
           <li>Integração com scanner para digitalização de documentos físicos;</li>
@@ -79,13 +79,13 @@ export default function TermsContent() {
       <section>
         <h3 className="mb-2 font-semibold text-docid-text">6. Geração e Responsabilidade sobre Identificadores Fiscais</h3>
         <p className="text-docid-muted">
-          6.1. O DocID disponibiliza um mecanismo técnico de geração de identificadores fiscalmente válidos, incluindo em modo offline, através da reserva antecipada de lotes de sequência por Dispositivo, com o objetivo de assegurar a numeração sequencial e cronológica exigida pela legislação angolana aplicável.
+          6.1. O DocID disponibiliza um mecanismo técnico de geração de identificadores, incluindo em modo offline, através da reserva antecipada de lotes de sequência por Dispositivo, com o objetivo de assegurar a numeração sequencial e cronológica interna. O DocID não é software de facturação certificado pela AGT e não substitui o software validado que emite as facturas, nem as séries atribuídas pela AGT.
         </p>
         <p className="mt-2 text-docid-muted">
           6.2. Não obstante o mecanismo técnico disponibilizado, <strong>a responsabilidade legal e fiscal pela correta emissão, numeração e utilização dos documentos fiscais perante a Administração Geral Tributária (AGT) e demais autoridades competentes é exclusivamente do Cliente</strong>, enquanto entidade emitente dos documentos.
         </p>
         <p className="mt-2 text-docid-muted">
-          6.3. Uma vez libertado, um identificador de sequência fiscal é considerado permanentemente utilizado, não sendo reatribuído a outro documento, mesmo em caso de cancelamento, erro ou falha de sincronização — sendo da responsabilidade do Cliente adoptar os procedimentos de correção fiscalmente apropriados (ex.: nota de crédito/débito) nesses casos.
+          6.3. Uma vez libertado, um identificador de sequência reservada é considerado permanentemente utilizado, não sendo reatribuído a outro documento, mesmo em caso de cancelamento, erro ou falha de sincronização — sendo da responsabilidade do Cliente adoptar os procedimentos de correção fiscalmente apropriados (ex.: nota de crédito/débito) nesses casos.
         </p>
         <p className="mt-2 text-docid-muted">
           6.4. O Cliente reconhece que a atribuição de lotes de sequência a Dispositivos e a sincronização destes com o servidor central dependem de configurações corretamente mantidas pelo Cliente (ex.: registo e gestão de dispositivos, dimensão dos lotes), e que o uso indevido destas configurações pode originar inconsistências pelas quais o Cliente é responsável.

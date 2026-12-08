@@ -133,9 +133,9 @@ export function Features() {
                 <div className="max-w-[52ch]">
                   <TileTitle>Funciona quando a internet falha</TileTitle>
                   <p className="mt-3 text-sm leading-relaxed text-docid-muted">
-                    Sem rede, continua a emitir identificadores (incluindo facturas), anexar e consultar documentos. Cada
-                    computador trabalha com uma reserva de números própria e, quando a ligação volta, o DocID envia tudo
-                    sozinho, sem números duplicados.
+                    Sem rede, continua a gerar identificadores (incluindo os dos documentos fiscais), anexar e consultar
+                    documentos. Cada computador trabalha com uma reserva de números própria e, quando a ligação volta, o
+                    DocID envia tudo sozinho, sem números duplicados.
                   </p>
                 </div>
                 <ol className="flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase tracking-[0.12em] sm:justify-end">

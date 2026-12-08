@@ -4,7 +4,7 @@
 > Critério de prioridade: P0 = bloqueante | P1 = essencial | P2 = importante | P3 = nice-to-have
 >
 > **Estado a 29/11/2026:** Fases 1–14 e 16–21 completas e em produção (API, painel, site e app
-> desktop 1.2.10). Fase 15 (monitorização própria) completa; o UptimeRobot fica como plano B.
+> desktop 2.2.0). Fase 15 (monitorização própria) completa; o UptimeRobot fica como plano B.
 > Pendências principais: confirmação por um contabilista angolano das categorias fiscais
 > (`categories.requiresSequential`), testes manuais em runtime dos fluxos offline
 > (`docs/CLAUDE.md` §17), pagamento Multicaixa automático (Fase 16), assinatura dos instaladores

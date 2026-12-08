@@ -1,7 +1,10 @@
 # DocID Platform — Descrição Técnica
 
-Gestão de documentos empresariais com identificador único, acesso por sector e numeração fiscal
-válida mesmo sem internet. Verano Labs, Luanda · Novembro de 2026 · app desktop 1.2.7.
+Gestão de documentos empresariais com identificador único, acesso por sector e numeração
+sequencial que funciona mesmo sem internet. Verano Labs, Luanda · Dezembro de 2026 · app desktop 2.2.0.
+
+O DocID **não** é software de facturação certificado pela AGT. Arquiva e controla os documentos
+emitidos pelo software validado, conforme o Decreto Presidencial 71/25 (que revogou o 292/18).
 
 ## Componentes
 

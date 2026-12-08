@@ -1,16 +1,22 @@
 # Verano Labs — DocID Platform
 
 Plataforma de gestão de documentos empresariais com rastreabilidade de ponta a ponta,
-várias organizações isoladas, controlo de acesso por sector e numeração fiscal válida
-mesmo sem internet.
+várias organizações isoladas, controlo de acesso por sector e numeração sequencial que
+continua a funcionar mesmo sem internet.
 
 > **DocID** resolve um problema real no mercado angolano: documentos empresariais
 > (contratos, propostas, facturas) circulam pelo WhatsApp, email e pastas soltas, sem
 > rastreabilidade, perdem-se, duplicam-se e não têm controlo de acesso por sector — e
-> continuam a precisar de numeração fiscal válida quando o computador não tem rede.
+> continuam a precisar de numeração sequencial e cronológica quando o computador não tem rede.
+
+> **O DocID não é software de facturação certificado pela AGT.** As facturas têm de ser
+> emitidas por software validado pela AGT (Decreto Presidencial 71/25). O DocID arquiva e
+> controla esses documentos a jusante: dá-lhes identificador próprio, acesso por sector,
+> auditoria e QR de autenticidade. A numeração do DocID é sequencial e cronológica, mas não é
+> uma série da AGT.
 
 Em produção: API em `https://didall.milvendas.ao`, site, downloads e painel da provedora em
-`https://docid.milvendas.ao`. App desktop na versão **1.2.7** (Windows e Linux).
+`https://docid.milvendas.ao`. App desktop na versão **2.2.0** (Windows e Linux).
 
 ## Funcionalidades principais
 
@@ -20,9 +26,11 @@ Em produção: API em `https://didall.milvendas.ao`, site, downloads e painel da
 - **Várias organizações com isolamento na base de dados** — Row Level Security do
   PostgreSQL em todas as tabelas com dados de uma organização; o utilizador da API em
   produção não tem `BYPASSRLS` (ver [`docs/RLS_PRODUCAO.md`](docs/RLS_PRODUCAO.md)).
-- **Numeração fiscal offline** — as categorias fiscais (FAT, REC, NOT, NDB, GUE, ORD) usam
-  lotes de números reservados por computador, conforme os Decretos Presidenciais 292/18 e
-  71/25; números devolvidos só são reaproveitados se a ordem cronológica o permitir.
+- **Numeração sequencial offline** — as categorias fiscais (FAT, REC, NOT, NDB, GUE, ORD) usam
+  lotes de números reservados por computador, com a ordem cronológica garantida; números
+  devolvidos só são reaproveitados se a ordem cronológica o permitir. Segue as regras de
+  sequência do Decreto Presidencial 71/25 (que revogou o 292/18), sem substituir a numeração
+  do software de facturação certificado pela AGT.
 - **Offline primeiro** — leitura a partir de cache encriptada, fila de uploads, fila de
   escritas com idempotência e downloads em cache; tudo sincroniza sozinho, sempre com a
   sessão de quem criou cada item.
@@ -91,6 +99,7 @@ Em produção: API em `https://didall.milvendas.ao`, site, downloads e painel da
 - [`docs/ASSINATURA_INSTALADORES.md`](docs/ASSINATURA_INSTALADORES.md) — certificados e segredos para assinar os instaladores (Windows e macOS)
 - [`docs/offline-persistence-invariants.md`](docs/offline-persistence-invariants.md) — regras da persistência offline
 - [`docs/pesquisa-mercado-docid.md`](docs/pesquisa-mercado-docid.md) — mercado, concorrência e regulamentação
+- [`docs/ANALISE_COMPETITIVA.md`](docs/ANALISE_COMPETITIVA.md) — comparação com 30+ ferramentas, pontos fortes, pontos fracos e evolução
 
 ## Estado do projecto
 

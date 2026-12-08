@@ -10,8 +10,8 @@
 ## Ficheiro a distribuir
 
 - Página de download: `https://docid.milvendas.ao` (botão Windows). O nome segue o padrão
-  `DocID_<versão>_x64-setup.exe`; à data desta revisão (27/11/2026) é a versão **1.2.7**:
-  `https://docid.milvendas.ao/downloads/DocID_1.2.7_x64-setup.exe` (304 152 197 bytes).
+  `DocID_<versão>_x64-setup.exe`; à data desta revisão (8/12/2026) é a versão **2.2.0**:
+  `https://docid.milvendas.ao/downloads/DocID_2.2.0_x64-setup.exe`.
 - Para instalar em massa ou em computadores sem internet, use o **instalador completo**
   `DocID_<versão>_x64-setup-offline.exe` (~300 MB, inclui o WebView2). O instalador normal
   (`…_x64-setup.exe`, ~6 MB) descarrega o WebView2 da Microsoft se o computador ainda não o tiver.
@@ -25,7 +25,7 @@ O download demora vários minutos; **confirmar sempre o hash antes de aprovar**,
 um ficheiro interrompido:
 
 ```powershell
-Get-FileHash .\DocID_1.2.7_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\DocID_2.2.0_x64-setup.exe -Algorithm SHA256
 # comparar com a linha do ficheiro em SHA256SUMS
 ```
 

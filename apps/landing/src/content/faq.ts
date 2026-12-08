@@ -20,7 +20,11 @@ export const FAQ: FaqItem[] = [
   },
   {
     q: "Preciso de internet para usar o DocID?",
-    a: "Só para entrar pela primeira vez e para sincronizar. Sem rede, a aplicação continua a gerar identificadores (incluindo a numeração das facturas), anexar e consultar documentos; quando a ligação volta envia tudo sozinha, sem números duplicados entre computadores. A página de verificação do QR, instalada no telemóvel, também funciona sem internet.",
+    a: "Só para entrar pela primeira vez e para sincronizar. Sem rede, a aplicação continua a gerar identificadores (incluindo a numeração sequencial dos documentos fiscais), anexar e consultar documentos; quando a ligação volta envia tudo sozinha, sem números duplicados entre computadores. A página de verificação do QR, instalada no telemóvel, também funciona sem internet.",
+  },
+  {
+    q: "O DocID substitui o software de facturação certificado pela AGT?",
+    a: "Não. As facturas têm de ser emitidas por software validado pela AGT (Decreto Presidencial 71/25, que revogou o Decreto 292/18). O DocID guarda e controla esses documentos depois de emitidos: dá-lhes um identificador próprio, acesso por sector, auditoria e QR de autenticidade. A numeração do DocID é sequencial e cronológica e funciona sem internet, mas não é uma série da AGT nem substitui o código digital da AGT.",
   },
   {
     q: "Onde ficam os dados da minha empresa e estão seguros?",
