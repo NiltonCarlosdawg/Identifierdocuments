@@ -38,7 +38,7 @@ export default function Assistant() {
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  // A conversa fica só aqui: o servidor recebe as últimas voltas e não guarda perguntas.
+  // A conversa desta sessão fica só aqui; o servidor guarda o histórico por pessoa (últimas perguntas).
   const [turns, setTurns] = useState<Turn[]>([]);
   const [history, setHistory] = useState<HistoryRow[]>([]);
   const endRef = useRef<HTMLDivElement>(null);

@@ -27,7 +27,7 @@ export const assistantModule = new (Elysia as any)({ prefix: "/assistant" })
   }, {
     body: t.Object({
       question: t.String({ minLength: 3, maxLength: 500 }),
-      // Conversa (a app guarda-a; o servidor não): até 3 voltas e os documentos já citados.
+      // Conversa (a app guarda a sessão; o servidor guarda o histórico por pessoa): até 3 voltas e os documentos já citados.
       history: t.Optional(t.Array(t.Object({ question: t.String({ maxLength: 500 }), answer: t.Optional(t.Union([t.String({ maxLength: 3000 }), t.Null()])) }), { maxItems: 3 })),
       contextDocumentIds: t.Optional(t.Array(t.String(), { maxItems: 20 })),
     }),

@@ -104,10 +104,10 @@ export const integrationsApiModule = new (Elysia as any)({ prefix: "/integration
     detail: { summary: "Procurar pela referência externa", tags: ["Integração"] },
   })
 
-  .get("/documents/:identifier", async (ctx: any) => {
+  .get("/documents/:id", async (ctx: any) => {
     const blocked = await gate(ctx, "documents:read"); if (blocked) return blocked;
     const { auth, params, set, clientIp, tenantId } = ctx;
-    const doc = await withTenant(tenantId, (tx) => findByIdentifier(tx, auth, params.identifier, clientIp));
+    const doc = await withTenant(tenantId, (tx) => findByIdentifier(tx, auth, params.id, clientIp));
     return doc ? { data: doc } : err(set, 404, "NOT_FOUND", "Identificador não encontrado.");
   }, { detail: { summary: "Consultar pelo identificador", tags: ["Integração"] } });
 

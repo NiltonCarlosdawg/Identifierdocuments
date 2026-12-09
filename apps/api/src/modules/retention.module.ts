@@ -107,8 +107,8 @@ export const retentionModule = new (Elysia as any)()
     detail: { summary: "Manter ou eliminar um documento", tags: ["Retenção"] },
   })
 
-  .get("/documents/:id/retention", async ({ tenantId, params, set }: any) => {
-    const r = await withTenant(tenantId, (tx) => documentRetention(tx, tenantId, params.id));
+  .get("/documents/:param/retention", async ({ tenantId, params, set }: any) => {
+    const r = await withTenant(tenantId, (tx) => documentRetention(tx, tenantId, params.param));
     if ("error" in r) { set.status = r.httpStatus; return { error: r.error }; }
     return { data: r };
   }, {

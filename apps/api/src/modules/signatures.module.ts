@@ -21,10 +21,10 @@ export const signaturesModule = new (Elysia as any)()
   }, { detail: { summary: "Pedidos de assinatura à minha espera", tags: ["Assinaturas"] } })
 
   /** Criar um pedido de assinatura para um documento. */
-  .post("/documents/:id/signatures", async ({ tenantId, auth, params, body, set, clientIp }: any) => {
+  .post("/documents/:param/signatures", async ({ tenantId, auth, params, body, set, clientIp }: any) => {
     try {
       const result = await withTenant(tenantId, (tx) =>
-        createSignatureRequest(tx, auth!, tenantId, params.id, body, clientIp));
+        createSignatureRequest(tx, auth!, tenantId, params.param, body, clientIp));
       if ("error" in result) { set.status = result.httpStatus; return { error: result.error }; }
       return { data: result };
     } catch (err) {
@@ -43,8 +43,8 @@ export const signaturesModule = new (Elysia as any)()
   })
 
   /** Pedidos de assinatura de um documento. */
-  .get("/documents/:id/signatures", async ({ tenantId, auth, params, set }: any) => {
-    const result = await withTenant(tenantId, (tx) => listDocumentSignatures(tx, auth!, tenantId, params.id));
+  .get("/documents/:param/signatures", async ({ tenantId, auth, params, set }: any) => {
+    const result = await withTenant(tenantId, (tx) => listDocumentSignatures(tx, auth!, tenantId, params.param));
     if (!Array.isArray(result)) { set.status = (result as any).httpStatus; return { error: (result as any).error }; }
     return { data: result };
   }, {
