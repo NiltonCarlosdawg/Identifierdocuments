@@ -10,6 +10,7 @@ import { getTenantContactEmail } from "../services/subscription.service";
 import { runLicenseAlerts } from "./license-alerts";
 import { runExpiryAlerts } from "./document-expiry";
 import { expireSignatureRequests } from "../services/signature.service";
+import { runRetentionReviews } from "../services/retention.service";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -35,7 +36,7 @@ export async function findLicensesEndedSince(now: Date): Promise<Array<{ tenantI
  * põe na fila os avisos de licença aos administradores de cada organização
  * (a terminar, tolerância, só consulta — jobs/license-alerts.ts).
  */
-export async function runRenewalSweep(now: Date): Promise<{ providerAlerts: number; licenseAlerts: number; expiryAlerts: number; approvalReminders: number; expiryDigests: number; signatureExpiries: number }> {
+export async function runRenewalSweep(now: Date): Promise<{ providerAlerts: number; licenseAlerts: number; expiryAlerts: number; approvalReminders: number; expiryDigests: number; signatureExpiries: number; retentionReviews: number }> {
   let providerAlerts = 0;
   for (const org of await findLicensesEndedSince(now)) {
     try {
@@ -85,5 +86,13 @@ export async function runRenewalSweep(now: Date): Promise<{ providerAlerts: numb
     logger.warn({ err }, "[SWEEP] Falha ao expirar pedidos de assinatura.");
   }
 
-  return { providerAlerts, licenseAlerts, expiryAlerts, approvalReminders, expiryDigests, signatureExpiries };
+  // Documentos que chegaram ao fim do prazo de retenção (0054).
+  let retentionReviews = 0;
+  try {
+    retentionReviews = await runRetentionReviews(now);
+  } catch (err) {
+    logger.warn({ err }, "[SWEEP] Falha nas revisões de retenção.");
+  }
+
+  return { providerAlerts, licenseAlerts, expiryAlerts, approvalReminders, expiryDigests, signatureExpiries, retentionReviews };
 }

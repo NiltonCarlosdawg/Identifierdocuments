@@ -386,6 +386,48 @@ export const signatureSigners = pgTable("signature_signers", {
   index("signature_signers_user_idx").on(t.userId, t.status),
 ] }) );
 
+/** Políticas de retenção (0054): prazo por categoria, ou para toda a organização. */
+export const retentionPolicies = pgTable("retention_policies", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => organizations.id),
+  name: text("name").notNull(),
+  categoryId: text("category_id").references(() => categories.id),
+  retentionMonths: integer("retention_months").notNull(),
+  active: boolean("active").notNull().default(true),
+  createdBy: uuid("created_by").references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({ indexes: [index("retention_policies_tenant_idx").on(t.tenantId)] }) );
+
+/** Bloqueio legal (0054): num documento ou num identificador inteiro. Activo enquanto released_at for nulo. */
+export const legalHolds = pgTable("legal_holds", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => organizations.id),
+  documentId: uuid("document_id").references(() => documents.id),
+  identifierId: uuid("identifier_id").references(() => identifiers.id),
+  reason: text("reason").notNull(),
+  caseReference: text("case_reference"),
+  placedBy: uuid("placed_by").notNull().references(() => users.id),
+  placedAt: timestamp("placed_at", { withTimezone: true }).notNull().defaultNow(),
+  releasedBy: uuid("released_by").references(() => users.id),
+  releasedAt: timestamp("released_at", { withTimezone: true }),
+}, (t) => ({ indexes: [index("legal_holds_tenant_idx").on(t.tenantId)] }) );
+
+/** Revisão de eliminação (0054): criada pelo job diário quando o prazo de uma política termina. */
+export const retentionReviews = pgTable("retention_reviews", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => organizations.id),
+  documentId: uuid("document_id").references(() => documents.id),
+  documentRef: text("document_ref"),
+  policyId: uuid("policy_id").notNull().references(() => retentionPolicies.id),
+  dueAt: timestamp("due_at", { withTimezone: true }).notNull(),
+  status: text("status", { enum: ["pending", "kept", "deleted", "cancelled"] }).notNull().default("pending"),
+  decidedBy: uuid("decided_by").references(() => users.id),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  notes: text("notes"),
+  nextReviewAt: timestamp("next_review_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({ indexes: [index("retention_reviews_tenant_idx").on(t.tenantId, t.status)] }) );
+
 /** Chaves da API de integração (0050). Só o hash é guardado; a chave mostra-se uma vez. */
 export const apiKeys = pgTable("api_keys", {
   id: uuid("id").primaryKey().defaultRandom(),

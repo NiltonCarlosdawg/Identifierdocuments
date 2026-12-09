@@ -15,6 +15,7 @@ import { categoriesModule } from "./modules/categories.module";
 import { identifiersModule } from "./modules/identifiers.module";
 import { documentsModule } from "./modules/documents.module";
 import { signaturesModule } from "./modules/signatures.module";
+import { retentionModule } from "./modules/retention.module";
 import { assistantModule } from "./modules/assistant.module";
 import { whatsappMeModule, whatsappWebhookModule } from "./modules/whatsapp.module";
 import { startWhatsAppWorker } from "./jobs/whatsapp-worker";
@@ -145,6 +146,7 @@ app
   .use(identifiersModule)
   .use(documentsModule)
   .use(signaturesModule)
+  .use(retentionModule)
   .use(assistantModule)
   .use(whatsappMeModule)
   .use(whatsappWebhookModule)

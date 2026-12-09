@@ -3,6 +3,7 @@ import PlanGate from "../components/PlanGate";
 import { usePlanFeature } from "../stores/planStore";
 import IndustrySettings from "../components/IndustrySettings";
 import ExpirySettings from "../components/ExpirySettings";
+import RetentionSettings from "../components/RetentionSettings";
 import IntegrationsSettings from "../components/IntegrationsSettings";
 import FolderImportRuleEditor from "../components/FolderImportRuleEditor";
 import { saveRule } from "../../shared/folderImport";
@@ -295,6 +296,8 @@ function OrganizationTab() {
       <IndustrySettings />
 
       <ExpirySettings />
+
+      <RetentionSettings />
 
       <AiPrivacySettings />
 

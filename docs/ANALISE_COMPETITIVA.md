@@ -244,8 +244,8 @@ ERPs certificados por API (o que já faz com SuaFatura, e pode fazer com Primave
 | # | Item | Porquê | Como |
 |---|---|---|---|
 | 1 | **Corrigir as alegações fiscais** (README, site, proposta, FAQ) e escrever uma nota de posicionamento: "arquivo e rastreabilidade a jusante do software certificado" | Evita alegação falsa e pergunta sem resposta em due diligence | Texto + revisão por contabilista |
-| 2 | **Assinatura electrónica simples/avançada no documento** (desenhar, carimbar, registar IP/hora/hash, certificado de conclusão em PDF) | É o pedido nº 1; sem isto perde-se contrato para DocuSign | Construir: fluxo interno, auditoria já existe; validade ao abrigo do DLP 14/26 e Lei 23/11 art. 28 |
-| 3 | **Retenção e legal hold por categoria** (prazo, bloqueio, revisão de eliminação) | AML 10 anos, fiscal 5 anos; requisito de banca e advocacia | Construir: tabela de políticas + job diário; auditoria já existe |
+| 2 | ~~**Assinatura electrónica simples/avançada no documento**~~ — **feito a 08/12/2026** (assinar por ordem, nome escrito/desenho, IP/hora/hash, certificado PDF; `docs/ASSINATURA_ELECTRONICA.md`) | É o pedido nº 1; sem isto perde-se contrato para DocuSign | Falta assinatura de pessoas de fora por link público |
+| 3 | ~~**Retenção e legal hold por categoria**~~ — **feito a 08/12/2026** (políticas, revisão de eliminação, bloqueios; `docs/RETENCAO.md`) | AML 10 anos, fiscal 5 anos; requisito de banca e advocacia | Auditoria já existe e regista tudo |
 | 4 | **Assinatura Authenticode do instalador Windows** + publicar `.dmg` macOS | SmartScreen mata a conversão | Comprar certificado (já preparado no CI) |
 | 5 | **Pagamento Multicaixa automático** | Fecho imediato, menos suporte | Fornecedor de pagamentos → webhook → `approveOrder` (já pronto) |
 | 6 | **Verificar o QR da AGT no leitor** e distinguir claramente "autenticidade DocID" de "código AGT" | Transparência e confiança | Ler o QR AGT num campo separado do `/v` |

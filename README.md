@@ -38,6 +38,8 @@ Em produção: API em `https://didall.milvendas.ao`, site, downloads e painel da
 - **Assinatura electrónica** dentro da organização — pedido por ordem, nome escrito e
   consentimento, IP/hora/hash registados e certificado de conclusão em PDF
   (ver [`docs/ASSINATURA_ELECTRONICA.md`](docs/ASSINATURA_ELECTRONICA.md)).
+- **Retenção e legal hold** — prazo por categoria, revisão de eliminação e bloqueio para
+  litígios ou auditorias (ver [`docs/RETENCAO.md`](docs/RETENCAO.md)).
 - **Partilha entre sectores com aprovação** do supervisor e pedidos de acesso a
   documentos restritos; notificações em tempo real (SSE) e por e-mail.
 - **Vigilância de pastas, scanner e impressoras** no desktop; classificação de categoria

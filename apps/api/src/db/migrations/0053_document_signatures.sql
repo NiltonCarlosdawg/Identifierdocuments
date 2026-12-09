@@ -76,3 +76,10 @@ DROP POLICY IF EXISTS tenant_isolation_signature_signers ON signature_signers;
 --> statement-breakpoint
 CREATE POLICY tenant_isolation_signature_signers ON signature_signers
   FOR ALL USING (tenant_id = NULLIF(current_setting('app.current_tenant', true), '')::uuid);
+--> statement-breakpoint
+
+-- O job diário vê, fora de qualquer tenant, os pedidos cujo prazo passou (só o tenant_id).
+-- O GUC é ligado só pela ligação workerClient (apps/api/src/db/index.ts).
+DROP POLICY IF EXISTS signature_worker ON signature_requests;
+CREATE POLICY signature_worker ON signature_requests
+  FOR SELECT USING (current_setting('app.signature_worker', true) = 'on');

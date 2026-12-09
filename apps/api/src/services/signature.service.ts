@@ -12,7 +12,7 @@
 import { createHash } from "node:crypto";
 import { and, asc, eq, inArray, lt } from "drizzle-orm";
 import type { DB } from "../db";
-import { lookupDb } from "../db";
+import { workerDb } from "../db";
 import { withTenant } from "../db/withTenant";
 import {
   auditLogs, documents, documentVersions, organizations, sectors, signatureRequests, signatureSigners, users,
@@ -436,7 +436,8 @@ export async function signatureCertificate(tx: DB, auth: AuthPayload, tenantId: 
 export async function expireSignatureRequests(now: Date, onlyOrg?: string): Promise<number> {
   const orgRows = onlyOrg
     ? [{ id: onlyOrg }]
-    : await lookupDb.select({ id: organizations.id }).from(organizations);
+    : await workerDb.selectDistinct({ id: signatureRequests.tenantId }).from(signatureRequests)
+        .where(and(eq(signatureRequests.status, "pending"), lt(signatureRequests.expiresAt, now)));
   let total = 0;
   for (const org of orgRows) {
     try {
