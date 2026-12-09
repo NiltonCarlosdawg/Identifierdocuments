@@ -23,7 +23,14 @@ const warn: Tone = { cls: "border-docid-tertiary bg-docid-tertiary/10 text-docid
 const info: Tone = { cls: "border-docid-primary bg-docid-primary/10 text-docid-link", icon: Info };
 const neutral: Tone = { cls: "border-docid-border bg-docid-surface text-docid-text", icon: HelpCircle };
 
+function isAgtQr(input: string): boolean {
+  const t = input.toLowerCase();
+  return t.includes("minfin.gov.ao") || t.includes("agt.gov") || t.includes("/fe/") || t.includes("fatura") || t.includes("fiscal");
+}
+
 function headline(off: OfflineResult, on: Online | null, input: string): { tone: Tone; title: string; text: string } {
+  // QR da AGT (factura certificada): não é do DocID e não se verifica aqui.
+  if (isAgtQr(input) && !extractQrText(input)) return { tone: info, title: "Este é um QR da AGT, não do DocID", text: "O DocID não verifica facturas certificadas pela AGT. Confirme a factura no portal da AGT ou no software de facturação que a emitiu. O DocID arquiva documentos; não substitui o código digital da AGT." };
   // Texto que nem tem o formato do DocID (outro QR, uma ligação qualquer): não é uma falsificação, é engano.
   if (off.status === "invalid" && !extractQrText(input)) return { tone: neutral, title: "Isto não é um QR do DocID", text: "O texto lido não tem o formato dos QR do DocID. Confirme que leu o QR de autenticidade do documento (a ligação começa por docid.milvendas.ao/v)." };
   if (on) {
