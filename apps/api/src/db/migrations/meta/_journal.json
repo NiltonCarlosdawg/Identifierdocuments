@@ -414,6 +414,13 @@
       "when": 1798900000000,
       "tag": "0058_webhooks",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1799000000000,
+      "tag": "0059_assistant_history",
+      "breakpoints": true
     }
   ]
 }

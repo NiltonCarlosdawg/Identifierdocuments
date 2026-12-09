@@ -10,12 +10,14 @@ import { formatAmount } from "../../shared/documentFields";
 interface Source {
   n: number; documentId: string; identifier: string; categoryName: string | null; counterparty: string | null;
   amount: string | null; currency: string | null; validUntil: string | null; filename: string | null; snippet: string;
+  page?: number | null;
 }
 interface AskResult {
   answer: string | null; mode: "ai" | "search"; aiEnabled: boolean; sources: Source[]; cited: number[];
   period?: { from: string | null; to: string; label: string } | null;
 }
 interface Turn { question: string; result: AskResult }
+interface HistoryRow extends AskResult { id: string; question: string; createdAt: string }
 
 const EXAMPLES = ["O que expira este mês?", "Que contratos expiram nos próximos 3 meses?", "Facturas da Construtora Kwanza Norte", "Qual é a validade do contrato com a Sonangol?"];
 const fmtDay = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
@@ -38,7 +40,24 @@ export default function Assistant() {
   const [error, setError] = useState("");
   // A conversa fica só aqui: o servidor recebe as últimas voltas e não guarda perguntas.
   const [turns, setTurns] = useState<Turn[]>([]);
+  const [history, setHistory] = useState<HistoryRow[]>([]);
   const endRef = useRef<HTMLDivElement>(null);
+  const loadHistory = async () => {
+    try {
+      const r = await api.get<{ data: HistoryRow[] }>("/assistant/history?limit=10");
+      setHistory(r.data || []);
+    } catch { /* o histórico é um extra: sem ele a conversa continua */ }
+  };
+  useEffect(() => { void loadHistory(); }, []);
+
+  const clearHistory = async () => {
+    try {
+      await api.delete("/assistant/history");
+      setHistory([]);
+    } catch (err) {
+      setError(mapError(err, "Não foi possível apagar o histórico."));
+    }
+  };
   useEffect(() => { endRef.current?.scrollIntoView({ block: "end", behavior: "smooth" }); }, [turns.length, busy]);
 
   const ask = async (q: string) => {
@@ -56,6 +75,7 @@ export default function Assistant() {
       })).data;
       setTurns(ts => [...ts, { question: text, result }]);
       setQuestion("");
+      void loadHistory();
     } catch (err) {
       setError(mapError(err, "Não foi possível perguntar ao assistente."));
     } finally { setBusy(false); }
@@ -83,6 +103,29 @@ export default function Assistant() {
           </div>
         )}
       </form>
+      {history.length > 0 && (
+        <section className="space-y-2" data-testid="assistant-history">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-semibold uppercase tracking-wide text-docid-muted">Perguntas anteriores</p>
+            <button type="button" onClick={() => void clearHistory()} className="text-xs text-docid-muted hover:text-docid-error">
+              Apagar histórico
+            </button>
+          </div>
+          <ul className="divide-y divide-docid-border rounded-lg border border-docid-border">
+            {history.map(h => (
+              <li key={h.id}>
+                <button type="button" onClick={() => { setTurns([{ question: h.question, result: h }]); setError(""); }}
+                  className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-docid-surface-high">
+                  <span className="min-w-0 truncate text-sm text-docid-text">{h.question}</span>
+                  <span className="shrink-0 text-[11px] text-docid-muted">
+                    {h.sources.length} fonte{h.sources.length === 1 ? "" : "s"} · {new Date(h.createdAt).toLocaleDateString("pt-AO")}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <div ref={endRef} />
     </div>
   );
@@ -117,6 +160,7 @@ function TurnView({ turn, last }: { turn: Turn; last: boolean }) {
                     {result.mode === "ai" && <span className="rounded bg-docid-primary/15 px-1.5 text-xs font-semibold text-docid-primary-soft">[{s.n}]</span>}
                     <span className="font-mono text-sm font-semibold text-docid-text">{s.identifier}</span>
                     {s.categoryName && <span className="text-xs text-docid-muted">{s.categoryName}</span>}
+                    {s.page ? <span className="rounded-full bg-docid-surface-high px-2 py-0.5 text-[11px] text-docid-muted">página {s.page}</span> : null}
                     <ValidityBadge validUntil={s.validUntil} />
                   </div>
                   {(s.counterparty || s.amount) && <p className="mt-1 text-xs text-docid-text">{[s.counterparty, s.amount && formatAmount(s.amount, s.currency)].filter(Boolean).join(" · ")}</p>}

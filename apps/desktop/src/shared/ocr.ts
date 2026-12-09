@@ -104,7 +104,9 @@ export async function ocrPdf(bytes: ArrayBuffer | Uint8Array, onProgress?: (p: O
         canvas.width = canvas.height = 0; // liberta a memória da página já
       }
     });
-    return out.filter(Boolean).join("\n\n");
+    // "\f" separa as páginas: o assistente usa-o para citar a página. Não filtrar vazias, para
+    // a numeração não andar.
+    return out.join("\f");
   } finally {
     await doc.destroy();
   }

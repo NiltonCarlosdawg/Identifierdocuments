@@ -1035,3 +1035,17 @@ export const webhookDeliveries = pgTable("webhook_deliveries", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   deliveredAt: timestamp("delivered_at", { withTimezone: true }),
 }, (t) => ({ indexes: [index("webhook_deliveries_tenant_idx").on(t.tenantId, t.createdAt), index("webhook_deliveries_due_idx").on(t.status, t.nextAttemptAt)] }) );
+
+/** Histórico do assistente (0059): as perguntas e respostas de cada pessoa. */
+export const assistantHistory = pgTable("assistant_history", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  question: text("question").notNull(),
+  answer: text("answer"),
+  mode: text("mode", { enum: ["ai", "search"] }).notNull(),
+  sources: jsonb("sources").$type<unknown[]>().notNull().default([]),
+  cited: integer("cited").array().notNull().default(sql`'{}'::integer[]`),
+  period: jsonb("period").$type<unknown>(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({ indexes: [index("assistant_history_user_idx").on(t.tenantId, t.userId, t.createdAt)] }) );

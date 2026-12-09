@@ -10,9 +10,9 @@
  *    documentos enviados e cita-os como [1], [2]; citações a documentos que não foram enviados
  *    são retiradas. Sem IA, a resposta é a lista dos documentos encontrados.
  */
-import { and, eq, gte, inArray, isNotNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import type { DB } from "../db";
-import { auditLogs, categories, documents, documentVersions, identifiers, organizations } from "../db/schema";
+import { assistantHistory, auditLogs, categories, documents, documentVersions, identifiers, organizations } from "../db/schema";
 import type { AuthPayload } from "../middleware/auth";
 import { getFreshRoles } from "../middleware/auth";
 import { isTenantAdmin } from "./access-decision.service";
@@ -108,6 +108,8 @@ export interface Source {
   filename: string | null;
   createdAt: string;
   snippet: string;
+  /** Página do texto onde está o excerto (1…); null quando o texto não tem marcas de página. */
+  page: number | null;
 }
 
 /** Excerto do texto à volta da primeira palavra encontrada (ou o início). */
@@ -118,6 +120,21 @@ export function snippetFor(text: string, words: string[]): string {
   for (const w of words) { const i = hay.indexOf(w); if (i >= 0 && (at < 0 || i < at)) at = i; }
   const start = Math.max(0, at < 0 ? 0 : at - 200);
   return text.slice(start, start + SNIPPET).replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Excerto e página. O texto do OCR separa as páginas com "\f" (shared/ocr.ts); sem marcas, a
+ * página fica null em vez de se inventar uma.
+ */
+export function snippetAndPage(text: string, words: string[]): { snippet: string; page: number | null } {
+  const snippet = snippetFor(text, words);
+  if (!text.includes("\f")) return { snippet, page: null };
+  const pages = text.split("\f");
+  const hay = normalizeSearch(text);
+  const first = words.find((w) => hay.includes(w));
+  if (!first) return { snippet, page: 1 };
+  const at = pages.findIndex((p) => normalizeSearch(p).includes(first));
+  return { snippet, page: at >= 0 ? at + 1 : 1 };
 }
 
 /** Documentos que respondem à pergunta e que a pessoa pode abrir, do mais relevante para o menos. */
@@ -205,7 +222,10 @@ export async function retrieve(tx: DB, auth: AuthPayload, question: string, opts
     n: i + 1, documentId: r.documentId, identifier: r.identifier, categoryName: r.categoryName ?? null,
     counterparty: r.counterparty ?? null, counterpartyNif: r.counterpartyNif ?? null, amount: amountText(r.amount),
     currency: r.currency ?? null, validUntil: r.validUntil ?? null, filename: r.filename ?? null,
-    createdAt: r.createdAt.toISOString(), snippet: snippetFor(textOf.get(r.documentId) ?? "", words),
+    createdAt: r.createdAt.toISOString(), ...(() => {
+      const { snippet, page } = snippetAndPage(textOf.get(r.documentId) ?? "", words);
+      return { snippet, page };
+    })(),
   }));
 }
 
@@ -221,6 +241,7 @@ export function contextFor(sources: Source[]): string {
     s.amount && `Valor: ${s.amount} ${s.currency ?? "AOA"}`,
     s.validUntil && `Válido até: ${s.validUntil}`,
     `Registado em: ${s.createdAt.slice(0, 10)}`,
+    s.page && `Página: ${s.page}`,
     s.snippet && `Texto: ${s.snippet}`,
   ].filter(Boolean).join("\n")).join("\n\n");
 }
@@ -301,8 +322,42 @@ export async function ask(tx: DB, auth: AuthPayload, question: string, ip?: stri
     // A pergunta pode ter dados pessoais: fica só o que foi consultado.
     metadata: JSON.stringify({ sources: sources.map((s) => s.identifier), sentToAi: aiEnabled && sources.length > 0, answered: !!fromAi }), ip: ip ?? null,
   });
-  if (fromAi) return { answer: fromAi.answer, mode: "ai", aiEnabled, sources, cited: fromAi.cited, period };
-  return { answer: null, mode: "search", aiEnabled, sources, cited: [], period };
+  const result: AskResult = fromAi
+    ? { answer: fromAi.answer, mode: "ai", aiEnabled, sources, cited: fromAi.cited, period }
+    : { answer: null, mode: "search", aiEnabled, sources, cited: [], period };
+
+  // Histórico da pessoa (0059): a pergunta e a resposta ficam guardadas para voltar noutro dia
+  // ou noutro computador. A auditoria continua a guardar só as fontes.
+  await tx.insert(assistantHistory).values({
+    tenantId: auth.tenantId, userId: auth.userId, question: q, answer: result.answer,
+    mode: result.mode, sources, cited: result.cited, period: result.period,
+  });
+  return result;
+}
+
+export interface HistoryEntry {
+  id: string; question: string; answer: string | null; mode: "ai" | "search";
+  sources: Source[]; cited: number[]; period: ExpiryPeriod | null; createdAt: string;
+}
+
+/** Últimas perguntas da pessoa (só as dela). */
+export async function listAssistantHistory(tx: DB, auth: AuthPayload, limit = 20): Promise<HistoryEntry[]> {
+  const rows = await tx.select().from(assistantHistory)
+    .where(and(eq(assistantHistory.tenantId, auth.tenantId), eq(assistantHistory.userId, auth.userId)))
+    .orderBy(desc(assistantHistory.createdAt)).limit(Math.min(Math.max(limit, 1), 50));
+  return rows.map((r) => ({
+    id: r.id, question: r.question, answer: r.answer, mode: r.mode,
+    sources: (r.sources ?? []) as Source[], cited: r.cited ?? [],
+    period: (r.period ?? null) as ExpiryPeriod | null, createdAt: r.createdAt.toISOString(),
+  }));
+}
+
+/** Apaga o histórico da pessoa. Devolve quantas perguntas saíram. */
+export async function clearAssistantHistory(tx: DB, auth: AuthPayload): Promise<number> {
+  const rows = await tx.delete(assistantHistory)
+    .where(and(eq(assistantHistory.tenantId, auth.tenantId), eq(assistantHistory.userId, auth.userId)))
+    .returning({ id: assistantHistory.id });
+  return rows.length;
 }
 
 /* ───────── Resumo de um documento ───────── */

@@ -5,7 +5,7 @@ import { requireAuth } from "../middleware/auth";
 import { checkRateLimit } from "../middleware/rateLimit";
 import { withTenant } from "../db/withTenant";
 import { safeError } from "../lib/errors";
-import { ask, summarizeDocument } from "../services/assistant.service";
+import { ask, clearAssistantHistory, listAssistantHistory, summarizeDocument } from "../services/assistant.service";
 
 /** Assistente: perguntas sobre os documentos que a pessoa pode abrir (services/assistant.service.ts). */
 export const assistantModule = new (Elysia as any)({ prefix: "/assistant" })
@@ -33,6 +33,18 @@ export const assistantModule = new (Elysia as any)({ prefix: "/assistant" })
     }),
     detail: { summary: "Perguntar ao assistente sobre os documentos", tags: ["Assistente"] },
   })
+
+  // Histórico da pessoa (0059): as suas últimas perguntas e respostas.
+  .get("/history", async ({ auth, tenantId, query }: any) =>
+    withTenant(tenantId, async (tx) => ({ data: await listAssistantHistory(tx, auth!, Number(query.limit ?? 20)) })),
+    {
+      query: t.Object({ limit: t.Optional(t.String()) }),
+      detail: { summary: "Histórico do assistente", tags: ["Assistente"] },
+    })
+
+  .delete("/history", async ({ auth, tenantId }: any) =>
+    withTenant(tenantId, async (tx) => ({ data: { deleted: await clearAssistantHistory(tx, auth!) } })),
+    { detail: { summary: "Apagar o histórico do assistente", tags: ["Assistente"] } })
 
   // Resumo de um documento pela IA (com a IA ligada na organização e acesso ao documento).
   .post("/summarize", async ({ auth, body, set, clientIp, tenantId }) => {
