@@ -247,7 +247,7 @@ ERPs certificados por API (o que já faz com SuaFatura, e pode fazer com Primave
 | 2 | ~~**Assinatura electrónica simples/avançada no documento**~~ — **feito a 08/12/2026** (assinar por ordem, nome escrito/desenho, IP/hora/hash, certificado PDF; `docs/ASSINATURA_ELECTRONICA.md`) | É o pedido nº 1; sem isto perde-se contrato para DocuSign | Falta assinatura de pessoas de fora por link público |
 | 3 | ~~**Retenção e legal hold por categoria**~~ — **feito a 08/12/2026** (políticas, revisão de eliminação, bloqueios; `docs/RETENCAO.md`) | AML 10 anos, fiscal 5 anos; requisito de banca e advocacia | Auditoria já existe e regista tudo |
 | 4 | **Assinatura Authenticode do instalador Windows** + publicar `.dmg` macOS | SmartScreen mata a conversão | Comprar certificado (já preparado no CI) |
-| 5 | **Pagamento Multicaixa automático** | Fecho imediato, menos suporte | Fornecedor de pagamentos → webhook → `approveOrder` (já pronto) |
+| 5 | ~~**Pagamento Multicaixa automático**~~ — **feito a 09/12/2026** (webhook `POST /payments/webhook` com segredo; `docs/PAGAMENTOS.md`) | Fecho imediato, menos suporte | Falta ligar o fornecedor de pagamentos e configurar `PAYMENT_WEBHOOK_SECRET` + `PAYMENT_SYSTEM_PROVIDER_ID` |
 | 6 | **Verificar o QR da AGT no leitor** e distinguir claramente "autenticidade DocID" de "código AGT" | Transparência e confiança | Ler o QR AGT num campo separado do `/v` |
 
 ### P1 — paridade com o mercado (3–6 meses)
