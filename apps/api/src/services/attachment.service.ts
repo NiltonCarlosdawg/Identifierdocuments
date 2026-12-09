@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { DB } from "../db";
 import { identifiers, documents, documentVersions, documentShares, auditLogs, categories, users } from "../db/schema";
-import { eq, and, or, isNull, desc, inArray, count, sql, type SQL } from "drizzle-orm";
+import { eq, and, or, ne, isNull, desc, inArray, count, sql, type SQL } from "drizzle-orm";
 import { extractDocumentText, verifyDocumentContainsIdentifier } from "./document.service";
 import { findTextMatches, searchWords, textColumns } from "./document-text.service";
 import { amountText, matchesValidity, todayIn, type ValidityFilter } from "./identifier-fields.service";
@@ -715,12 +715,13 @@ export async function listDocumentsForApi(
   // Por omissão uma linha por identificador (o principal); com identifierId, todos os tipos.
   base.push(opts.identifierId ? eq(documents.identifierId, opts.identifierId) : eq(documents.kind, "primary"));
   if (!isAdmin) {
-    const visible: SQL[] = [eq(documents.uploadedBy, auth.userId), eq(identifiers.visibility, "public")];
-    if (auth.sectorId) visible.push(eq(identifiers.sectorId, auth.sectorId));
+    // creator_only só entra aqui por quem o criado/carregou (createdBy/uploadedBy) ou por partilha:
+    // a cláusula de sector fica de fora para não dar acesso a quem só tem o sector em comum.
+    const visible: SQL[] = [eq(documents.uploadedBy, auth.userId), eq(identifiers.visibility, "public"), eq(identifiers.createdBy, auth.userId)];
+    if (auth.sectorId) visible.push(and(ne(identifiers.visibility, "creator_only"), eq(identifiers.sectorId, auth.sectorId)));
     if (shared.length) visible.push(inArray(documents.id, shared));
     base.push(or(...visible)!);
   }
-
   const f: SQL[] = [];
   if (opts.group) f.push(eq(categories.group, opts.group));
   if (opts.validity) {

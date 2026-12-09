@@ -184,7 +184,7 @@ export const categories = pgTable("categories", {
   name: text("name").notNull(),
   group: text("group").notNull(),
   prefix: text("prefix").notNull().unique(),
-  defaultVisibility: text("default_visibility", { enum: ["public", "sector_only"] }).notNull().default("public"),
+  defaultVisibility: text("default_visibility", { enum: ["public", "sector_only", "creator_only"] }).notNull().default("public"),
   requiresSequential: boolean("requires_sequential").notNull().default(false),
   /** Modelo de setor de atividade (0047): NULL = categoria geral, visível a todas as organizações. */
   industry: text("industry", { enum: ["construcao", "saude", "ensino", "advocacia"] }),
@@ -200,7 +200,7 @@ export const identifiers = pgTable("identifiers", {
   sequence: integer("sequence").notNull(),
   issuedTo: text("issued_to"),
   description: text("description"),
-  visibility: text("visibility", { enum: ["public", "sector_only"] }).notNull().default("public"),
+  visibility: text("visibility", { enum: ["public", "sector_only", "creator_only"] }).notNull().default("public"),
   status: text("status", { enum: ["draft", "active", "attached", "cancelled"] }).notNull().default("draft"),
   origin: text("origin", { enum: ["digital", "physical"] }).notNull().default("digital"),
   createdBy: uuid("created_by").references(() => users.id),

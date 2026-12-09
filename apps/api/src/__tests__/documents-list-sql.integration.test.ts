@@ -41,7 +41,7 @@ beforeAll(async () => {
     }
     await tx.insert(userRoles).values({ userId: people.carla, roleId: adminRole.id });
 
-    type Spec = { cat: typeof rh; sector: string; vis: "public" | "sector_only"; by: keyof typeof people; issuedTo?: string | null;
+    type Spec = { cat: typeof rh; sector: string; vis: "public" | "sector_only" | "creator_only"; by: keyof typeof people; issuedTo?: string | null;
       counterparty?: string; nif?: string; valid?: string | null; status?: "active" | "attached" | "cancelled"; tags?: string[];
       label?: string; filename: string; text?: string; days: number; attachment?: boolean };
     const specs: Spec[] = [
@@ -50,7 +50,8 @@ beforeAll(async () => {
       { cat: com, sector: secA, vis: "sector_only", by: "alice", counterparty: "Sonangol Distribuidora", nif: "5000123456", filename: "proposta_50%.pdf", valid: dayOffset(100), days: 3, label: "Proposta anual" },
       { cat: com, sector: secB, vis: "sector_only", by: "bruno", counterparty: "Unitel", filename: "partilhado.pdf", text: "fornecimento de cimento para a obra do talatona", days: 4, status: "attached" },
       { cat: com, sector: secB, vis: "public", by: "bruno", issuedTo: null, filename: "facturação.docx", tags: ["renovação pendente"], days: 5, status: "cancelled" },
-      { cat: rh, sector: secB, vis: "sector_only", by: "alice", issuedTo: "José Ávila", filename: "admissao.pdf", valid: dayOffset(0), days: 6 },
+      // No sector da Alice, criado pelo Bruno: sem a regra, a cláusula de sector dava-lhe acesso.
+      { cat: com, sector: secA, vis: "creator_only", by: "bruno", filename: "privado.pdf", days: 8 },      { cat: rh, sector: secB, vis: "sector_only", by: "alice", issuedTo: "José Ávila", filename: "admissao.pdf", valid: dayOffset(0), days: 6 },
       { cat: com, sector: secA, vis: "public", by: "carla", filename: "anexo.pdf", days: 7, attachment: true },
     ];
     let n = 0;
@@ -101,8 +102,10 @@ async function expected(auth: AuthPayload, f: DocumentListFilters): Promise<stri
     const words = f.q ? searchWords(f.q) : [];
     const hits = words.length ? await findTextMatches(tx, words) : new Map<string, Set<string>>();
     return all
-      .filter(d => isAdmin || d.uploadedBy === auth.userId || d.identifier?.visibility === "public"
-        || d.identifier?.sectorId === auth.sectorId || shared.has(d.id))
+      .filter(d => isAdmin || d.uploadedBy === auth.userId || d.identifier?.createdBy === auth.userId
+        || d.identifier?.visibility === "public"
+        || (d.identifier?.visibility !== "creator_only" && d.identifier?.sectorId === auth.sectorId)
+        || shared.has(d.id))
       .filter(d => d.kind === "primary")
       .filter(d => matchesDocumentFilters({
         filename: d.versions[0]?.filename ?? null, label: d.label, tags: parseDocumentTags(d.tags), identifier: d.identifier?.identifier ?? null,
@@ -144,9 +147,9 @@ describe("lista de documentos no SQL = regra em memória", () => {
 
   test("os resultados não são vazios por acaso (valores concretos)", async () => {
     const alice = who("alice", secA), bruno = who("bruno", secB), carla = who("carla", secA);
-    expect((await actual(carla, {})).length).toBe(7);
+    expect((await actual(carla, {})).length).toBe(8);
     expect((await actual(alice, {})).length).toBe(6);   // não vê o contrato restrito do setor B
-    expect((await actual(bruno, {})).length).toBe(6);   // só não vê a proposta restrita do setor A
+    expect((await actual(bruno, {})).length).toBe(7);   // só não vê a proposta restrita do setor A
     expect((await actual(alice, { q: "cimento talatona" })).length).toBe(1); // no texto, e partilhado com ela
     expect((await actual(carla, { q: "LÚCIA" })).length).toBe(2);
     expect((await actual(carla, { q: "facturacao" })).length).toBe(1);
@@ -160,12 +163,12 @@ describe("lista de documentos no SQL = regra em memória", () => {
     const auth = who("carla", secA);
     const p1 = await withTenant(orgId, (tx) => listDocumentsForApi(tx, auth, { tenantId: orgId, page: 1, limit: 4 }));
     const p2 = await withTenant(orgId, (tx) => listDocumentsForApi(tx, auth, { tenantId: orgId, page: 2, limit: 4 }));
-    expect(p1.meta.total).toBe(7);
+    expect(p1.meta.total).toBe(8);
     expect(p1.data).toHaveLength(4);
-    expect(p2.data).toHaveLength(3);
+    expect(p2.data).toHaveLength(4);
     const dates = [...p1.data, ...p2.data].map((d: { createdAt: Date }) => new Date(d.createdAt).getTime());
     expect(dates).toEqual([...dates].sort((a, b) => b - a));
-    expect(p1.meta.categories.reduce((n: number, c: { count: number }) => n + c.count, 0)).toBe(7);
+    expect(p1.meta.categories.reduce((n: number, c: { count: number }) => n + c.count, 0)).toBe(8);
   });
 
   test("com identifierId devolve também os anexos; a outra organização nunca aparece", async () => {
