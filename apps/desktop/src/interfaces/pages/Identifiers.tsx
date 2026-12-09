@@ -468,7 +468,7 @@ function GenerateModal({ categories, onClose, onDone }: { categories: Category[]
   const [issuedTo, setIssuedTo] = useState("");
   const [description, setDescription] = useState("");
   const [origin, setOrigin] = useState<"digital" | "physical">("digital");
-  const [visibility, setVisibility] = useState<"public" | "sector_only">("sector_only");
+  const [visibility, setVisibility] = useState<"public" | "sector_only" | "creator_only">("sector_only");
   const { generate, loading, error, result, clearError, reset } = useGenerateIdentifier();
   const user = useAuthStore(s => s.user);
   const [isOffline, setIsOffline] = useState(false);
@@ -590,6 +590,7 @@ function GenerateModal({ categories, onClose, onDone }: { categories: Category[]
           <label className="mb-1.5 block text-xs font-semibold text-docid-muted">Visibilidade</label>
           <div className="flex gap-2">
             <button onClick={() => setVisibility("sector_only")} className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium transition ${visibility === "sector_only" ? "border-docid-primary bg-docid-primary/10 text-docid-primary-soft" : "border-docid-border text-docid-muted hover:bg-docid-surface-high"}`}><Lock className="h-4 w-4" /> Apenas setor</button>
+            <button onClick={() => setVisibility("creator_only")} className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium transition ${visibility === "creator_only" ? "border-docid-primary bg-docid-primary/10 text-docid-primary-soft" : "border-docid-border text-docid-muted hover:bg-docid-surface-high"}`}><Lock className="h-4 w-4" /> Só o criador</button>
             <button onClick={() => setVisibility("public")} className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium transition ${visibility === "public" ? "border-docid-primary bg-docid-primary/10 text-docid-primary-soft" : "border-docid-border text-docid-muted hover:bg-docid-surface-high"}`}><Globe className="h-4 w-4" /> Público</button>
           </div>
         </div>

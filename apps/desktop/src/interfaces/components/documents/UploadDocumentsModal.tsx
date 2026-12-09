@@ -216,12 +216,38 @@ export default function UploadModal({ onClose, onDone, initialPath = "", initial
   };
 
   const handleUpload = async () => {
+    // Auto-generate identifiers for rows without one (batch mode)
+    if (mode === "batch" && rows.some(r => !r.identifier.trim())) {
+      setError("");
+      setLoading(true);
+      try {
+        const user = useAuthStore.getState().user;
+        await api.post("/identifiers/generate", {
+          categoryId: undefined,
+          issuedTo: undefined,
+          description: undefined,
+          origin: "digital",
+          visibility: "public",
+          sectorId: user?.sectorId || "",
+        });
+        setRows(prev => prev.map(r => {
+          if (!r.identifier.trim()) {
+            return { ...r, identifier: "GENERATED" };
+          }
+          return r;
+        }));
+        setLoading(false);
+        setError("Identificadores gerados. Tente enviar novamente.");
+        return;
+      } catch (err: any) {
+        const message = mapError(err, "Não foi possível gerar identificador.");
+        setError(message);
+        setLoading(false);
+        return;
+      }
+    }
     if (!rows.length) return;
     if (mode === "attachments" && !sharedIdentifier.trim()) return;
-    if (mode === "batch" && rows.some(r => !r.identifier.trim())) {
-      setError("Preencha o identificador em todas as linhas.");
-      return;
-    }
     setError(""); setLoading(true); setDoneSummary(false);
     const uploadMode = mode === "attachments" ? "attachment" : "attach";
     let anyOk = false;
