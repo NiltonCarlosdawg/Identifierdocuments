@@ -430,6 +430,53 @@ export const retentionReviews = pgTable("retention_reviews", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({ indexes: [index("retention_reviews_tenant_idx").on(t.tenantId, t.status)] }) );
 
+/** Fluxos de aprovação (0057): modelo, etapas, instâncias num documento e decisões. */
+export const workflowTemplates = pgTable("workflow_templates", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => organizations.id),
+  name: text("name").notNull(),
+  categoryId: text("category_id").references(() => categories.id),
+  active: boolean("active").notNull().default(true),
+  createdBy: uuid("created_by").references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({ indexes: [index("workflow_templates_tenant_idx").on(t.tenantId)] }) );
+
+export const workflowSteps = pgTable("workflow_steps", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => organizations.id),
+  templateId: uuid("template_id").notNull().references(() => workflowTemplates.id, { onDelete: "cascade" }),
+  position: smallint("position").notNull(),
+  name: text("name").notNull(),
+  approverRole: text("approver_role", { enum: ["ORG_ADMIN", "SECTOR_SUPERVISOR"] }),
+  approverUserId: uuid("approver_user_id").references(() => users.id),
+  dueDays: smallint("due_days"),
+}, (t) => ({ indexes: [index("workflow_steps_template_idx").on(t.templateId)] }) );
+
+export const workflowInstances = pgTable("workflow_instances", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => organizations.id),
+  documentId: uuid("document_id").notNull().references(() => documents.id, { onDelete: "cascade" }),
+  templateId: uuid("template_id").notNull().references(() => workflowTemplates.id),
+  status: text("status", { enum: ["running", "approved", "rejected", "cancelled"] }).notNull().default("running"),
+  currentPosition: smallint("current_position").notNull().default(1),
+  startedBy: uuid("started_by").notNull().references(() => users.id),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+  title: text("title"),
+}, (t) => ({ indexes: [index("workflow_instances_tenant_idx").on(t.tenantId, t.status)] }) );
+
+export const workflowDecisions = pgTable("workflow_decisions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => organizations.id),
+  instanceId: uuid("instance_id").notNull().references(() => workflowInstances.id, { onDelete: "cascade" }),
+  stepId: uuid("step_id").notNull().references(() => workflowSteps.id),
+  position: smallint("position").notNull(),
+  decidedBy: uuid("decided_by").notNull().references(() => users.id),
+  decision: text("decision", { enum: ["approved", "rejected"] }).notNull(),
+  notes: text("notes"),
+  decidedAt: timestamp("decided_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({ indexes: [index("workflow_decisions_instance_idx").on(t.instanceId)] }) );
+
 /** Documentos recebidos por WhatsApp (0056): um registo por mensagem da Meta. */
 export const whatsappInboundDocuments = pgTable("whatsapp_inbound_documents", {
   id: uuid("id").primaryKey().defaultRandom(),

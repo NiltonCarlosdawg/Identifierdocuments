@@ -17,6 +17,7 @@ import { documentsModule } from "./modules/documents.module";
 import { signaturesModule } from "./modules/signatures.module";
 import { retentionModule } from "./modules/retention.module";
 import { emailCaptureModule, emailCaptureWebhookModule } from "./modules/email-capture.module";
+import { workflowsModule } from "./modules/workflows.module";
 import { assistantModule } from "./modules/assistant.module";
 import { whatsappMeModule, whatsappWebhookModule } from "./modules/whatsapp.module";
 import { startWhatsAppWorker } from "./jobs/whatsapp-worker";
@@ -150,6 +151,7 @@ app
   .use(signaturesModule)
   .use(retentionModule)
   .use(emailCaptureModule)
+  .use(workflowsModule)
   .use(assistantModule)
   .use(whatsappMeModule)
   .use(whatsappWebhookModule)
