@@ -26,6 +26,7 @@ import { startWhatsAppWorker } from "./jobs/whatsapp-worker";
 import { providerModule } from "./modules/provider.module";
 import { plansModule } from "./modules/plans.module";
 import { subscriptionsModule } from "./modules/subscriptions.module";
+import { paymentsModule } from "./modules/payments.module";
 
 import { approvalsModule } from "./modules/approvals.module";
 import { auditModule } from "./modules/audit.module";
@@ -162,6 +163,7 @@ app
   .use(providerModule)
   .use(plansModule)
   .use(subscriptionsModule)
+  .use(paymentsModule)
 
   .use(approvalsModule)
   .use(auditModule)
