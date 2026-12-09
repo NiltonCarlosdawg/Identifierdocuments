@@ -46,4 +46,20 @@ export const FAQ: FaqItem[] = [
     q: "Como actualizo a aplicação?",
     a: "A aplicação verifica actualizações ao arrancar, instala a versão mais recente e mostra o que mudou. Também pode descarregar o instalador por cima da versão antiga: os dados ficam no servidor e a sessão mantém-se.",
   },
+  {
+    q: "O DocID permite assinar documentos electronicamente?",
+    a: "Sim. Membros da organização assinam documentos e o certificado PDF comprova quem assinou e quando. Os documentos podem ainda levar um QR de autenticidade verificável por qualquer pessoa.",
+  },
+  {
+    q: "Posso integrar o DocID com outros sistemas?",
+    a: "Sim. O DocID envia notificações por webhook quando um documento muda de estado, e pode capturar documentos enviados por e-mail para uma caixa dedicada. Integra com ERP, faturação e automatizações como o n8n.",
+  },
+  {
+    q: "Como funciona a retenção de documentos?",
+    a: "O administrador define prazos de retenção por categoria. Documentos sob legal hold não podem ser apagados até o processo terminar, e a auditoria regista todas as alterações.",
+  },
+  {
+    q: "O DocID gera relatórios?",
+    a: "Sim. Administradores exportam um CSV por mês com os documentos e identificadores emitidos, para conferência e auditoria.",
+  },
 ];

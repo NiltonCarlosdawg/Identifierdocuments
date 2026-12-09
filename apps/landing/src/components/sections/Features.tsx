@@ -160,6 +160,30 @@ export function Features() {
             </Tile>
           </Reveal>
         </div>
+
+        <Reveal delay={0.2} className="mt-14 border-t border-docid-border pt-10">
+          <h3 className="font-display text-lg font-semibold tracking-tight text-docid-text">Também incluído</h3>
+          <p className="mt-2 max-w-[62ch] text-sm leading-relaxed text-docid-muted">
+            Para além das funcionalidades acima, o DocID inclui o seguinte.
+          </p>
+          <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {[
+              { title: "Assinaturas electrónicas", body: "Membros da organização assinam documentos; o certificado PDF comprova quem assinou e quando." },
+              { title: "Fluxos de aprovação configuráveis", body: "Etapas por papel ou pessoa, com prazo e escalonamento automático quando atrasa." },
+              { title: "Captura automática por e-mail", body: "Os documentos enviados para uma caixa dedicada entram no DocID sem intervenção manual." },
+              { title: "Integrações por webhook", body: "Notifique sistemas externos (ERP, faturação, n8n) quando um documento muda de estado." },
+              { title: "Políticas de retenção e legal hold", body: "Prazos por categoria e bloqueio de apagamento para auditorias e processos legais." },
+              { title: "Relatórios mensais", body: "Exportação CSV por mês, para administradores, com os documentos e identificadores emitidos." },
+              { title: "Pagamentos Multicaixa", body: "Confirmação automática da subscrição quando o pagamento é recebido." },
+              { title: "Assistente com citações", body: "Responde a perguntas sobre os documentos e indica a página e o trecho de onde veio." },
+            ].map((item) => (
+              <li key={item.title} className="rounded-[14px] border border-docid-border bg-docid-surface p-5">
+                <h4 className="font-display text-base font-semibold tracking-tight text-docid-text">{item.title}</h4>
+                <p className="mt-2 text-sm leading-relaxed text-docid-muted">{item.body}</p>
+              </li>
+            ))}
+          </ul>
+        </Reveal>
       </div>
     </section>
   );

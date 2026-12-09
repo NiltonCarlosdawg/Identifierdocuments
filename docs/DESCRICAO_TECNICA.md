@@ -65,5 +65,4 @@ emitidos pelo software validado, conforme o Decreto Presidencial 71/25 (que revo
 - Confirmação por um contabilista angolano das categorias com numeração sequencial.
 - Testes manuais em runtime dos fluxos offline e do computador partilhado.
 - Monitorização e alertas próprios (hoje: watchdog por cron e UptimeRobot).
-- Assinatura Authenticode do instalador Windows e Apple para macOS.
-- Unificar as peças de licenciamento e automatizar o pagamento Multicaixa.
+- Assinatura Authenticode do instalador Windows e Apple para macOS (CI pronto; falta comprar os certificados).
