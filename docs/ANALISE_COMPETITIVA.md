@@ -255,10 +255,10 @@ ERPs certificados por API (o que já faz com SuaFatura, e pode fazer com Primave
 | # | Item | Porquê | Como |
 |---|---|---|---|
 | 7 | **App móvel** (leitura, câmara com recorte, notificações, aprovar) | O utilizador vive no telemóvel | Reutilizar a build web + PWA + ML Kit/Vision para recorte; ou Tauri mobile |
-| 8 | **Captura por e-mail** (caixa monitorizada por organização, regras, anexos como documentos, remetente autenticado) | As facturas chegam por e-mail | IMAP + fila existente |
-| 9 | **WhatsApp entrante** (receber ficheiro, arquivar com contexto, responder com o identificador) | O mercado angolano envia documentos por WhatsApp | Já existe a infraestrutura de WhatsApp; falta o webhook de documentos |
-| 10 | **Extração de campos com confiança e caixa no documento** (linhas de factura, NIF, totais) | Diferenciador face a GED locais | Azure Document Intelligence ou modelo próprio; revisão humana obrigatória |
-| 11 | **Workflow configurável** (etapas, prazos, escalonamento, aprovar/rejeitar com motivo) | Sai do "só partilha" | Modelo de etapas + notificações já existentes |
+| 8 | ~~**Captura por e-mail**~~ — **feito a 08/12/2026** (caixa com segredo, regras remetente/assunto, anexos como documentos; `docs/EMAIL_CAPTURE.md`) | As facturas chegam por e-mail | Falta a ligação IMAP directa (hoje é webhook do fornecedor) |
+| 9 | ~~**WhatsApp entrante**~~ — **feito a 08/12/2026** (número verificado, descarga da Graph API, identificador novo; `docs/WHATSAPP_ENTRANTE.md`) | O mercado angolano envia documentos por WhatsApp | Falta responder com o identificador (precisa de modelo aprovado) |
+| 10 | ~~**Extração de campos com confiança**~~ — **feito a 08/12/2026** (rótulos, confiança e linha de origem; `docs/CAMPOS_DOCUMENTO.md`) | Diferenciador face a GED locais | Falta a caixa/coordenadas (precisa de posições do OCR) |
+| 11 | ~~**Workflow configurável**~~ — **feito a 08/12/2026** (etapas por papel ou pessoa, aprovar/recusar com motivo; `docs/FLUXOS.md`) | Sai do "só partilha" | Falta ecrã próprio e escalonamento por prazo |
 | 12 | **Webhooks para clientes** + mais conectores (Primavera, PHC, Odoo) | O ERP passa a confiar no DocID | Eventos `document.created`, `approved`, `revoked` |
 | 13 | **Relatórios e exportação** (por sector, categoria, tempo de aprovação, expirações) | Pedido no primeiro mês de qualquer cliente | Consultas + CSV/Excel |
 | 14 | **Assistente com citações à página e histórico** | Paridade com Box/Copilot | Índice por página + deep link |
