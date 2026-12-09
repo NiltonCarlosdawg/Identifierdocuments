@@ -24,7 +24,7 @@ export default function EmailCaptureSettings() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ name: "", address: "", categoryId: "" });
-  const [rule, setRule] = useState({ accountId: "", name: "", senderContains: "", categoryId: "" });
+  const [rule, setRule] = useState({ accountId: "", name: "", senderContains: "", subjectContains: "", categoryId: "" });
 
   const load = useCallback(async () => {
     setError("");
@@ -65,11 +65,13 @@ export default function EmailCaptureSettings() {
   const createRule = async () => {
     setBusy(true); setError("");
     try {
+      const sender = rule.senderContains.trim();
+      const subject = rule.subjectContains.trim();
       await api.post("/email-capture/rules", {
-        accountId: rule.accountId, name: rule.name.trim() || rule.senderContains.trim(),
-        senderContains: rule.senderContains.trim() || undefined, categoryId: rule.categoryId,
+        accountId: rule.accountId, name: rule.name.trim() || sender || subject,
+        senderContains: sender || undefined, subjectContains: subject || undefined, categoryId: rule.categoryId,
       });
-      setRule({ accountId: rule.accountId, name: "", senderContains: "", categoryId: "" });
+      setRule({ accountId: rule.accountId, name: "", senderContains: "", subjectContains: "", categoryId: "" });
       await load();
     } catch (err) {
       setError(mapError(err, "Não foi possível criar a regra."));
@@ -135,7 +137,7 @@ export default function EmailCaptureSettings() {
             <ul className="divide-y divide-docid-border rounded-lg border border-docid-border">
               {rules.map(r => (
                 <li key={r.id} className="px-3 py-2 text-xs text-docid-text">
-                  {r.name} · {r.senderContains ? `remetente contém "${r.senderContains}"` : `assunto contém "${r.subjectContains}"`} → {r.categoryName}
+                  {r.name} · {r.senderContains && `remetente contém "${r.senderContains}"`}{r.senderContains && r.subjectContains ? " e " : ""}{r.subjectContains && `assunto contém "${r.subjectContains}"`} → {r.categoryName}
                 </li>
               ))}
             </ul>
@@ -148,7 +150,10 @@ export default function EmailCaptureSettings() {
               </select>
             </label>
             <label className="text-xs text-docid-muted">Remetente contém
-              <input value={rule.senderContains} onChange={e => setRule(r => ({ ...r, senderContains: e.target.value }))} className="docid-input mt-1 w-48 text-sm" placeholder="fornecedor.ao" />
+              <input value={rule.senderContains} onChange={e => setRule(r => ({ ...r, senderContains: e.target.value }))} className="docid-input mt-1 w-44 text-sm" placeholder="fornecedor.ao" />
+            </label>
+            <label className="text-xs text-docid-muted">Assunto contém
+              <input value={rule.subjectContains} onChange={e => setRule(r => ({ ...r, subjectContains: e.target.value }))} className="docid-input mt-1 w-44 text-sm" placeholder="Fatura" />
             </label>
             <label className="text-xs text-docid-muted">Categoria
               <select value={rule.categoryId} onChange={e => setRule(r => ({ ...r, categoryId: e.target.value }))} className="docid-input mt-1 w-44 text-sm">
@@ -156,7 +161,9 @@ export default function EmailCaptureSettings() {
                 {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
             </label>
-            <button onClick={() => void createRule()} disabled={busy || !rule.accountId || !rule.categoryId || !rule.senderContains.trim()} className="docid-button-secondary text-xs">Adicionar regra</button>
+            <button onClick={() => void createRule()}
+              disabled={busy || !rule.accountId || !rule.categoryId || (!rule.senderContains.trim() && !rule.subjectContains.trim())}
+              className="docid-button-secondary text-xs">Adicionar regra</button>
           </div>
         </div>
       )}

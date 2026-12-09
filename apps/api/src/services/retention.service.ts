@@ -142,27 +142,37 @@ export async function listLegalHolds(tx: DB, tenantId: string, onlyActive = true
 
 export async function placeLegalHold(
   tx: DB, auth: AuthPayload, tenantId: string,
-  body: { documentId?: string; identifierId?: string; reason: string; caseReference?: string }, clientIp: string | null,
+  body: { documentId?: string; identifierId?: string; identifier?: string; reason: string; caseReference?: string }, clientIp: string | null,
 ): Promise<Result<typeof legalHolds.$inferSelect>> {
   const denied = await requireAdmin(tx, auth);
   if (denied) return denied;
   const reason = body.reason?.trim().slice(0, 500) ?? "";
   if (!reason) return fail(400, "REASON_REQUIRED", "Diga por que motivo o documento fica bloqueado.");
-  if (!body.documentId && !body.identifierId) return fail(400, "NO_TARGET", "Escolha um documento ou um identificador.");
+
+  // A pessoa escreve o código do documento; a app não tem de saber o id do identificador.
+  let identifierId = body.identifierId ?? null;
+  const code = body.identifier?.trim().toUpperCase() ?? "";
+  if (!body.documentId && !identifierId && code) {
+    const [ident] = await tx.select({ id: identifiers.id }).from(identifiers)
+      .where(and(eq(identifiers.identifier, code), eq(identifiers.tenantId, tenantId)));
+    if (!ident) return fail(404, "NOT_FOUND", "Identificador não encontrado.");
+    identifierId = ident.id;
+  }
+  if (!body.documentId && !identifierId) return fail(400, "NO_TARGET", "Escolha um documento ou um identificador.");
 
   if (body.documentId) {
     const [doc] = await tx.select({ id: documents.id }).from(documents)
       .where(and(eq(documents.id, body.documentId), eq(documents.tenantId, tenantId)));
     if (!doc) return fail(404, "NOT_FOUND", "Documento não encontrado.");
   }
-  if (body.identifierId) {
+  if (identifierId) {
     const [ident] = await tx.select({ id: identifiers.id }).from(identifiers)
-      .where(and(eq(identifiers.id, body.identifierId), eq(identifiers.tenantId, tenantId)));
+      .where(and(eq(identifiers.id, identifierId), eq(identifiers.tenantId, tenantId)));
     if (!ident) return fail(404, "NOT_FOUND", "Identificador não encontrado.");
   }
 
   const [row] = await tx.insert(legalHolds).values({
-    tenantId, documentId: body.documentId ?? null, identifierId: body.identifierId ?? null,
+    tenantId, documentId: body.documentId ?? null, identifierId,
     reason, caseReference: body.caseReference?.trim().slice(0, 200) || null, placedBy: auth.userId,
   }).returning();
   await tx.insert(auditLogs).values({

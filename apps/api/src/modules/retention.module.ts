@@ -63,6 +63,8 @@ export const retentionModule = new (Elysia as any)()
     body: t.Object({
       documentId: t.Optional(t.String()),
       identifierId: t.Optional(t.String()),
+      // Código do documento ("VL-CTR-2026-0101-001"); a API encontra o identificador.
+      identifier: t.Optional(t.String({ maxLength: 60 })),
       reason: t.String({ minLength: 1, maxLength: 500 }),
       caseReference: t.Optional(t.String({ maxLength: 200 })),
     }),

@@ -3,6 +3,7 @@ import { Archive, Lock, Plus, Trash2, Unlock, CheckCircle2 } from "lucide-react"
 import { api } from "../../infrastructure/di/container";
 import { mapError } from "../../shared/errors/mapError";
 import { useAuthStore } from "../stores/authStore";
+import { askConfirm } from "./docid-ui";
 
 /**
  * Configurações → Organização (administradores): retenção de documentos e legal hold (0054).
@@ -73,13 +74,9 @@ export default function RetentionSettings() {
   }, "Não foi possível alterar a política.");
 
   const placeHold = () => run("hold", async () => {
-    // A API recebe o id do identificador; a pessoa escreve o código do documento.
-    const code = holdForm.identifier.trim();
-    const doc = await api.get<{ data: { identifier?: { id: string } } }>(`/documents/${encodeURIComponent(code)}`);
-    const identifierId = doc.data?.identifier?.id;
-    if (!identifierId) throw new Error("Identificador sem registo.");
+    // A API encontra o identificador pelo código que a pessoa escreve.
     await api.post("/retention/holds", {
-      identifierId,
+      identifier: holdForm.identifier.trim(),
       reason: holdForm.reason.trim(),
       caseReference: holdForm.caseReference.trim() || undefined,
     });
@@ -93,7 +90,11 @@ export default function RetentionSettings() {
   }, "Não foi possível levantar o bloqueio.");
 
   const decide = (r: Review, decision: "keep" | "delete") => run(`review-${r.id}`, async () => {
-    if (decision === "delete" && !window.confirm("Eliminar o documento? O ficheiro e as versões são apagados, e o identificador fica sem documento. Esta ação não se desfaz.")) return;
+    if (decision === "delete" && !(await askConfirm({
+      title: "Eliminar o documento?",
+      message: "O ficheiro e as versões são apagados, e o identificador fica sem documento. Esta ação não se desfaz.",
+      confirmLabel: "Eliminar", danger: true,
+    }))) return;
     await api.post(`/retention/reviews/${r.id}/decide`, { decision });
     setMsg(decision === "keep" ? "Documento mantido; a revisão volta no fim do novo prazo." : "Documento eliminado. Ficou registado na auditoria.");
   }, "Não foi possível decidir a revisão.");

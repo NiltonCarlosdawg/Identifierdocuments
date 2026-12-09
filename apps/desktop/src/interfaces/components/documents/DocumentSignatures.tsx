@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../../infrastructure/di/container";
-import { StatusChip } from "../docid-ui";
+import { StatusChip, askConfirm } from "../docid-ui";
 import { mapError } from "../../../shared/errors/mapError";
 import { useAuthStore } from "../../stores/authStore";
 import { PenLine, FileCheck2, Download, X, Ban } from "lucide-react";
@@ -74,7 +74,7 @@ export default function DocumentSignatures({ documentId, onChanged }: { document
   };
 
   const cancel = async (request: SignatureRequest) => {
-    if (!window.confirm("Cancelar este pedido de assinatura? Quem ainda não assinou deixa de poder assinar.")) return;
+    if (!(await askConfirm({ title: "Cancelar o pedido de assinatura?", message: "Quem ainda não assinou deixa de poder assinar.", confirmLabel: "Cancelar pedido", danger: true }))) return;
     setError(""); setNotice("");
     try {
       await api.post(`/signatures/${request.id}/cancel`, {});
@@ -117,6 +117,7 @@ export default function DocumentSignatures({ documentId, onChanged }: { document
               const meta = STATUS[r.status] ?? STATUS.pending;
               const canSign = r.status === "pending" && r.mine?.status === "pending";
               const blocked = canSign && r.signers.some(s => s.orderIndex < (r.mine?.orderIndex ?? 0) && s.status !== "signed");
+              const declineReason = r.signers.find(s => s.declineReason)?.declineReason ?? null;
               return (
                 <li key={r.id} className="rounded-lg border border-docid-border p-3">
                   <div className="flex flex-wrap items-center gap-2">
@@ -141,9 +142,7 @@ export default function DocumentSignatures({ documentId, onChanged }: { document
                       </li>
                     ))}
                   </ol>
-                  {r.signers.find(s => s.declineReason)?.declineReason && (
-                    <p className="mt-1 text-[11px] text-docid-error">Motivo: {r.signers.find(s => s.declineReason)?.declineReason}</p>
-                  )}
+                  {declineReason && <p className="mt-1 text-[11px] text-docid-error">Motivo: {declineReason}</p>}
 
                   {(canSign || r.canCancel || r.status === "completed") && (
                     <div className="mt-2 flex flex-wrap gap-2">
