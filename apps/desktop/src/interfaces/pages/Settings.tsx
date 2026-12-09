@@ -6,6 +6,7 @@ import ExpirySettings from "../components/ExpirySettings";
 import RetentionSettings from "../components/RetentionSettings";
 import EmailCaptureSettings from "../components/EmailCaptureSettings";
 import WebhooksSettings from "../components/WebhooksSettings";
+import WorkflowsSettings from "../components/WorkflowsSettings";
 import ReportsSettings from "../components/ReportsSettings";
 import IntegrationsSettings from "../components/IntegrationsSettings";
 import FolderImportRuleEditor from "../components/FolderImportRuleEditor";
@@ -305,6 +306,8 @@ function OrganizationTab() {
       <EmailCaptureSettings />
 
       <ReportsSettings />
+
+      <WorkflowsSettings />
 
       <AiPrivacySettings />
 

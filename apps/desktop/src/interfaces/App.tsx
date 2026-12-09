@@ -16,6 +16,7 @@ import Dashboard from "./pages/Dashboard";
 import Identifiers from "./pages/Identifiers";
 import Documents from "./pages/Documents";
 import Approvals from "./pages/Approvals";
+import Workflows from "./pages/Workflows";
 import Sectors from "./pages/Sectors";
 import Users from "./pages/Users";
 import Roles from "./pages/Roles";
@@ -125,6 +126,7 @@ export default function App() {
           <Route path="identificadores" element={<Identifiers />} />
           <Route path="documentos" element={<Documents />} />
           <Route path="aprovacoes" element={<RoleProtectedRoute roles={["ORG_ADMIN", "SECTOR_SUPERVISOR"]}><Approvals /></RoleProtectedRoute>} />
+          <Route path="fluxos" element={<RoleProtectedRoute roles={["ORG_ADMIN", "SECTOR_SUPERVISOR"]}><Workflows /></RoleProtectedRoute>} />
           <Route path="sectores" element={<RoleProtectedRoute roles={["ORG_ADMIN"]}><Sectors /></RoleProtectedRoute>} />
           <Route path="utilizadores" element={<RoleProtectedRoute roles={["ORG_ADMIN", "SECTOR_SUPERVISOR"]}><Users /></RoleProtectedRoute>} />
           <Route path="utilizadores/:id" element={<RoleProtectedRoute roles={["ORG_ADMIN", "SECTOR_SUPERVISOR"]}><UserProfile /></RoleProtectedRoute>} />

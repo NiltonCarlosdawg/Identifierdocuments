@@ -4,6 +4,7 @@ import type { ThumbnailJobData } from "./queues";
 import { runThumbnailJob } from "../services/attachment.service";
 import { runRenewalSweep } from "./subscription-reminders";
 import { dispatchWebhookDeliveries } from "../services/webhook.service";
+import { runWorkflowEscalation } from "../services/workflow.service";
 import { logger } from "../lib/logger";
 
 let started = false;
@@ -65,6 +66,24 @@ export async function startWorkers(): Promise<void> {
     { connection, concurrency: 1 },
   ).on("failed", (job, err) => {
     logger.error({ err, jobId: job?.id }, "[BULLMQ] sweep de subscrições falhou");
+  });
+
+  // Escalonamento de fluxos por prazo (diário às 08:00 UTC).
+  const workflowsQueue = new Queue("docid-workflows", { connection });
+  await workflowsQueue.upsertJobScheduler(
+    "workflow-escalation-daily",
+    { pattern: "0 8 * * *", tz: "UTC" },
+    { name: "escalate" },
+  );
+
+  new Worker(
+    "docid-workflows",
+    async () => {
+      await runWorkflowEscalation(new Date());
+    },
+    { connection, concurrency: 1 },
+  ).on("failed", (job, err) => {
+    logger.error({ err, jobId: job?.id }, "[BULLMQ] escalonamento de fluxos falhou");
   });
 
   logger.info("[BULLMQ] Worker de subscrições activo (08:00 UTC)");

@@ -4,7 +4,8 @@ import { requireAuth } from "../middleware/auth";
 import { withTenant } from "../db/withTenant";
 import { safeError } from "../lib/errors";
 import {
-  createWorkflowTemplate, decideWorkflow, listDocumentWorkflows, listWorkflowTemplates, pendingWorkflows, startWorkflow,
+  createWorkflowTemplate, decideWorkflow, deleteWorkflowTemplate, listDocumentWorkflows, listWorkflowTemplates,
+  pendingWorkflows, runWorkflowEscalation, startWorkflow, updateWorkflowTemplate,
 } from "../services/workflow.service";
 
 /** Fluxos de aprovação configuráveis (0057, docs/FLUXOS.md). */
@@ -32,6 +33,38 @@ export const workflowsModule = new (Elysia as any)({ prefix: "/workflows" })
     }),
     detail: { summary: "Criar modelo de fluxo", tags: ["Fluxos"] },
   })
+
+  .patch("/templates/:id", async ({ tenantId, auth, params, body, set, clientIp }: any) => {
+    const r = await withTenant(tenantId, (tx) => updateWorkflowTemplate(tx, auth!, tenantId, params.id, body, clientIp));
+    if ("error" in r) { set.status = r.httpStatus; return { error: r.error }; }
+    return { data: r };
+  }, {
+    params: t.Object({ id: t.String() }),
+    body: t.Object({
+      name: t.Optional(t.String({ minLength: 1, maxLength: 120 })),
+      active: t.Optional(t.Boolean()),
+    }),
+    detail: { summary: "Alterar modelo de fluxo", tags: ["Fluxos"] },
+  })
+
+  .delete("/templates/:id", async ({ tenantId, auth, params, set, clientIp }: any) => {
+    const r = await withTenant(tenantId, (tx) => deleteWorkflowTemplate(tx, auth!, tenantId, params.id, clientIp));
+    if ("error" in r) { set.status = r.httpStatus; return { error: r.error }; }
+    return { data: r };
+  }, {
+    params: t.Object({ id: t.String() }),
+    detail: { summary: "Apagar modelo de fluxo", tags: ["Fluxos"] },
+  })
+
+  .post("/escalate", async ({ tenantId, set }: any) => {
+    try {
+      const n = await runWorkflowEscalation(new Date(), tenantId);
+      return { data: { notified: n } };
+    } catch (err) {
+      set.status = 400;
+      return { error: { code: "WORKFLOW_ERROR", message: safeError(err) } };
+    }
+  }, { detail: { summary: "Escalonar fluxos em atraso", tags: ["Fluxos"] } })
 
   .get("/pending", async ({ tenantId, auth }: any) =>
     withTenant(tenantId, async (tx) => ({ data: await pendingWorkflows(tx, auth!, tenantId) })),

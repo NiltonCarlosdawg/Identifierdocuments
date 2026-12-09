@@ -31,10 +31,9 @@ migração `0057_workflows.sql`.
 
 ## 3. O que ainda não faz
 
-- **Ecrã próprio no desktop**: por agora a configuração e as decisões são pela API; as
-  notificações aparecem na campainha.
-- **Escalonamento automático**: `dueDays` está guardado, mas ainda não há aviso nem passagem de
-  etapa por prazo.
+- **Ecrã próprio no desktop**: feito (configuração em Configurações → Organização; decisões em
+  /fluxos).
+- **Escalonamento automático**: feito (job diário às 08:00 UTC avisa quem tem de decidir).
 - **Etapas em paralelo** (todos aprovam ao mesmo tempo).
 - **Condições** ("se o valor for acima de X, mais uma etapa").
 

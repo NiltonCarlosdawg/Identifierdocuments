@@ -5,10 +5,12 @@
  * uma pessoa. Uma instância num documento começa na etapa 1; aprovar avança, recusar fecha com
  * motivo. Tudo fica na auditoria e as pessoas certas recebem notificação.
  */
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, gte, inArray } from "drizzle-orm";
 import type { DB } from "../db";
+import { lookupDb } from "../db";
+import { withTenant } from "../db/withTenant";
 import {
-  auditLogs, documents, identifiers, roles, sectors, userRoles, users,
+  auditLogs, documents, identifiers, notifications, organizations, roles, sectors, userRoles, users,
   workflowDecisions, workflowInstances, workflowSteps, workflowTemplates,
 } from "../db/schema";
 import { emitWebhook } from "./webhook.service";
@@ -80,6 +82,100 @@ export async function createWorkflowTemplate(
     metadata: JSON.stringify({ name, steps: steps.length }), ip: clientIp ?? "",
   });
   return { template, steps };
+}
+
+export async function updateWorkflowTemplate(
+  tx: DB, auth: AuthPayload, tenantId: string, templateId: string,
+  body: { name?: string; active?: boolean }, clientIp: string | null,
+): Promise<Result<{ template: typeof workflowTemplates.$inferSelect }>> {
+  const roles_ = await getFreshRoles(auth.userId, auth.tenantId, tx);
+  if (!isTenantAdmin(roles_)) return fail(403, "FORBIDDEN", "Só um administrador altera fluxos.");
+  const [t] = await tx.select().from(workflowTemplates).where(and(eq(workflowTemplates.id, templateId), eq(workflowTemplates.tenantId, tenantId)));
+  if (!t) return fail(404, "NOT_FOUND", "Fluxo não encontrado.");
+  const patch: Record<string, unknown> = {};
+  if (typeof body.name === "string") { const n = body.name.trim().slice(0, 120); if (!n) return fail(400, "NAME_REQUIRED", "Dê um nome ao fluxo."); patch.name = n; }
+  if (typeof body.active === "boolean") patch.active = body.active;
+  if (Object.keys(patch).length === 0) return { template: t };
+  const [updated] = await tx.update(workflowTemplates).set(patch).where(eq(workflowTemplates.id, templateId)).returning();
+  await tx.insert(auditLogs).values({
+    tenantId, userId: auth.userId, action: "WORKFLOW_TEMPLATE_UPDATED", resource: "workflow_templates", resourceId: templateId,
+    metadata: JSON.stringify(patch), ip: clientIp ?? "",
+  });
+  return { template: updated };
+}
+
+export async function deleteWorkflowTemplate(
+  tx: DB, auth: AuthPayload, tenantId: string, templateId: string, clientIp: string | null,
+): Promise<Result<{ deleted: true }>> {
+  const roles_ = await getFreshRoles(auth.userId, auth.tenantId, tx);
+  if (!isTenantAdmin(roles_)) return fail(403, "FORBIDDEN", "Só um administrador apaga fluxos.");
+  const [t] = await tx.select().from(workflowTemplates).where(and(eq(workflowTemplates.id, templateId), eq(workflowTemplates.tenantId, tenantId)));
+  if (!t) return fail(404, "NOT_FOUND", "Fluxo não encontrado.");
+  // Não apagar se houver instância a decorrer.
+  const running = await tx.select({ id: workflowInstances.id }).from(workflowInstances)
+    .where(and(eq(workflowInstances.templateId, templateId), eq(workflowInstances.tenantId, tenantId), eq(workflowInstances.status, "running")));
+  if (running.length > 0) return fail(409, "IN_USE", "Há um fluxo a decorrer com este modelo. Termine-o primeiro.");
+  await tx.delete(workflowTemplates).where(eq(workflowTemplates.id, templateId));
+  await tx.insert(auditLogs).values({
+    tenantId, userId: auth.userId, action: "WORKFLOW_TEMPLATE_DELETED", resource: "workflow_templates", resourceId: templateId,
+    metadata: JSON.stringify({ name: t.name }), ip: clientIp ?? "",
+  });
+  return { deleted: true };
+}
+
+/** Escalonamento por prazo: avisa quem tem de decidir quando a etapa ultrapassa dueDays. */
+export async function runWorkflowEscalation(now: Date, onlyOrg?: string): Promise<number> {
+  const DAY = 86_400_000;
+  const orgs = onlyOrg ? [{ id: onlyOrg }] : await lookupDb.select({ id: organizations.id }).from(organizations);
+  let sent = 0;
+  for (const org of orgs) {
+    try {
+      sent += await withTenant(org.id, async (tx) => {
+        const instances = await tx.select().from(workflowInstances)
+          .where(and(eq(workflowInstances.tenantId, org.id), eq(workflowInstances.status, "running")));
+        if (instances.length === 0) return 0;
+        const steps = await tx.select().from(workflowSteps).where(eq(workflowSteps.tenantId, org.id));
+        const decisions = instances.length
+          ? await tx.select().from(workflowDecisions).where(and(eq(workflowDecisions.tenantId, org.id), inArray(workflowDecisions.instanceId, instances.map((i) => i.id))))
+          : [];
+        const startOfDay = new Date(now.getTime() - 20 * 3_600_000);
+        let n = 0;
+        for (const inst of instances) {
+          const step = steps.find((s) => s.templateId === inst.templateId && s.position === inst.currentPosition);
+          if (!step || !step.dueDays) continue;
+          const lastDecision = decisions
+            .filter((d) => d.instanceId === inst.id)
+            .sort((a, b) => b.decidedAt.getTime() - a.decidedAt.getTime())[0];
+          const stepStart = lastDecision?.decidedAt ?? inst.startedAt;
+          const dueDate = new Date(stepStart.getTime() + step.dueDays * DAY);
+          if (now <= dueDate) continue;
+          // Quem já foi avisado nas últimas 20 h não recebe outro.
+          const approvers = await approversForStep(tx, org.id, step, null);
+          // tentar obter sectorId do documento
+          const [docRow] = await tx.select({ sectorId: identifiers.sectorId }).from(documents)
+            .innerJoin(identifiers, eq(identifiers.id, documents.identifierId))
+            .where(eq(documents.id, inst.documentId));
+          const realApprovers = await approversForStep(tx, org.id, step, docRow?.sectorId ?? null);
+          const recent = new Set((await tx.select({ userId: notifications.userId }).from(notifications)
+            .where(and(inArray(notifications.userId, realApprovers), eq(notifications.type, "workflow:overdue"), gte(notifications.createdAt, startOfDay))))
+            .map((r) => r.userId));
+          for (const userId of realApprovers) {
+            if (recent.has(userId)) continue;
+            await notify(tx, {
+              tenantId: org.id, userId, type: "workflow:overdue",
+              payload: { instanceId: inst.id, documentId: inst.documentId, step: step.name, title: inst.title, dueDays: step.dueDays },
+            });
+            n++;
+          }
+        }
+        return n;
+      });
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.warn("[WORKFLOW_ESCALATION] Falha numa organização.", err);
+    }
+  }
+  return sent;
 }
 
 async function approversForStep(tx: DB, tenantId: string, step: typeof workflowSteps.$inferSelect, sectorId: string | null) {

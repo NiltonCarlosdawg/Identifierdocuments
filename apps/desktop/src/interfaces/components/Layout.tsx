@@ -34,6 +34,7 @@ const navGroups: { label: string | null; items: NavItem[] }[] = [
     { to: "/verificar", label: "Verificar QR", icon: ShieldCheck },
     { to: "/assistente", label: "Assistente", icon: MessageSquareText, feature: "assistant" },
     { to: "/aprovacoes", label: "Aprovações", icon: CheckSquare, roles: ["ORG_ADMIN", "SECTOR_SUPERVISOR"] },
+    { to: "/fluxos", label: "Fluxos", icon: CheckSquare, roles: ["ORG_ADMIN", "SECTOR_SUPERVISOR"] },
   ] },
   { label: "Administração", items: [
     { to: "/sectores", label: "Setores", icon: Users, roles: ["ORG_ADMIN"] },
