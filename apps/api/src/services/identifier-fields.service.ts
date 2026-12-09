@@ -5,9 +5,9 @@
  */
 import { and, eq } from "drizzle-orm";
 import type { DB } from "../db";
-import { auditLogs, identifiers } from "../db/schema";
+import { auditLogs, documentVersions, documents, identifiers } from "../db/schema";
 import type { AuthPayload } from "../middleware/auth";
-import { canWriteIdentifier } from "./attachment.service";
+import { canAccessDocument, canWriteIdentifier } from "./attachment.service";
 
 export const CURRENCIES = ["AOA", "USD", "EUR"] as const;
 export type Currency = (typeof CURRENCIES)[number];
@@ -178,4 +178,98 @@ export function matchesValidity(validUntil: string | null | undefined, f: Validi
   if (f === "expired") return d < 0;
   if (f === "expiring") return d >= 0 && d <= 30;
   return d >= 0;
+}
+
+/* ───────────────────── campos com confiança, a partir do texto (P1 nº 10) ───────────────────── */
+
+export interface TextFieldSuggestion {
+  value: string;
+  /** 0 a 1: quanto o padrão encontrado é fiável. Abaixo de 0.5 não se sugere. */
+  confidence: number;
+  /** "label": o rótulo estava no texto; "format": só o formato do valor. */
+  source: "label" | "format";
+  /** A linha onde apareceu, para a pessoa confirmar. */
+  evidence: string;
+}
+
+export interface TextFieldSuggestions {
+  counterparty?: TextFieldSuggestion;
+  counterpartyNif?: TextFieldSuggestion;
+  amount?: TextFieldSuggestion;
+  currency?: TextFieldSuggestion;
+  validUntil?: TextFieldSuggestion;
+}
+
+const lineOf = (text: string, index: number) => {
+  const start = text.lastIndexOf("\n", index) + 1;
+  const end = text.indexOf("\n", index);
+  return text.slice(start, end === -1 ? undefined : end).trim().slice(0, 140);
+};
+
+/** Converte 12/03/2026 ou 2026-03-12 num dia válido AAAA-MM-DD. */
+function dateValue(raw: string): string | null {
+  const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const pt = raw.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/);
+  const [y, m, d] = iso ? [Number(iso[1]), Number(iso[2]), Number(iso[3])]
+    : pt ? [Number(pt[3]), Number(pt[2]), Number(pt[1])] : [];
+  if (!y || !m || !d) return null;
+  const day = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  return isValidDay(day) ? day : null;
+}
+
+/**
+ * Extrai os campos do documento a partir do texto, com confiança. Sem IA: procura rótulos
+ * ("NIF", "Total", "Validade") e aceita o valor ao lado. É a base da revisão humana; a pessoa
+ * confirma antes de gravar.
+ */
+export function suggestFieldsFromText(text: string | null | undefined): TextFieldSuggestions {
+  const out: TextFieldSuggestions = {};
+  const raw = (text ?? "").replace(/\r/g, "");
+  if (raw.trim().length < 10) return out;
+
+  const nif = raw.match(/(?:nif|n\.?\s?i\.?\s?f\.?|contribuinte)\s*[:#nº°o.]*\s*([0-9][0-9A-Z .\-]{7,16})/i);
+  if (nif) {
+    const value = normalizeNif(nif[1]);
+    if (value) out.counterpartyNif = { value, confidence: nif[0].length > nif[1].length ? 0.9 : 0.6, source: "label", evidence: lineOf(raw, nif.index ?? 0) };
+  }
+
+  const money = raw.match(/(?:total|valor\s+total|montante|import[âa]ncia)\s*(?:a\s+pagar)?\s*[:=]?\s*((?:\d{1,3}(?:[ .]\d{3})+|\d+)(?:[,.]\d{1,2})?)\s*(kz|aoa|usd|eur|€|\$)?/i);
+  if (money) {
+    const value = normalizeAmount(money[1]);
+    if (value) out.amount = { value, confidence: money[2] ? 0.9 : 0.75, source: "label", evidence: lineOf(raw, money.index ?? 0) };
+    if (money[2]) {
+      const cur = money[2].toLowerCase();
+      const currency = cur === "kz" || cur === "aoa" ? "AOA" : cur === "usd" || cur === "$" ? "USD" : "EUR";
+      out.currency = { value: currency, confidence: 0.9, source: "label", evidence: lineOf(raw, money.index ?? 0) };
+    }
+  }
+
+  const valid = raw.match(/(?:v[áa]lido\s+at[ée]|validade|vence\s+em|expira\s+em)\s*[:=]?\s*(\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/i);
+  if (valid) {
+    const value = dateValue(valid[1]);
+    if (value) out.validUntil = { value, confidence: 0.85, source: "label", evidence: lineOf(raw, valid.index ?? 0) };
+  }
+
+  const party = raw.match(/^(?:cliente|fornecedor|entidade|adquirente)\s*[:=]\s*(.{3,120})$/im);
+  if (party) {
+    const value = party[1].trim().replace(/\s+/g, " ");
+    if (value.length >= 3) out.counterparty = { value: value.slice(0, 200), confidence: 0.65, source: "label", evidence: lineOf(raw, party.index ?? 0) };
+  }
+
+  return out;
+}
+
+/** Texto actual do documento (para sugestões). Verifica o acesso como o download. */
+export async function identifierText(tx: DB, auth: AuthPayload, code: string) {
+  const [row] = await tx.select({
+    documentId: documents.id, sectorId: identifiers.sectorId, visibility: identifiers.visibility,
+    uploadedBy: documents.uploadedBy, text: documentVersions.contentText, textSource: documentVersions.textSource,
+  }).from(identifiers)
+    .innerJoin(documents, and(eq(documents.identifierId, identifiers.id), eq(documents.kind, "primary")))
+    .innerJoin(documentVersions, and(eq(documentVersions.documentId, documents.id), eq(documentVersions.isCurrent, true)))
+    .where(and(eq(identifiers.identifier, code), eq(identifiers.tenantId, auth.tenantId)));
+  if (!row) return null;
+  const access = await canAccessDocument(tx, auth, row.sectorId, row.visibility, row.documentId, row.uploadedBy);
+  if (!access.allowed) return { error: "FORBIDDEN" as const };
+  return { text: row.text, textSource: row.textSource };
 }

@@ -64,3 +64,22 @@ desktop) e devolve sugestões. **Não grava nada**: o painel preenche os campos 
 - Testes: `ai-fields.test.ts` (regras, IA falsa que inventa valores, permissões) e
   `e2e/ai-fields.spec.ts`. Com a IA real (Groq), uma factura e um contrato fictícios saíram com
   os quatro campos certos, em cerca de 1 s.
+
+## Sugestões a partir do texto, com confiança (P1 nº 10)
+
+`GET /identifiers/:codigo/fields/suggestions` lê o texto actual do documento (extraído ou OCR) e
+devolve os campos que conseguiu ler, cada um com:
+
+- `value` — o valor já normalizado (NIF em maiúsculas, valor com dois decimais, data AAAA-MM-DD);
+- `confidence` — 0 a 1 (0,9 quando o rótulo e a moeda/data estão presentes; 0,75 para valor sem
+  moeda; 0,65 para o nome do cliente/fornecedor);
+- `source` — `label` quando o rótulo estava no texto;
+- `evidence` — a linha onde apareceu, para a pessoa confirmar.
+
+Não grava nada: a pessoa revê e grava com `PATCH /identifiers/:codigo/fields`. Não usa IA e não
+inventa campos: texto curto devolve `{}`.
+
+**Ainda não faz:** caixa (coordenadas) no documento. Para isso é preciso guardar as posições das
+palavras que o Tesseract devolve no desktop; hoje o texto chega à API sem posições.
+
+Testes: `apps/api/src/__tests__/field-suggestions.test.ts`.

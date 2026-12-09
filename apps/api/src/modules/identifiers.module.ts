@@ -1,6 +1,6 @@
 import Elysia from "elysia";
 import { suggestIdentifierFields } from "../services/ai-fields.service";
-import { updateIdentifierFields } from "../services/identifier-fields.service";
+import { identifierText, suggestFieldsFromText, updateIdentifierFields } from "../services/identifier-fields.service";
 import { Type as t } from "@sinclair/typebox";
 import { db } from "../db";
 import { generateIdentifier, listIdentifiers, getIdentifier, cancelIdentifier, exportIdentifiersCsv } from "../services/identifier.service";
@@ -415,6 +415,17 @@ export const identifiersModule = new (Elysia as any)({ prefix: "/identifiers" })
   }, {
     params: t.Object({ identifier: t.String() }),
     detail: { summary: "Sugerir os campos do documento a partir do texto", tags: ["Identificadores"] },
+  })
+
+  // Campos lidos do texto com confiança, sem IA e sem gravar (P1 nº 10).
+  .get("/:identifier/fields/suggestions", async ({ auth, params, set, tenantId }) => {
+    const r = await withTenant(tenantId, (tx) => identifierText(tx, auth!, params.identifier));
+    if (!r) { set.status = 404; return { error: { code: "NOT_FOUND", message: "Identificador ou documento não encontrado." } }; }
+    if ("error" in r) { set.status = 403; return { error: { code: "FORBIDDEN", message: "Sem acesso a este documento." } }; }
+    return { data: { fields: suggestFieldsFromText(r.text), textSource: r.textSource } };
+  }, {
+    params: t.Object({ identifier: t.String() }),
+    detail: { summary: "Campos sugeridos a partir do texto, com confiança", tags: ["Identificadores"] },
   })
 
   .patch("/:identifier/cancel", async ({ auth, params, body, set, clientIp, tenantId }) => {
