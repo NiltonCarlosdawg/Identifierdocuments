@@ -9,6 +9,7 @@ import { sendProviderExpiryAlertEmail } from "../services/mailer.service";
 import { getTenantContactEmail } from "../services/subscription.service";
 import { runLicenseAlerts } from "./license-alerts";
 import { runExpiryAlerts } from "./document-expiry";
+import { expireSignatureRequests } from "../services/signature.service";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -34,7 +35,7 @@ export async function findLicensesEndedSince(now: Date): Promise<Array<{ tenantI
  * põe na fila os avisos de licença aos administradores de cada organização
  * (a terminar, tolerância, só consulta — jobs/license-alerts.ts).
  */
-export async function runRenewalSweep(now: Date): Promise<{ providerAlerts: number; licenseAlerts: number; expiryAlerts: number; approvalReminders: number; expiryDigests: number }> {
+export async function runRenewalSweep(now: Date): Promise<{ providerAlerts: number; licenseAlerts: number; expiryAlerts: number; approvalReminders: number; expiryDigests: number; signatureExpiries: number }> {
   let providerAlerts = 0;
   for (const org of await findLicensesEndedSince(now)) {
     try {
@@ -76,5 +77,13 @@ export async function runRenewalSweep(now: Date): Promise<{ providerAlerts: numb
     logger.warn({ err }, "[SWEEP] Falha no resumo semanal de validades.");
   }
 
-  return { providerAlerts, licenseAlerts, expiryAlerts, approvalReminders, expiryDigests };
+  // Pedidos de assinatura cujo prazo passou (0053).
+  let signatureExpiries = 0;
+  try {
+    signatureExpiries = await expireSignatureRequests(now);
+  } catch (err) {
+    logger.warn({ err }, "[SWEEP] Falha ao expirar pedidos de assinatura.");
+  }
+
+  return { providerAlerts, licenseAlerts, expiryAlerts, approvalReminders, expiryDigests, signatureExpiries };
 }

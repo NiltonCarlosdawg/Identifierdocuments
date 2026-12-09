@@ -35,6 +35,9 @@ Em produção: API em `https://didall.milvendas.ao`, site, downloads e painel da
   escritas com idempotência e downloads em cache; tudo sincroniza sozinho, sempre com a
   sessão de quem criou cada item.
 - **Documentos com versões e anexos**, tags e perfis para contratos.
+- **Assinatura electrónica** dentro da organização — pedido por ordem, nome escrito e
+  consentimento, IP/hora/hash registados e certificado de conclusão em PDF
+  (ver [`docs/ASSINATURA_ELECTRONICA.md`](docs/ASSINATURA_ELECTRONICA.md)).
 - **Partilha entre sectores com aprovação** do supervisor e pedidos de acesso a
   documentos restritos; notificações em tempo real (SSE) e por e-mail.
 - **Vigilância de pastas, scanner e impressoras** no desktop; classificação de categoria

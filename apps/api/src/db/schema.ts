@@ -338,6 +338,54 @@ export const approvals = pgTable("approvals", {
   index("approvals_document_idx").on(t.documentId),
 ] }) );
 
+/**
+ * Pedidos de assinatura electrónica (0053). `documentSha256` guarda o hash da versão assinada e
+ * `completionHash` o hash do registo de conclusão que o certificado PDF reproduz.
+ */
+export const signatureRequests = pgTable("signature_requests", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => organizations.id),
+  documentId: uuid("document_id").notNull().references(() => documents.id),
+  versionId: uuid("version_id").references(() => documentVersions.id),
+  createdBy: uuid("created_by").notNull().references(() => users.id),
+  title: text("title").notNull(),
+  message: text("message"),
+  status: text("status", { enum: ["pending", "completed", "declined", "cancelled", "expired"] }).notNull().default("pending"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull().defaultNow(),
+  documentSha256: text("document_sha256"),
+  completionHash: text("completion_hash"),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({ indexes: [
+  index("signature_requests_tenant_idx").on(t.tenantId, t.createdAt),
+  index("signature_requests_document_idx").on(t.documentId),
+] }) );
+
+export const signatureSigners = pgTable("signature_signers", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => organizations.id),
+  requestId: uuid("request_id").notNull().references(() => signatureRequests.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id),
+  name: text("name").notNull(),
+  email: text("email").notNull(),
+  orderIndex: smallint("order_index").notNull().default(0),
+  status: text("status", { enum: ["pending", "signed", "declined"] }).notNull().default("pending"),
+  consentText: text("consent_text").notNull(),
+  signedAt: timestamp("signed_at", { withTimezone: true }),
+  declinedAt: timestamp("declined_at", { withTimezone: true }),
+  declineReason: text("decline_reason"),
+  signerIp: text("signer_ip"),
+  signerAgent: text("signer_agent"),
+  signatureKind: text("signature_kind", { enum: ["typed", "drawn"] }),
+  signatureData: text("signature_data"),
+  recordHash: text("record_hash"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({ indexes: [
+  index("signature_signers_request_idx").on(t.requestId, t.orderIndex),
+  index("signature_signers_user_idx").on(t.userId, t.status),
+] }) );
+
 /** Chaves da API de integração (0050). Só o hash é guardado; a chave mostra-se uma vez. */
 export const apiKeys = pgTable("api_keys", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -585,6 +633,18 @@ export const documentShareRelations = relations(documentShares, ({ one }) => ({
   sector: one(sectors, { fields: [documentShares.sharedWithSectorId], references: [sectors.id] }),
   user: one(users, { fields: [documentShares.sharedWithUserId], references: [users.id] }),
   sourceRequest: one(documentAccessRequests, { fields: [documentShares.sourceRequestId], references: [documentAccessRequests.id] }),
+}));
+
+export const signatureRequestRelations = relations(signatureRequests, ({ one, many }) => ({
+  organization: one(organizations, { fields: [signatureRequests.tenantId], references: [organizations.id] }),
+  document: one(documents, { fields: [signatureRequests.documentId], references: [documents.id] }),
+  creator: one(users, { fields: [signatureRequests.createdBy], references: [users.id] }),
+  signers: many(signatureSigners),
+}));
+
+export const signatureSignerRelations = relations(signatureSigners, ({ one }) => ({
+  request: one(signatureRequests, { fields: [signatureSigners.requestId], references: [signatureRequests.id] }),
+  user: one(users, { fields: [signatureSigners.userId], references: [users.id] }),
 }));
 
 export const approvalRelations = relations(approvals, ({ one }) => ({

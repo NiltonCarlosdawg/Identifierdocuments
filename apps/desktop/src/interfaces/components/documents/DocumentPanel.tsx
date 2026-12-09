@@ -13,13 +13,14 @@ import RequestAccessModal from "./RequestAccessModal";
 import DocumentPreview from "./DocumentPreview";
 import { QrAuthenticity } from "../QrAuthenticity";
 import DocumentFields from "./DocumentFields";
+import DocumentSignatures from "./DocumentSignatures";
 import { DocumentSummaryCard, useDocumentSummary } from "./DocumentSummary";
 import { DOCUMENT_PRESET_TAGS, formatSize, type DocDetail, type DocRow } from "./types";
 import {
   X, ExternalLink, Share2, MoreHorizontal, Printer, History, Paperclip, Copy, Lock, Download, Check, Tag, Sparkles,
 } from "lucide-react";
 
-type Tab = "detalhes" | "versoes" | "anexos" | "partilhas" | "pedidos" | "actividade";
+type Tab = "detalhes" | "versoes" | "anexos" | "assinaturas" | "partilhas" | "pedidos" | "actividade";
 
 interface Props {
   row: DocRow;
@@ -169,6 +170,7 @@ export default function DocumentPanel({ row, onClose, onChanged, onOpen }: Props
     ["detalhes", "Detalhes", null],
     ["versoes", "Versões", versions.length || null],
     ["anexos", "Anexos", attachments.length || null],
+    ["assinaturas", "Assinaturas", null],
     ["partilhas", "Partilhas", null],
     ["pedidos", "Pedidos", null],
     ["actividade", "Atividade", null],
@@ -296,6 +298,8 @@ export default function DocumentPanel({ row, onClose, onChanged, onOpen }: Props
             ),
           }))} footer={<button onClick={addAttachment} disabled={!!busy} className="docid-button-secondary text-xs"><Paperclip className="h-3.5 w-3.5" /> Adicionar anexo</button>} />
         )}
+
+        {tab === "assinaturas" && <DocumentSignatures documentId={row.id} onChanged={onChanged} />}
 
         {tab === "partilhas" && identCode && (
           <div className="space-y-3">
