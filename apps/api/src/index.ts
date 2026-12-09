@@ -16,6 +16,7 @@ import { identifiersModule } from "./modules/identifiers.module";
 import { documentsModule } from "./modules/documents.module";
 import { signaturesModule } from "./modules/signatures.module";
 import { retentionModule } from "./modules/retention.module";
+import { emailCaptureModule, emailCaptureWebhookModule } from "./modules/email-capture.module";
 import { assistantModule } from "./modules/assistant.module";
 import { whatsappMeModule, whatsappWebhookModule } from "./modules/whatsapp.module";
 import { startWhatsAppWorker } from "./jobs/whatsapp-worker";
@@ -137,6 +138,7 @@ app
 
   .use(emailLinksModule) // público (link assinado): antes dos módulos autenticados
   .use(publicModule) // chaves dos QR de autenticidade, sem autenticação
+  .use(emailCaptureWebhookModule) // o fornecedor de e-mail entrega em JSON, com segredo próprio
   .use(authModule)
   .use(tenantsModule)
   .use(sectorsModule)
@@ -147,6 +149,7 @@ app
   .use(documentsModule)
   .use(signaturesModule)
   .use(retentionModule)
+  .use(emailCaptureModule)
   .use(assistantModule)
   .use(whatsappMeModule)
   .use(whatsappWebhookModule)

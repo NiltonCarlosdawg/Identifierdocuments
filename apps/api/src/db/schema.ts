@@ -428,6 +428,53 @@ export const retentionReviews = pgTable("retention_reviews", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({ indexes: [index("retention_reviews_tenant_idx").on(t.tenantId, t.status)] }) );
 
+/** Caixas de captura de e-mail (0055): endereço, segredo (hash) e categoria por omissão. */
+export const emailCaptureAccounts = pgTable("email_capture_accounts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => organizations.id),
+  name: text("name").notNull(),
+  address: text("address").notNull(),
+  secretHash: text("secret_hash").notNull(),
+  secretPrefix: text("secret_prefix").notNull(),
+  defaultCategoryId: text("default_category_id").references(() => categories.id),
+  defaultSectorId: uuid("default_sector_id").references(() => sectors.id),
+  active: boolean("active").notNull().default(true),
+  createdBy: uuid("created_by").references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  lastReceivedAt: timestamp("last_received_at", { withTimezone: true }),
+}, (t) => ({ indexes: [index("email_capture_accounts_tenant_idx").on(t.tenantId)] }) );
+
+/** Regras de captura (0055): remetente/assunto → categoria e sector. */
+export const emailCaptureRules = pgTable("email_capture_rules", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => organizations.id),
+  accountId: uuid("account_id").notNull().references(() => emailCaptureAccounts.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  priority: smallint("priority").notNull().default(100),
+  senderContains: text("sender_contains"),
+  subjectContains: text("subject_contains"),
+  categoryId: text("category_id").notNull().references(() => categories.id),
+  sectorId: uuid("sector_id").references(() => sectors.id),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({ indexes: [index("email_capture_rules_account_idx").on(t.accountId)] }) );
+
+/** E-mails recebidos (0055): o mesmo message_id nunca é arquivado duas vezes. */
+export const emailCaptureMessages = pgTable("email_capture_messages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => organizations.id),
+  accountId: uuid("account_id").notNull().references(() => emailCaptureAccounts.id, { onDelete: "cascade" }),
+  messageId: text("message_id").notNull(),
+  fromAddress: text("from_address").notNull(),
+  subject: text("subject"),
+  receivedAt: timestamp("received_at", { withTimezone: true }),
+  attachments: integer("attachments").notNull().default(0),
+  archived: integer("archived").notNull().default(0),
+  status: text("status", { enum: ["archived", "ignored", "error"] }).notNull().default("archived"),
+  error: text("error"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({ indexes: [index("email_capture_messages_tenant_idx").on(t.tenantId, t.createdAt)] }) );
+
 /** Chaves da API de integração (0050). Só o hash é guardado; a chave mostra-se uma vez. */
 export const apiKeys = pgTable("api_keys", {
   id: uuid("id").primaryKey().defaultRandom(),
