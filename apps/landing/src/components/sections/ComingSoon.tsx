@@ -2,8 +2,8 @@ import { BellRing, MessageCircle, MessageSquareText, ScanText, Sparkles, Stamp }
 import { Reveal } from "@/components/Reveal";
 
 /**
- * Novidades do DocID 2.0 (publicado a 30/11/2026). O WhatsApp continua "brevemente": está pronto
- * mas depende da aprovação da conta na Meta (docs/WHATSAPP.md).
+ * Novidades do DocID 2.0 (publicado a 30/11/2026). O WhatsApp está pronto e activa-se quando a
+ * conta da organização for aprovada na Meta (docs/WHATSAPP.md).
  */
 const ITEMS = [
   {
@@ -14,7 +14,7 @@ const ITEMS = [
   {
     icon: BellRing,
     title: "Validades e aviso antes de expirar",
-    body: "Cliente, NIF, valor e data de validade em cada documento. O DocID avisa por e-mail 30 dias antes, 7 dias antes e no dia em que um contrato ou licença expira.",
+    body: "Cliente, NIF, valor e data de validade em cada documento. O DocID avisa por e-mail com a antecedência definida pela organização (30 dias por omissão), a 7 dias e no dia em que um documento expira.",
   },
   {
     icon: Sparkles,
@@ -33,8 +33,8 @@ const ITEMS = [
   },
   {
     icon: MessageCircle,
-    title: "Avisos por WhatsApp (brevemente)",
-    body: "Documentos a expirar, aprovações pendentes e a licença, também no WhatsApp de quem o pedir, pela API oficial da Meta.",
+    title: "Avisos por WhatsApp",
+    body: "Documentos a expirar, aprovações pendentes e a licença, também no WhatsApp de quem o pedir, pela API oficial da Meta. Activado quando a conta da organização for aprovada na Meta.",
   },
 ];
 
