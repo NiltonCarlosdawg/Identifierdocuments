@@ -17,6 +17,17 @@ export interface ReleaseNotes {
 
 export const CHANGELOG: ReleaseNotes[] = [
   {
+    version: "2.2.1",
+    date: "2026-12-09",
+    summary: "Filtro de visibilidade creator_only e atualizações de landing page.",
+    features: [
+      "Visibilidade creator_only: apenas o criador e usuários compartilhados podem ver documentos creator_only; matching de setor não concede acesso.",
+      "Nota WhatsApp atualizada de 'brevemente' para 'Avisos por WhatsApp'.",
+      "Aviso de expiração agora referencia tempo de antecedência configurado pela organização (30 dias por padrão).",
+    ],
+    fixes: [],
+  },
+  {
     version: "2.2.0",
     date: "2026-12-02",
     summary: "Ficheiros Excel no DocID e um gráfico de atividade mais fácil de ler.",
