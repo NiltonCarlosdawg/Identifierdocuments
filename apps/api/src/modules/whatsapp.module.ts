@@ -8,6 +8,7 @@ import { logger } from "../lib/logger";
 import {
   confirmPhone, handleWebhook, phoneStatus, removePhone, startPhoneVerification, verifySignature, whatsappConfig, type PhoneError,
 } from "../services/whatsapp.service";
+import { handleInboundDocuments, listInboundDocuments, setInboundCategory } from "../services/whatsapp-inbound.service";
 
 const MESSAGES: Record<PhoneError, string> = {
   DISABLED: "Os avisos por WhatsApp ainda não estão disponíveis.",
@@ -48,6 +49,20 @@ export const whatsappMeModule = new (Elysia as any)({ prefix: "/me/whatsapp" })
   }, {
     body: t.Object({ code: t.String({ minLength: 6, maxLength: 6 }) }),
     detail: { summary: "Confirmar o número com o código", tags: ["WhatsApp"] },
+  })
+
+  // Documentos recebidos por WhatsApp (0056): lista e categoria de destino.
+  .get("/inbound", async ({ tenantId }: any) =>
+    withTenant(tenantId, async (tx) => ({ data: await listInboundDocuments(tx, tenantId) })),
+    { detail: { summary: "Documentos recebidos por WhatsApp", tags: ["WhatsApp"] } })
+
+  .put("/inbound-category", async ({ tenantId, auth, body, set, clientIp }: any) => {
+    const r = await withTenant(tenantId, (tx) => setInboundCategory(tx, auth!, tenantId, body.categoryId ?? null, clientIp));
+    if ("error" in r) { set.status = r.httpStatus; return { error: r.error }; }
+    return { data: r };
+  }, {
+    body: t.Object({ categoryId: t.Union([t.String(), t.Null()]) }),
+    detail: { summary: "Categoria dos documentos recebidos por WhatsApp", tags: ["WhatsApp"] },
   });
 
 /**
@@ -65,8 +80,12 @@ export const whatsappWebhookModule = new (Elysia as any)({ prefix: "/webhooks/wh
     const raw = await request.text();
     if (!verifySignature(raw, request.headers.get("x-hub-signature-256"), c.appSecret)) { set.status = 401; return "invalid signature"; }
     try {
-      const r = await handleWebhook(JSON.parse(raw));
+      const payload = JSON.parse(raw);
+      const r = await handleWebhook(payload);
       if (r.optOuts) logger.info({ optOuts: r.optOuts }, "[WHATSAPP] consentimento retirado por resposta");
+      // Documentos (0056): descarrega e arquiva; falhas ficam registadas em whatsapp_inbound_documents.
+      const archived = await handleInboundDocuments(payload);
+      if (archived) logger.info({ archived }, "[WHATSAPP] documentos recebidos e arquivados");
     } catch (err) {
       // A Meta repete o envio se não responder 200: regista e responde na mesma.
       logger.warn({ err }, "[WHATSAPP] webhook com conteúdo inesperado");

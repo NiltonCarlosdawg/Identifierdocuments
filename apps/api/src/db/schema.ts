@@ -26,6 +26,8 @@ export const organizations = pgTable("organizations", {
   expiryFirstNoticeDays: smallint("expiry_first_notice_days").notNull().default(30),
   /** Setores de atividade (0047): ativam as categorias desses modelos (lib/industries.ts). */
   industries: text("industries").array().notNull().default([]),
+  /** Categoria dos documentos recebidos por WhatsApp (0056); null = captura desligada. */
+  whatsappInboundCategoryId: text("whatsapp_inbound_category_id").references(() => categories.id),
   planId: uuid("plan_id").notNull().references(() => plans.id),
   subscriptionStatus: text("subscription_status", { enum: ["free","paid","expired","suspended"] }).notNull().default("free"),
   subscriptionExpiresAt: timestamp("subscription_expires_at", { withTimezone: true }),
@@ -427,6 +429,24 @@ export const retentionReviews = pgTable("retention_reviews", {
   nextReviewAt: timestamp("next_review_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({ indexes: [index("retention_reviews_tenant_idx").on(t.tenantId, t.status)] }) );
+
+/** Documentos recebidos por WhatsApp (0056): um registo por mensagem da Meta. */
+export const whatsappInboundDocuments = pgTable("whatsapp_inbound_documents", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => organizations.id),
+  userId: uuid("user_id").notNull().references(() => users.id),
+  waMessageId: text("wa_message_id").notNull(),
+  fromPhone: text("from_phone").notNull(),
+  mediaId: text("media_id").notNull(),
+  mimeType: text("mime_type"),
+  filename: text("filename"),
+  caption: text("caption"),
+  status: text("status", { enum: ["archived", "ignored", "error"] }).notNull().default("archived"),
+  identifierId: uuid("identifier_id").references(() => identifiers.id),
+  identifier: text("identifier"),
+  error: text("error"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({ indexes: [index("whatsapp_inbound_documents_tenant_idx").on(t.tenantId, t.createdAt)] }) );
 
 /** Caixas de captura de e-mail (0055): endereço, segredo (hash) e categoria por omissão. */
 export const emailCaptureAccounts = pgTable("email_capture_accounts", {
