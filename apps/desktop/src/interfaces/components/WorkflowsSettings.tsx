@@ -149,8 +149,7 @@ export default function WorkflowsSettings() {
                   <option value="user">Uma pessoa</option>
                 </select>
               </label>
-              {s.approverUserId === undefined && !s.approverRole ? null : null}
-              {form.steps[i].approverUserId !== undefined || (form.steps[i].approverRole === undefined && form.steps[i].approverUserId === undefined) ? (
+              {s.approverRole === undefined ? (
                 <label className="text-xs text-docid-muted">Pessoa
                   <select value={s.approverUserId || ""} onChange={e => updateStep(i, { approverUserId: e.target.value || undefined })} className="docid-input mt-1 w-44 text-sm">
                     <option value="">Escolher…</option>

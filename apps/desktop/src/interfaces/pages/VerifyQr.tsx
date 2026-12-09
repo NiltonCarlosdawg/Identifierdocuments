@@ -25,7 +25,7 @@ const neutral: Tone = { cls: "border-docid-border bg-docid-surface text-docid-te
 
 function isAgtQr(input: string): boolean {
   const t = input.toLowerCase();
-  return t.includes("minfin.gov.ao") || t.includes("agt.gov") || t.includes("/fe/") || t.includes("fatura") || t.includes("fiscal");
+  return t.includes("minfin.gov.ao") || t.includes("agt.gov") || t.includes("quiosqueagt") || t.includes("consultar-fe") || t.includes("facturacao-eletronica");
 }
 
 function headline(off: OfflineResult, on: Online | null, input: string): { tone: Tone; title: string; text: string } {
