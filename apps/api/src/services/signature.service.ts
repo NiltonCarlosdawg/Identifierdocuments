@@ -17,6 +17,7 @@ import { withTenant } from "../db/withTenant";
 import {
   auditLogs, documents, documentVersions, organizations, sectors, signatureRequests, signatureSigners, users,
 } from "../db/schema";
+import { emitWebhook } from "./webhook.service";
 import type { AuthPayload } from "../middleware/auth";
 import { getFreshRoles } from "../middleware/auth";
 import { canAccessDocument } from "./attachment.service";
@@ -295,6 +296,9 @@ export async function signSignature(
   await tx.insert(auditLogs).values({
     tenantId, userId: auth.userId, action: "SIGNATURE_COMPLETED", resource: "signature_requests", resourceId: request.id,
     metadata: JSON.stringify({ completionHash, documentSha256: request.documentSha256 }), ip: clientIp ?? "",
+  });
+  await emitWebhook(tx, tenantId, "signature.completed", {
+    requestId: request.id, documentId: request.documentId, title: request.title, completionHash,
   });
   await notify(tx, {
     tenantId, userId: request.createdBy, type: "signature_completed",

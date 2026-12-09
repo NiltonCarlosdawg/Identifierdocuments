@@ -18,6 +18,7 @@ import {
   documents, emailLogs, identifiers, legalHolds, organizations, retentionPolicies, retentionReviews, roles,
   signatureRequests, signatureSigners, userRoles, users,
 } from "../db/schema";
+import { emitWebhook } from "./webhook.service";
 import type { AuthPayload } from "../middleware/auth";
 import { getFreshRoles } from "../middleware/auth";
 import { isTenantAdmin } from "./access-decision.service";
@@ -343,6 +344,7 @@ async function purgeDocument(tx: DB, tenantId: string, documentId: string, userI
     tenantId, userId, action: "RETENTION_DOCUMENT_DELETED", resource: "documents", resourceId: documentId,
     metadata: JSON.stringify({ versions: versions.length }), ip: ip ?? "",
   });
+  await emitWebhook(tx, tenantId, "retention.deleted", { documentId, versions: versions.length });
   return { deleted: true as const, versions: versions.length };
 }
 

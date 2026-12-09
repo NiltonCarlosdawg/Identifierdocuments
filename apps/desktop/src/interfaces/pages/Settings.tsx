@@ -5,6 +5,7 @@ import IndustrySettings from "../components/IndustrySettings";
 import ExpirySettings from "../components/ExpirySettings";
 import RetentionSettings from "../components/RetentionSettings";
 import EmailCaptureSettings from "../components/EmailCaptureSettings";
+import WebhooksSettings from "../components/WebhooksSettings";
 import IntegrationsSettings from "../components/IntegrationsSettings";
 import FolderImportRuleEditor from "../components/FolderImportRuleEditor";
 import { saveRule } from "../../shared/folderImport";
@@ -52,7 +53,7 @@ export default function Settings() {
       <PageHeader title="Configurações" description={IS_WEB ? "Notificações, leitura de digitalizações, dispositivos e definições da organização. O tema escolhe-se no Perfil." : "Notificações, pastas, dispositivos e definições da organização. O tema escolhe-se no Perfil."} />
       <Tabs label="Secções das configurações" className="mb-4" value={tab} onChange={setTab} items={tabs} />
       <div className="w-full">
-        {tab === "server" ? <ServerTab /> : tab === "watcher" ? <WatcherTab /> : tab === "ocr" ? <OcrSettings /> : tab === "organizacao" ? <OrganizationTab /> : tab === "dispositivos" ? <DevicesTab /> : tab === "email" ? <EmailTab /> : tab === "integracoes" ? <PlanGate feature="integrations"><IntegrationsSettings /></PlanGate> : <NotificationsTab isAdmin={isAdmin} />}
+        {tab === "server" ? <ServerTab /> : tab === "watcher" ? <WatcherTab /> : tab === "ocr" ? <OcrSettings /> : tab === "organizacao" ? <OrganizationTab /> : tab === "dispositivos" ? <DevicesTab /> : tab === "email" ? <EmailTab /> : tab === "integracoes" ? <div className="space-y-6"><PlanGate feature="integrations"><IntegrationsSettings /></PlanGate><WebhooksSettings /></div> : <NotificationsTab isAdmin={isAdmin} />}
       </div>
     </div>
   );

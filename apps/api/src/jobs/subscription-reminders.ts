@@ -11,6 +11,7 @@ import { runLicenseAlerts } from "./license-alerts";
 import { runExpiryAlerts } from "./document-expiry";
 import { expireSignatureRequests } from "../services/signature.service";
 import { runRetentionReviews } from "../services/retention.service";
+import { dispatchWebhookDeliveries } from "../services/webhook.service";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -36,7 +37,7 @@ export async function findLicensesEndedSince(now: Date): Promise<Array<{ tenantI
  * põe na fila os avisos de licença aos administradores de cada organização
  * (a terminar, tolerância, só consulta — jobs/license-alerts.ts).
  */
-export async function runRenewalSweep(now: Date): Promise<{ providerAlerts: number; licenseAlerts: number; expiryAlerts: number; approvalReminders: number; expiryDigests: number; signatureExpiries: number; retentionReviews: number }> {
+export async function runRenewalSweep(now: Date): Promise<{ providerAlerts: number; licenseAlerts: number; expiryAlerts: number; approvalReminders: number; expiryDigests: number; signatureExpiries: number; retentionReviews: number; webhookDeliveries: number }> {
   let providerAlerts = 0;
   for (const org of await findLicensesEndedSince(now)) {
     try {
@@ -94,5 +95,13 @@ export async function runRenewalSweep(now: Date): Promise<{ providerAlerts: numb
     logger.warn({ err }, "[SWEEP] Falha nas revisões de retenção.");
   }
 
-  return { providerAlerts, licenseAlerts, expiryAlerts, approvalReminders, expiryDigests, signatureExpiries, retentionReviews };
+  // Webhooks de saída em atraso (0058). Corre a cada passagem, não só uma vez por dia.
+  let webhookDeliveries = 0;
+  try {
+    webhookDeliveries = await dispatchWebhookDeliveries(now);
+  } catch (err) {
+    logger.warn({ err }, "[SWEEP] Falha no envio de webhooks.");
+  }
+
+  return { providerAlerts, licenseAlerts, expiryAlerts, approvalReminders, expiryDigests, signatureExpiries, retentionReviews, webhookDeliveries };
 }

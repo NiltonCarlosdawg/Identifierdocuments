@@ -11,6 +11,7 @@ import {
   auditLogs, documents, identifiers, roles, sectors, userRoles, users,
   workflowDecisions, workflowInstances, workflowSteps, workflowTemplates,
 } from "../db/schema";
+import { emitWebhook } from "./webhook.service";
 import type { AuthPayload } from "../middleware/auth";
 import { getFreshRoles } from "../middleware/auth";
 import { canAccessDocument } from "./attachment.service";
@@ -175,6 +176,9 @@ export async function decideWorkflow(
       tenantId, userId: auth.userId, action: "WORKFLOW_REJECTED", resource: "workflow_instances", resourceId: instanceId,
       metadata: JSON.stringify({ step: step.name, notes: body.notes ?? null }), ip: clientIp ?? "",
     });
+    await emitWebhook(tx, tenantId, "workflow.rejected", {
+      instanceId, documentId: instance.documentId, step: step.name, notes: body.notes ?? null,
+    });
     await notify(tx, {
       tenantId, userId: instance.startedBy, type: "workflow_rejected",
       payload: { instanceId, documentId: instance.documentId, step: step.name, notes: body.notes ?? null },
@@ -189,6 +193,7 @@ export async function decideWorkflow(
       tenantId, userId: auth.userId, action: "WORKFLOW_APPROVED", resource: "workflow_instances", resourceId: instanceId,
       metadata: JSON.stringify({ steps: steps.length }), ip: clientIp ?? "",
     });
+    await emitWebhook(tx, tenantId, "workflow.approved", { instanceId, documentId: instance.documentId, title: instance.title });
     await notify(tx, {
       tenantId, userId: instance.startedBy, type: "workflow_approved",
       payload: { instanceId, documentId: instance.documentId, title: instance.title },

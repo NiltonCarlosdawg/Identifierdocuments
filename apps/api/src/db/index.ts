@@ -17,7 +17,7 @@ export const lookupDb = drizzle(lookupClient, { schema });
 // do prazo, políticas de retenção activas). O trabalho em si corre sempre dentro de withTenant.
 export const workerClient = postgres(connectionString, {
   prepare: false,
-  connection: { "app.signature_worker": "on", "app.retention_worker": "on" },
+  connection: { "app.signature_worker": "on", "app.retention_worker": "on", "app.webhook_worker": "on" },
 });
 export const workerDb = drizzle(workerClient, { schema });
 export { schema };

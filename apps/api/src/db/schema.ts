@@ -1003,3 +1003,35 @@ export const qrVerificationCounts = pgTable("qr_verification_counts", {
   day: date("day", { mode: "string" }).notNull(),
   count: integer("count").notNull().default(0),
 }, (t) => ({ pk: primaryKey({ columns: [t.identifierId, t.day] }) }) );
+
+/** Endereços de webhook (0058): a organização recebe POSTs assinados com HMAC. */
+export const webhookEndpoints = pgTable("webhook_endpoints", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  url: text("url").notNull(),
+  description: text("description"),
+  secret: text("secret").notNull(),
+  secretPrefix: text("secret_prefix").notNull(),
+  events: text("events").array().notNull().default(sql`'{}'::text[]`),
+  active: boolean("active").notNull().default(true),
+  createdBy: uuid("created_by").references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  lastSuccessAt: timestamp("last_success_at", { withTimezone: true }),
+  lastFailureAt: timestamp("last_failure_at", { withTimezone: true }),
+}, (t) => ({ indexes: [index("webhook_endpoints_tenant_idx").on(t.tenantId)] }) );
+
+/** Uma tentativa de entrega de um evento (0058). */
+export const webhookDeliveries = pgTable("webhook_deliveries", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  endpointId: uuid("endpoint_id").notNull().references(() => webhookEndpoints.id, { onDelete: "cascade" }),
+  event: text("event").notNull(),
+  payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+  status: text("status", { enum: ["pending", "delivered", "failed"] }).notNull().default("pending"),
+  attempts: integer("attempts").notNull().default(0),
+  nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
+  responseStatus: integer("response_status"),
+  error: text("error"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+}, (t) => ({ indexes: [index("webhook_deliveries_tenant_idx").on(t.tenantId, t.createdAt), index("webhook_deliveries_due_idx").on(t.status, t.nextAttemptAt)] }) );

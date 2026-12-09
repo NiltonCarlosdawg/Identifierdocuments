@@ -3,6 +3,7 @@ import { getBullConnection } from "./connection";
 import type { ThumbnailJobData } from "./queues";
 import { runThumbnailJob } from "../services/attachment.service";
 import { runRenewalSweep } from "./subscription-reminders";
+import { dispatchWebhookDeliveries } from "../services/webhook.service";
 import { logger } from "../lib/logger";
 
 let started = false;
@@ -37,6 +38,24 @@ export async function startWorkers(): Promise<void> {
     { pattern: "0 8 * * *", tz: "UTC" },
     { name: "renewal-sweep" },
   );
+
+  // Webhooks de saída (0058): tentativas a cada minuto, para um erro do outro lado não esperar um dia.
+  const webhooksQueue = new Queue("docid-webhooks", { connection });
+  await webhooksQueue.upsertJobScheduler(
+    "webhook-deliveries",
+    { pattern: "* * * * *", tz: "UTC" },
+    { name: "deliver" },
+  );
+
+  new Worker(
+    "docid-webhooks",
+    async () => {
+      await dispatchWebhookDeliveries(new Date());
+    },
+    { connection, concurrency: 1 },
+  ).on("failed", (job, err) => {
+    logger.error({ err, jobId: job?.id }, "[BULLMQ] entrega de webhooks falhou");
+  });
 
   new Worker(
     "docid-subscription",
