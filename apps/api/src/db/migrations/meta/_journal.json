@@ -449,6 +449,13 @@
       "when": 1799400000000,
       "tag": "0063_email_suppressions",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1799500000000,
+      "tag": "0064_daily_digest_email",
+      "breakpoints": true
     }
   ]
 }

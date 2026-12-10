@@ -642,6 +642,48 @@ export async function onSignatureDeclined(tx: DB, e: {
   });
 }
 
+/**
+ * Resumo diário do que cada pessoa tem por fazer (jobs/daily-digest.ts): aprovações à espera e
+ * pedidos de assinatura prontos a assinar. Só sai se a lista não estiver vazia.
+ */
+export async function onDailyDigest(tx: DB, e: {
+  tenantId: string;
+  userId: string;
+  day: string;
+  approvals: { identifier: string; days: number }[];
+  signatures: { identifier: string; title: string; daysLeft: number }[];
+}): Promise<number> {
+  if (!emailNotificationsEnabled() || (e.approvals.length === 0 && e.signatures.length === 0)) return 0;
+  const total = e.approvals.length + e.signatures.length;
+  const early = e.signatures.filter((s) => s.daysLeft <= 2).length;
+  const rows: Array<[string, string]> = [
+    ...e.approvals.slice(0, 8).map((a): [string, string] => [a.identifier, a.days === 0 ? "aprovação pedida hoje" : `aprovação à espera há ${a.days} dia${a.days === 1 ? "" : "s"}`]),
+    ...e.signatures.slice(0, 8).map((s): [string, string] => [
+      `${s.identifier}${s.title ? ` — ${s.title}` : ""}`,
+      s.daysLeft === 0 ? "assinar hoje (último dia)" : `assinar em ${s.daysLeft} dia${s.daysLeft === 1 ? "" : "s"}`,
+    ]),
+  ];
+  return enqueueAttention(tx, {
+    tenantId: e.tenantId,
+    event: "daily_digest",
+    recipientIds: [e.userId],
+    dedupe: `daily-digest:${e.day}`,
+    build: {
+      subject: total === 1 ? "Resumo do dia: 1 tarefa à sua espera" : `Resumo do dia: ${total} tarefas à sua espera`,
+      title: "O que tem por fazer hoje",
+      badge: "Resumo diário",
+      tone: early > 0 ? "warning" : "info",
+      intro: [
+        e.approvals.length ? `${e.approvals.length} pedido${e.approvals.length === 1 ? "" : "s"} de aprovação à espera da sua decisão.` : "Sem aprovações à espera.",
+        e.signatures.length ? `${e.signatures.length} documento${e.signatures.length === 1 ? "" : "s"} pronto${e.signatures.length === 1 ? "" : "s"} a assinar.` : "Sem assinaturas à espera.",
+      ],
+      rows,
+      action: "Abra a aplicação DocID para decidir ou assinar. Se hoje não puder, encaminhe o pedido a outra pessoa.",
+      at: new Date().toISOString(),
+    },
+  });
+}
+
 /** Password alterada ou reposta. Aviso de segurança obrigatório para o próprio utilizador. */
 export async function onPasswordChanged(tx: DB, e: {
   tenantId: string;

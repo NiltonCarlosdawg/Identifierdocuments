@@ -94,6 +94,10 @@ O aviso chega em `POST /webhooks/email-events/resend` ou `/sendgrid`, com o segr
 - Todos os e-mails levam os cabeçalhos `List-Unsubscribe` e `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058). O link é pessoal e assinado (`/email-links/unsubscribe`).
 - O botão "Deixar de receber" grava `email: false` em `notification_preferences`. Os avisos obrigatórios (`password_changed` e `license_alert`) continuam a sair, como manda a regra de segurança.
 
+### Resumo diário (desde 10/12/2026, migração `0064_daily_digest_email.sql`)
+
+Na verificação diária (08:00 UTC), cada pessoa com trabalho à espera recebe **um** e-mail com as aprovações pendentes e os pedidos de assinatura que já pode assinar (jobs/daily-digest.ts). Não sai e-mail a quem não tem nada. A dedupe `daily-digest:<dia>` garante um só e-mail por pessoa e por dia. Preferência: `email_daily_digest`.
+
 ## 3. Modelo de dados (migração `0025_email_notifications.sql`)
 
 **`tenant_email_settings`** (1 linha por tenant, PK = `tenant_id`): `provider` (`smtp` | `resend` | `sendgrid`), `from_email`, `from_name`, `reply_to`, `smtp_host`, `smtp_port`, `smtp_security` (`ssl` | `starttls` | `none`), `smtp_user`, `secret_encrypted`, `enabled`, `verified_at`, `last_test_at`, `last_test_error`, `updated_by`, datas.

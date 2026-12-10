@@ -1,6 +1,7 @@
 import { and, gt, isNotNull, lte, ne } from "drizzle-orm";
 import { runApprovalReminders } from "./approval-reminders";
 import { runExpiryDigest } from "./expiry-digest";
+import { runDailyDigest } from "./daily-digest";
 // Job corre fora de qualquer tenant: organizations tem RLS (ver lookupDb).
 import { lookupDb as db } from "../db";
 import { organizations } from "../db/schema";
@@ -37,7 +38,7 @@ export async function findLicensesEndedSince(now: Date): Promise<Array<{ tenantI
  * põe na fila os avisos de licença aos administradores de cada organização
  * (a terminar, tolerância, só consulta — jobs/license-alerts.ts).
  */
-export async function runRenewalSweep(now: Date): Promise<{ providerAlerts: number; licenseAlerts: number; expiryAlerts: number; approvalReminders: number; expiryDigests: number; signatureExpiries: number; retentionReviews: number; webhookDeliveries: number }> {
+export async function runRenewalSweep(now: Date): Promise<{ providerAlerts: number; licenseAlerts: number; expiryAlerts: number; approvalReminders: number; expiryDigests: number; dailyDigests: number; signatureExpiries: number; retentionReviews: number; webhookDeliveries: number }> {
   let providerAlerts = 0;
   for (const org of await findLicensesEndedSince(now)) {
     try {
@@ -79,6 +80,14 @@ export async function runRenewalSweep(now: Date): Promise<{ providerAlerts: numb
     logger.warn({ err }, "[SWEEP] Falha no resumo semanal de validades.");
   }
 
+  // Resumo diário do que cada pessoa tem por fazer (jobs/daily-digest.ts).
+  let dailyDigests = 0;
+  try {
+    dailyDigests = await runDailyDigest(now);
+  } catch (err) {
+    logger.warn({ err }, "[SWEEP] Falha no resumo diário.");
+  }
+
   // Pedidos de assinatura cujo prazo passou (0053).
   let signatureExpiries = 0;
   try {
@@ -103,5 +112,5 @@ export async function runRenewalSweep(now: Date): Promise<{ providerAlerts: numb
     logger.warn({ err }, "[SWEEP] Falha no envio de webhooks.");
   }
 
-  return { providerAlerts, licenseAlerts, expiryAlerts, approvalReminders, expiryDigests, signatureExpiries, retentionReviews, webhookDeliveries };
+  return { providerAlerts, licenseAlerts, expiryAlerts, approvalReminders, expiryDigests, dailyDigests, signatureExpiries, retentionReviews, webhookDeliveries };
 }

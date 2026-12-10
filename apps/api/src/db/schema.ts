@@ -862,6 +862,7 @@ export const EMAIL_EVENT_TYPES = [
   "document_expiring", // 0041: documento a expirar (30 dias, 7 dias, expirado)
   // 0061: assinatura electrónica por e-mail (pedido, conclusão e recusa).
   "signature_requested", "signature_completed", "signature_declined",
+  "daily_digest", // 0064: resumo diário do que cada pessoa tem por fazer
 ] as const;
 export type EmailEventType = (typeof EMAIL_EVENT_TYPES)[number];
 // delivered/bounced/complained (0062): estado real de entrega, vindo do webhook do fornecedor.
