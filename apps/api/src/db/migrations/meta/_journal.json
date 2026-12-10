@@ -484,6 +484,13 @@
       "when": 1799900000000,
       "tag": "0068_delivery_alert_email",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1800000000000,
+      "tag": "0069_report_ready_email",
+      "breakpoints": true
     }
   ]
 }

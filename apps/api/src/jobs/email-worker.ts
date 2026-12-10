@@ -2,6 +2,8 @@ import { and, eq, sql } from "drizzle-orm";
 import fs from "node:fs";
 import path from "node:path";
 import { isPathInsideDir } from "../services/attachment.service";
+import { monthlyReport } from "../services/reports.service";
+import { textPdf } from "../lib/simple-pdf";
 import { db } from "../db";
 import { withTenant } from "../db/withTenant";
 import { documents, documentVersions, emailLogs, tenantEmailSettings } from "../db/schema";
@@ -56,6 +58,7 @@ async function processOne(id: string, tenantId: string): Promise<void> {
     });
     // Para o e-mail de partilha, carrega os dados do ficheiro actual (para o anexo PDF).
     let attachmentVersion: { filename: string; mimeType: string | null; fileSize: number | null; filePath: string } | null = null;
+    let reportAttachment: { filename: string; content: Buffer; contentType: string } | null = null;
     if (row.eventType === "document_shared" && row.documentId) {
       const version = await tx.query.documentVersions.findFirst({
         where: and(eq(documentVersions.documentId, row.documentId), eq(documentVersions.isCurrent, true)),
@@ -63,10 +66,34 @@ async function processOne(id: string, tenantId: string): Promise<void> {
       });
       if (version) attachmentVersion = version as any;
     }
-    return { row, resolution, suppressed, branding: cfg ?? null, attachmentVersion };
+    if (row.eventType === "report_ready") {
+      try {
+        const td = (row.templateData ?? {}) as Record<string, unknown>;
+        const month = typeof td.month === "string" ? td.month : new Date().toISOString().slice(0, 7);
+        const report = await monthlyReport(tx, tenantId, month);
+        const lines: string[] = [
+          `Identificadores: ${report.identifiers.total}`,
+          `Documentos: ${report.documents.total} (enviados no mês: ${report.documents.uploaded})`,
+          `Assinaturas concluídas: ${report.signatures.completed}`,
+          `Fluxos aprovados: ${report.workflows.approved} / recusados: ${report.workflows.rejected}`,
+          `Documentos eliminados por retenção: ${report.retention.deleted}`,
+          "",
+          "Por categoria:",
+          ...report.byCategory.map((c) => `${c.category}: ${c.total}`),
+          "",
+          "Por sector:",
+          ...report.bySector.map((s) => `${s.sector}: ${s.total}`),
+        ];
+        const bytes = textPdf({ title: `Relatório ${report.month}`, subtitle: `DocID · organização`, lines });
+        reportAttachment = { filename: `relatorio-${report.month}.pdf`, content: Buffer.from(bytes), contentType: "application/pdf" };
+      } catch (err) {
+        logger.warn({ err, tenantId }, "[EMAIL] falha ao gerar PDF do relatório");
+      }
+    }
+    return { row, resolution, suppressed, branding: cfg ?? null, attachmentVersion, reportAttachment };
   });
   if (!prepared) return;
-  const { row, resolution, suppressed, branding, attachmentVersion } = prepared;
+  const { row, resolution, suppressed, branding, attachmentVersion, reportAttachment } = prepared;
 
   if (suppressed) {
     await withTenant(tenantId, (tx) => tx.update(emailLogs).set({
@@ -104,6 +131,11 @@ async function processOne(id: string, tenantId: string): Promise<void> {
         }];
         data.attachment = true;
       } catch { attachments = undefined; }
+    }
+    if (reportAttachment) {
+      attachments = attachments ?? [];
+      attachments.push(reportAttachment);
+      data.attachment = true;
     }
     if (data.withLink && row.recipientUserId && row.documentId) {
       data.link = data.linkKind === "sign" && typeof data.requestId === "string"

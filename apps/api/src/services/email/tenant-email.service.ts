@@ -1109,6 +1109,37 @@ export async function onDeliveryAlert(tx: DB, e: {
 }
 
 /**
+ * Relatório pronto (0069): envia aos administradores o relatório em PDF.
+ * O PDF é gerado no worker a partir de `period`/`month` em templateData.
+ */
+export async function onReportReady(tx: DB, e: {
+  tenantId: string;
+  period: "weekly" | "monthly";
+  month: string;
+  now?: Date;
+}): Promise<number> {
+  if (!emailNotificationsEnabled()) return 0;
+  const now = e.now ?? new Date();
+  const label = e.period === "monthly" ? "mensal" : "semanal";
+  return enqueueAttention(tx, {
+    tenantId: e.tenantId,
+    event: "report_ready",
+    recipientIds: await adminIds(tx, e.tenantId),
+    dedupe: `report-ready:${e.period}:${e.month}`,
+    build: {
+      subject: `Relatório ${label}: ${e.month}`,
+      title: "Relatório pronto",
+      badge: "Relatório",
+      tone: "info",
+      intro: [`O relatório ${label} da organização está em anexo a este e-mail (PDF).`],
+      rows: [["Período", e.month]],
+      action: "Abra o anexo para consultar os números da organização.",
+      at: now.toISOString(),
+    },
+  });
+}
+
+/**
  * Licença suspensa pela provedora (painel ou plataforma): avisa logo todos os
  * administradores (obrigatório). Chamar só na passagem para "suspensa", não em cada gravação.
  */

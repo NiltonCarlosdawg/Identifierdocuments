@@ -870,6 +870,7 @@ export const EMAIL_EVENT_TYPES = [
   "signature_requested", "signature_completed", "signature_declined",
   "delivery_alert", // 0068: taxa de falhas de entrega alta (aos administradores)
   "daily_digest", // 0064: resumo diário do que cada pessoa tem por fazer
+  "report_ready", // 0069: relatório mensal/semanal em PDF aos administradores
 ] as const;
 export type EmailEventType = (typeof EMAIL_EVENT_TYPES)[number];
 // delivered/bounced/complained (0062): estado real de entrega, vindo do webhook do fornecedor.

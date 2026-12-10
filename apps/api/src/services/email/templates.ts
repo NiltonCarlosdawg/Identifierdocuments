@@ -367,6 +367,7 @@ export function renderEmail(eventType: string, data: Record<string, unknown>): R
     case "signature_declined":
     case "daily_digest":
     case "delivery_alert":
+    case "report_ready":
       return renderAttention(data as unknown as AttentionData);
     default: throw new Error(`Template desconhecido: ${eventType}`);
   }
