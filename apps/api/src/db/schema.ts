@@ -918,6 +918,19 @@ export const emailLogs = pgTable("email_logs", {
   index("email_logs_tenant_created_idx").on(t.tenantId, t.createdAt),
 ] }) );
 
+/** Lista de bloqueio de e-mails (0063): devolvidos, spam ou bloqueio manual. */
+export const emailSuppressions = pgTable("email_suppressions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  email: text("email").notNull(),
+  reason: text("reason", { enum: ["bounced", "complained", "manual"] }).notNull(),
+  detail: text("detail"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({ indexes: [
+  uniqueIndex("email_suppressions_email_uidx").on(t.tenantId, sql`lower(${t.email})`),
+  index("email_suppressions_tenant_idx").on(t.tenantId, t.createdAt),
+] }) );
+
 /* ───────── Monitorização própria (migração 0034; só a plataforma: app.platform_admin) ───────── */
 
 /** Medição do /health feita pelo watchdog a cada minuto. */

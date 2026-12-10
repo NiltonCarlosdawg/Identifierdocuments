@@ -8,7 +8,9 @@
  */
 import { and, eq, inArray, notInArray, or } from "drizzle-orm";
 import { workerDb } from "../../db";
+import { withTenant } from "../../db/withTenant";
 import { emailLogs, type EmailStatus } from "../../db/schema";
+import { addSuppression } from "./suppression.service";
 
 export type ProviderEventKind = "delivered" | "bounced" | "complained";
 
@@ -67,6 +69,20 @@ export async function applyProviderEvent(e: ProviderEventInput): Promise<number>
     status: e.kind as EmailStatus,
     lastError: e.kind === "delivered" ? null : (e.reason?.trim().slice(0, 1000) || null),
     updatedAt: at,
-  }).where(and(...conds)).returning({ id: emailLogs.id });
+  }).where(and(...conds)).returning({
+    id: emailLogs.id, tenantId: emailLogs.tenantId, recipientEmail: emailLogs.recipientEmail,
+  });
+
+  // Devolvido ou marcado como spam: o endereço entra na lista de bloqueio do tenant.
+  if (e.kind !== "delivered") {
+    for (const r of rows) {
+      try {
+        await withTenant(r.tenantId, (tx) =>
+          addSuppression(tx, r.tenantId, r.recipientEmail, e.kind as "bounced" | "complained", e.reason));
+      } catch {
+        // Um erro na lista de bloqueio não invalida o estado já gravado.
+      }
+    }
+  }
   return rows.length;
 }

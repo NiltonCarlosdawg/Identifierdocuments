@@ -96,6 +96,22 @@ describe("links de aprovação assinados", () => {
   });
 });
 
+describe("link para cancelar a subscrição", () => {
+  const claims = { t: TENANT_A, u: "user-1" };
+  it("token válido devolve os dados e cabeçalhos RFC 8058", () => {
+    expect(link.verifyUnsubscribeToken(link.createUnsubscribeToken(claims))).toMatchObject(claims);
+    const headers = link.unsubscribeHeaders(TENANT_A, "user-1");
+    expect(headers["List-Unsubscribe"]).toStartWith("<http");
+    expect(headers["List-Unsubscribe"]).toContain("/email-links/unsubscribe?token=");
+    expect(headers["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
+  });
+  it("token expirado ou de outro tipo é rejeitado", () => {
+    expect(link.verifyUnsubscribeToken(link.createUnsubscribeToken(claims, 1000))).toBeNull();
+    const signature = link.createSignatureToken({ t: TENANT_A, r: "x", u: "user-1" });
+    expect(link.verifyUnsubscribeToken(signature)).toBeNull();
+  });
+});
+
 describe("protecção SSRF do SMTP do tenant", () => {
   it("bloqueia endereços internos e reservados", () => {
     for (const ip of ["127.0.0.1", "10.1.2.3", "172.20.0.1", "192.168.1.10", "169.254.169.254", "0.0.0.0", "::1", "fd00::1", "::ffff:127.0.0.1"]) {

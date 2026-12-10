@@ -1030,6 +1030,15 @@ type EmailLog = {
   createdAt: string; sentAt: string | null;
 };
 
+type EmailSuppression = {
+  id: string; email: string; reason: "bounced" | "complained" | "manual";
+  detail: string | null; createdAt: string;
+};
+
+const SUPPRESSION_LABELS: Record<EmailSuppression["reason"], string> = {
+  bounced: "Devolvido", complained: "Marcado como spam", manual: "Bloqueado à mão",
+};
+
 const emptyEmailForm: EmailForm = {
   provider: "smtp", fromEmail: "", fromName: "", replyTo: "",
   smtpHost: "", smtpPort: "587", smtpSecurity: "starttls", smtpUser: "",
@@ -1048,6 +1057,8 @@ function EmailTab() {
   const [form, setForm] = useState<EmailForm>(emptyEmailForm);
   const [settings, setSettings] = useState<EmailSettingsView | null>(null);
   const [logs, setLogs] = useState<EmailLog[]>([]);
+  const [suppressions, setSuppressions] = useState<EmailSuppression[]>([]);
+  const [blockEmail, setBlockEmail] = useState("");
   const [testTo, setTestTo] = useState(userEmail);
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
@@ -1055,12 +1066,14 @@ function EmailTab() {
 
   const load = async () => {
     try {
-      const [s, l] = await Promise.all([
+      const [s, l, b] = await Promise.all([
         api.get<{ data: { settings: EmailSettingsView | null; fallbackMode: string } }>("/email/settings"),
         api.get<{ data: EmailLog[] }>("/email/logs?limit=20"),
+        api.get<{ data: EmailSuppression[] }>("/email/suppressions"),
       ]);
       setSettings(s.data.settings);
       setLogs(l.data);
+      setSuppressions(b.data);
       if (s.data.settings) {
         const v = s.data.settings;
         setForm({
@@ -1212,6 +1225,34 @@ function EmailTab() {
                 {(l.status === "failed" || l.status === "skipped") && l.eventType !== "test" && (
                   <button disabled={!!busy} className="docid-button-secondary text-xs py-1" onClick={() => run("reenviar", () => api.post(`/email/logs/${l.id}/retry`), "E-mail marcado para reenvio.")}>Reenviar</button>
                 )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div>
+        <h3 className="mb-1 text-sm font-semibold text-docid-text">Endereços bloqueados</h3>
+        <p className="mb-2 text-xs text-docid-muted">Endereços que devolveram o e-mail ou que o marcaram como spam deixam de receber avisos. Pode retirar um endereço ou bloquear outro à mão.</p>
+        <div className="mb-2 flex flex-wrap gap-2">
+          <input data-testid="email-block-input" className="docid-input w-64" value={blockEmail} onChange={e => setBlockEmail(e.target.value)} placeholder="pessoa@empresa.ao" />
+          <button data-testid="email-block-add" disabled={!!busy || !blockEmail.trim()} className="docid-button-secondary"
+            onClick={() => run("bloquear", async () => { await api.post("/email/suppressions", { email: blockEmail.trim() }); setBlockEmail(""); }, "Endereço bloqueado.")}>
+            Bloquear
+          </button>
+        </div>
+        {suppressions.length === 0 ? <p className="text-xs text-docid-muted">Nenhum endereço bloqueado.</p> : (
+          <div className="docid-panel divide-y divide-docid-border">
+            {suppressions.map(s => (
+              <div key={s.id} data-testid="email-suppression-row" className="flex items-center justify-between gap-3 px-4 py-2">
+                <div className="min-w-0">
+                  <p className="truncate text-sm text-docid-text">{s.email}</p>
+                  <p className="text-xs text-docid-muted">{SUPPRESSION_LABELS[s.reason]} · {new Date(s.createdAt).toLocaleDateString("pt-AO")}{s.detail ? ` · ${s.detail}` : ""}</p>
+                </div>
+                <button disabled={!!busy} className="docid-button-secondary text-xs py-1"
+                  onClick={() => run("retirar", () => api.delete(`/email/suppressions/${s.id}`), "Endereço retirado da lista.")}>
+                  Retirar
+                </button>
               </div>
             ))}
           </div>

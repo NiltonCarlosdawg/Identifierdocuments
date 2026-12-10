@@ -3,7 +3,8 @@ import { db } from "../db";
 import { withTenant } from "../db/withTenant";
 import { emailLogs } from "../db/schema";
 import { logger } from "../lib/logger";
-import { buildApprovalUrl, buildDownloadUrl, buildSignatureUrl } from "../lib/signed-link";
+import { buildApprovalUrl, buildDownloadUrl, buildSignatureUrl, unsubscribeHeaders } from "../lib/signed-link";
+import { isSuppressed } from "../services/email/suppression.service";
 import { renderEmail } from "../services/email/templates";
 import { EmailSendError, sendEmail, formatAddress } from "../services/email/transport";
 import { onEmailEnqueued, resolveSender } from "../services/email/tenant-email.service";
@@ -42,10 +43,19 @@ async function processOne(id: string, tenantId: string): Promise<void> {
     const row = await tx.query.emailLogs.findFirst({ where: and(eq(emailLogs.id, id), eq(emailLogs.tenantId, tenantId)) });
     if (!row || row.status !== "sending") return null;
     const resolution = await resolveSender(tx, tenantId);
-    return { row, resolution };
+    const suppressed = await isSuppressed(tx, tenantId, row.recipientEmail);
+    return { row, resolution, suppressed };
   });
   if (!prepared) return;
-  const { row, resolution } = prepared;
+  const { row, resolution, suppressed } = prepared;
+
+  if (suppressed) {
+    await withTenant(tenantId, (tx) => tx.update(emailLogs).set({
+      status: "skipped", lastError: "SUPPRESSED: endereço na lista de bloqueio", lockedUntil: null, updatedAt: new Date(),
+    }).where(eq(emailLogs.id, id)));
+    logger.warn({ emailId: id, tenantId }, "[EMAIL] envio bloqueado pela lista de bloqueio");
+    return;
+  }
 
   if (resolution.ok === false) {
     await withTenant(tenantId, (tx) => tx.update(emailLogs).set({
@@ -67,7 +77,8 @@ async function processOne(id: string, tenantId: string): Promise<void> {
           : buildDownloadUrl({ t: tenantId, d: row.documentId, u: row.recipientUserId });
     }
     const rendered = renderEmail(row.eventType, data);
-    const messageId = await sendEmail(sender, { ...rendered, to: row.recipientEmail });
+    const headers = row.recipientUserId ? unsubscribeHeaders(tenantId, row.recipientUserId) : undefined;
+    const messageId = await sendEmail(sender, { ...rendered, to: row.recipientEmail, headers });
     await withTenant(tenantId, (tx) => tx.update(emailLogs).set({
       status: "sent", sentAt: new Date(), messageId, lastError: null, lockedUntil: null,
       provider: `${sender.source}:${sender.provider}`, sender: formatAddress(sender.fromName, sender.fromEmail),

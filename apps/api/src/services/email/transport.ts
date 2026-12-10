@@ -22,6 +22,8 @@ export interface ResolvedSender {
 
 export interface OutgoingEmail extends RenderedEmail {
   to: string;
+  /** Cabeçalhos extra, ex.: List-Unsubscribe (RFC 8058). */
+  headers?: Record<string, string>;
 }
 
 /** `permanent = true`: não vale a pena repetir (credenciais erradas, destinatário rejeitado...). */
@@ -75,6 +77,7 @@ async function sendSmtp(s: ResolvedSender, m: OutgoingEmail): Promise<string | n
       subject: m.subject,
       text: m.text,
       html: m.html,
+      headers: m.headers,
     });
     return info.messageId ?? null;
   } catch (err: any) {
@@ -98,6 +101,7 @@ async function sendResend(s: ResolvedSender, m: OutgoingEmail): Promise<string |
       html: m.html,
       text: m.text,
       ...(s.replyTo ? { reply_to: s.replyTo } : {}),
+      ...(m.headers ? { headers: m.headers } : {}),
     }),
     signal: AbortSignal.timeout(15_000),
   }).catch((err) => { throw new EmailSendError(`Resend: ${err?.message ?? err}`, false); });
@@ -116,6 +120,7 @@ async function sendSendgrid(s: ResolvedSender, m: OutgoingEmail): Promise<string
       ...(s.replyTo ? { reply_to: { email: s.replyTo } } : {}),
       subject: m.subject,
       content: [{ type: "text/plain", value: m.text }, { type: "text/html", value: m.html }],
+      ...(m.headers ? { headers: m.headers } : {}),
     }),
     signal: AbortSignal.timeout(15_000),
   }).catch((err) => { throw new EmailSendError(`SendGrid: ${err?.message ?? err}`, false); });

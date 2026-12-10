@@ -144,6 +144,25 @@ function scheduleKick() {
 
 type Prefs = Record<string, unknown> | null | undefined;
 
+/**
+ * Desliga os e-mails do utilizador. Sem `event`, desliga todos (`email: false`); com `event`,
+ * desliga só esse tipo (`email_<evento>: false`). Usado pelo link List-Unsubscribe.
+ */
+export async function optOutEmail(tx: DB, tenantId: string, userId: string, event?: EmailEventType): Promise<boolean> {
+  const u = await tx.query.users.findFirst({
+    where: and(eq(users.id, userId), eq(users.tenantId, tenantId)),
+    columns: { notificationPreferences: true, isActive: true },
+  });
+  if (!u || !u.isActive) return false;
+  const current = u.notificationPreferences;
+  const prefs: Record<string, unknown> = current && typeof current === "object" ? { ...(current as Record<string, unknown>) } : {};
+  if (event) prefs[`email_${event}`] = false;
+  else prefs.email = false;
+  await tx.update(users).set({ notificationPreferences: prefs })
+    .where(and(eq(users.id, userId), eq(users.tenantId, tenantId)));
+  return true;
+}
+
 /** O utilizador pode desligar e-mails em notification_preferences: `email: false` ou `email_<evento>: false`. */
 /** Avisos de segurança: saem sempre, mesmo com os e-mails desligados nas preferências. */
 // license_alert: sem ele um administrador podia não saber que a organização vai deixar de poder criar documentos.

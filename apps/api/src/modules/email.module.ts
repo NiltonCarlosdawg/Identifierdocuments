@@ -9,12 +9,13 @@ import { checkRateLimit } from "../middleware/rateLimit";
 import { getClientIp } from "../lib/ip";
 import { safeError } from "../lib/errors";
 import { encryptSecret, isSecretBoxConfigured } from "../lib/secret-box";
-import { verifyApprovalToken, verifyDownloadToken, verifySignatureToken } from "../lib/signed-link";
+import { verifyApprovalToken, verifyDownloadToken, verifySignatureToken, verifyUnsubscribeToken } from "../lib/signed-link";
 import { resolveSafeSmtpHost, SmtpHostError } from "../lib/smtp-guard";
 import { downloadDocument } from "../services/attachment.service";
 import { declineSignature, signSignature, signatureExpired } from "../services/signature.service";
 import { resolveApproval } from "../services/approval.service";
-import { fallbackMode, resolveSender } from "../services/email/tenant-email.service";
+import { fallbackMode, optOutEmail, resolveSender } from "../services/email/tenant-email.service";
+import { addSuppression, listSuppressions, normalizeEmail, removeSuppression } from "../services/email/suppression.service";
 import { detectSmtp } from "../services/email/smtp-autodetect";
 import { renderTestEmail } from "../services/email/templates";
 import { cleanDisplayName, formatAddress, isValidEmail, sendEmail } from "../services/email/transport";
@@ -284,6 +285,29 @@ export const emailModule = new (Elysia as any)({ prefix: "/email" })
   }, {
     params: t.Object({ id: t.String({ format: "uuid" }) }),
     detail: { summary: "Voltar a pôr na fila um e-mail falhado", tags: ["E-mail"] },
+  })
+
+  /** Lista de bloqueio: endereços devolvidos, marcados como spam ou bloqueados à mão. */
+  .get("/suppressions", async ({ tenantId }: any) =>
+    withTenant(tenantId, async (tx) => ({ data: await listSuppressions(tx, tenantId) })),
+    { detail: { summary: "Endereços bloqueados", tags: ["E-mail"] } })
+
+  .post("/suppressions", async ({ tenantId, body, set }: any) => {
+    if (!isValidEmail(body.email)) return fail(set, 422, "VALIDATION_ERROR", "E-mail inválido.");
+    await withTenant(tenantId, (tx) => addSuppression(tx, tenantId, normalizeEmail(body.email), "manual", body.detail));
+    return { data: { email: normalizeEmail(body.email), reason: "manual" } };
+  }, {
+    body: t.Object({ email: t.String({ maxLength: 254 }), detail: t.Optional(t.String({ maxLength: 500 })) }),
+    detail: { summary: "Bloquear um endereço à mão", tags: ["E-mail"] },
+  })
+
+  .delete("/suppressions/:id", async ({ tenantId, params, set }: any) => {
+    const removed = await withTenant(tenantId, (tx) => removeSuppression(tx, tenantId, params.id));
+    if (!removed) return fail(set, 404, "NOT_FOUND", "Endereço não encontrado na lista.");
+    return { data: { removed: true } };
+  }, {
+    params: t.Object({ id: t.String({ format: "uuid" }) }),
+    detail: { summary: "Retirar um endereço da lista de bloqueio", tags: ["E-mail"] },
   });
 
 /* ─────────────────────── Link de download dos e-mails (público, assinado) ─────────────────────── */
@@ -630,4 +654,70 @@ export const emailLinksModule = new (Elysia as any)({ prefix: "/email-links" })
       notes: t.Optional(t.String({ maxLength: 500 })),
     }),
     detail: { summary: "Aprovar ou recusar por link de e-mail", tags: ["E-mail"] },
+  })
+
+  /** Cancelar a subscrição com um clique (List-Unsubscribe, RFC 8058). */
+  .get("/unsubscribe", async ({ query, set, request }: any) => {
+    const ip = getClientIp(request);
+    const send = (status: number, title: string, message: string) => {
+      set.status = status;
+      set.headers["Content-Type"] = "text/html; charset=utf-8";
+      set.headers["Referrer-Policy"] = "no-referrer";
+      set.headers["X-Robots-Tag"] = "noindex";
+      return htmlPage(title, message);
+    };
+    if (!(await checkRateLimit(`email-unsub:${ip}`, 30, 60_000))) {
+      return send(429, "Demasiados pedidos", "Aguarde um minuto e tente novamente.");
+    }
+    const claims = typeof query.token === "string" ? verifyUnsubscribeToken(query.token) : null;
+    if (!claims) return send(410, "Link inválido ou expirado", "Pode desligar os e-mails na aplicação DocID, em Configurações › Notificações.");
+
+    const user = await withTenant(claims.t, (tx) => tx.query.users.findFirst({
+      where: and(eq(users.id, claims.u), eq(users.tenantId, claims.t), eq(users.isActive, true)),
+      columns: { fullName: true },
+    }));
+    if (!user) return send(403, "Sem acesso", "A conta deste link não está activa.");
+
+    set.headers["Content-Type"] = "text/html; charset=utf-8";
+    set.headers["Referrer-Policy"] = "no-referrer";
+    set.headers["X-Robots-Tag"] = "noindex";
+    return `<!doctype html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Deixar de receber e-mails</title></head>
+<body style="font-family:Segoe UI,Roboto,Arial,sans-serif;background:#f3f4f6;margin:0;padding:32px 16px;">
+<div style="max-width:520px;margin:0 auto;background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:28px;">
+<h1 style="font-size:20px;margin:0 0 12px;color:#1f2937;">Deixar de receber e-mails</h1>
+<p style="margin:0 0 16px;color:#4b5563;font-size:14px;line-height:1.6;">Olá ${String(user.fullName).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!))}. Vai deixar de receber avisos por e-mail desta organização. Os avisos de segurança obrigatórios (password alterada e licença) continuam a chegar.</p>
+<form method="post" action="/email-links/unsubscribe">
+<input type="hidden" name="token" value="${String(query.token).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!))}">
+<button type="submit" style="display:inline-block;padding:12px 22px;font-size:15px;font-weight:600;color:#fff;background:#1d4ed8;border:0;border-radius:6px;cursor:pointer;">Deixar de receber</button>
+</form>
+<p style="margin:20px 0 0;color:#6b7280;font-size:12px;">Pode voltar a ligar os avisos na aplicação DocID, em Configurações › Notificações.</p>
+</div></body></html>`;
+  }, {
+    query: t.Object({ token: t.Optional(t.String({ maxLength: 2048 })) }),
+    detail: { summary: "Página pública para cancelar a subscrição", tags: ["E-mail"] },
+  })
+
+  .post("/unsubscribe", async ({ body, query, set, request }: any) => {
+    const ip = getClientIp(request);
+    const send = (status: number, title: string, message: string) => {
+      set.status = status;
+      set.headers["Content-Type"] = "text/html; charset=utf-8";
+      set.headers["Referrer-Policy"] = "no-referrer";
+      set.headers["X-Robots-Tag"] = "noindex";
+      return htmlPage(title, message);
+    };
+    if (!(await checkRateLimit(`email-unsub-post:${ip}`, 30, 60_000))) {
+      return send(429, "Demasiados pedidos", "Aguarde um minuto e tente novamente.");
+    }
+    const raw = typeof body?.token === "string" ? body.token : typeof query?.token === "string" ? query.token : "";
+    const claims = raw ? verifyUnsubscribeToken(raw) : null;
+    if (!claims) return send(410, "Link inválido ou expirado", "Pode desligar os e-mails na aplicação DocID, em Configurações › Notificações.");
+    const done = await withTenant(claims.t, (tx) => optOutEmail(tx, claims.t, claims.u));
+    if (!done) return send(403, "Sem acesso", "A conta deste link não está activa.");
+    return send(200, "Subscrição cancelada", "Deixou de receber avisos por e-mail desta organização. Pode voltar a ligar na aplicação DocID, em Configurações › Notificações.");
+  }, {
+    body: t.Optional(t.Object({
+      token: t.Optional(t.String({ maxLength: 2048 })),
+    })),
+    detail: { summary: "Cancelar a subscrição com um clique", tags: ["E-mail"] },
   });

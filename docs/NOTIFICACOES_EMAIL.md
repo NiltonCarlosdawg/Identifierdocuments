@@ -85,6 +85,13 @@ O envio guarda o id do fornecedor em `message_id`. O fornecedor pode depois avis
 
 O aviso chega em `POST /webhooks/email-events/resend` ou `/sendgrid`, com o segredo partilhado `EMAIL_PROVIDER_WEBHOOK_SECRET` no cabeçalho `x-docid-email-secret` (ou `?token=`). Sem esse segredo (mínimo 16 caracteres) o endpoint responde 503. O histórico em Configurações › E-mail mostra o estado. Um `delivered` atrasado não apaga um `bounced` nem um `complained`.
 
+### Lista de bloqueio e cancelar subscrição (desde 10/12/2026, migração `0063_email_suppressions.sql`)
+
+- Um `bounced` ou `complained` põe o endereço em `email_suppressions` (por tenant). O worker consulta a lista antes de enviar e regista `skipped` com `SUPPRESSED`, sem gastar uma tentativa de envio.
+- Os administradores vêem e gerem a lista em Configurações › E-mail › Endereços bloqueados (`GET/POST/DELETE /email/suppressions`).
+- Todos os e-mails levam os cabeçalhos `List-Unsubscribe` e `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058). O link é pessoal e assinado (`/email-links/unsubscribe`).
+- O botão "Deixar de receber" grava `email: false` em `notification_preferences`. Os avisos obrigatórios (`password_changed` e `license_alert`) continuam a sair, como manda a regra de segurança.
+
 ## 3. Modelo de dados (migração `0025_email_notifications.sql`)
 
 **`tenant_email_settings`** (1 linha por tenant, PK = `tenant_id`): `provider` (`smtp` | `resend` | `sendgrid`), `from_email`, `from_name`, `reply_to`, `smtp_host`, `smtp_port`, `smtp_security` (`ssl` | `starttls` | `none`), `smtp_user`, `secret_encrypted`, `enabled`, `verified_at`, `last_test_at`, `last_test_error`, `updated_by`, datas.
@@ -123,11 +130,16 @@ Verificado com PostgreSQL real (papel sem BYPASSRLS): com o contexto do tenant B
 | PUT | `/email/settings` | Guardar (o segredo é opcional; omitir mantém o actual; mudar de fornecedor exige um novo) |
 | POST | `/email/settings/quick` | `{ "email", "password" }`: configuração rápida. Descobre o servidor, confirma o login, guarda e envia um teste ao administrador (5 tentativas / 10 min) |
 | DELETE | `/email/settings` | Remover (volta ao fallback) |
+| GET | `/email/suppressions` | Endereços bloqueados da organização |
+| POST | `/email/suppressions` | `{ "email", "detail"? }` bloqueia um endereço à mão |
+| DELETE | `/email/suppressions/:id` | Retira um endereço da lista |
 | POST | `/email/settings/test` | `{ "to": "..." }` envia logo um e-mail de teste e marca `verified_at` se correr bem (5 testes / 10 min) |
 | GET | `/email/logs?status=&eventType=&page=&limit=` | Histórico (sem `template_data`) |
 | POST | `/email/logs/:id/retry` | Repor na fila um e-mail `failed`/`skipped` |
 | POST | `/webhooks/email-events/resend` | Público, avisos de entrega do Resend (segredo partilhado) |
 | POST | `/webhooks/email-events/sendgrid` | Público, avisos de entrega do SendGrid (segredo partilhado) |
+| GET | `/email-links/unsubscribe?token=` | Público, página para cancelar a subscrição |
+| POST | `/email-links/unsubscribe` | Público, cancela com um clique (RFC 8058) |
 | GET | `/email-links/download?token=` | Público, link assinado dos e-mails |
 | GET | `/email-links/sign?token=` | Público, formulário para assinar ou recusar um pedido |
 | POST | `/email-links/sign` | Público, regista a assinatura escrita ou a recusa |
@@ -177,7 +189,7 @@ Perder a `EMAIL_SECRETS_KEY` não afecta mais nada, mas cada tenant tem de volta
 
 ## 10. Testes
 
-- `src/__tests__/email-notifications.test.ts`: 26 testes unitários (encriptação/AAD, links de download, de assinatura e de aprovação, SSRF, escape nos templates, aviso genérico, política de tentativas, preferências). Incluído no CI.
+- `src/__tests__/email-notifications.test.ts`: 28 testes unitários (encriptação/AAD, links de download, de assinatura e de aprovação, SSRF, escape nos templates, aviso genérico, política de tentativas, preferências). Incluído no CI.
 - `src/__tests__/email-provider-events.test.ts`: mapeamento dos eventos do Resend e do SendGrid e protecção do webhook (503 sem segredo, 401 com segredo errado, eventos ignorados). Incluído no CI.
 - `src/__tests__/attention-emails.integration.test.ts`: com PostgreSQL real, destinatários de cada aviso (administradores, excepto o autor), preferências, aviso de password obrigatório e dedupe.
 - `src/__tests__/phase3-4.integration.test.ts`: os fluxos de partilha, pedido de acesso e recusa correm com os novos avisos na mesma transacção.
