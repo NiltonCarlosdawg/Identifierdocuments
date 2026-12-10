@@ -144,8 +144,14 @@ function unsubscribeSecret(): Buffer {
   return createHmac("sha256", s).update("docid:email-unsubscribe-link:v1").digest();
 }
 
+export function unsubscribeTtlSeconds(): number {
+  // Os clientes de e-mail guardam o link por muito tempo: 90 dias por defeito.
+  const days = Number(process.env.EMAIL_UNSUBSCRIBE_TTL_DAYS);
+  return (Number.isFinite(days) && days > 0 ? days : 90) * 86_400;
+}
+
 export function createUnsubscribeToken(c: Omit<UnsubscribeLinkClaims, "e">, nowSeconds = Math.floor(Date.now() / 1000)): string {
-  const claims: UnsubscribeLinkClaims = { ...c, e: nowSeconds + linkTtlSeconds() };
+  const claims: UnsubscribeLinkClaims = { ...c, e: nowSeconds + unsubscribeTtlSeconds() };
   const body = Buffer.from(JSON.stringify(claims)).toString("base64url");
   return `${body}.${sign(body, unsubscribeSecret())}`;
 }

@@ -7,7 +7,7 @@ import { buildApprovalUrl, buildDownloadUrl, buildSignatureUrl, unsubscribeHeade
 import { isSuppressed } from "../services/email/suppression.service";
 import { renderEmail } from "../services/email/templates";
 import { EmailSendError, sendEmail, formatAddress } from "../services/email/transport";
-import { onEmailEnqueued, resolveSender } from "../services/email/tenant-email.service";
+import { MANDATORY_EMAIL_EVENTS, onEmailEnqueued, resolveSender } from "../services/email/tenant-email.service";
 
 /**
  * Worker da fila de e-mails (outbox em PostgreSQL).
@@ -77,7 +77,10 @@ async function processOne(id: string, tenantId: string): Promise<void> {
           : buildDownloadUrl({ t: tenantId, d: row.documentId, u: row.recipientUserId });
     }
     const rendered = renderEmail(row.eventType, data);
-    const headers = row.recipientUserId ? unsubscribeHeaders(tenantId, row.recipientUserId) : undefined;
+    // Avisos obrigatórios e o teste não levam "cancelar subscrição" (não podem ser desligados).
+    const headers = row.recipientUserId && row.eventType !== "test" && !MANDATORY_EMAIL_EVENTS.has(row.eventType)
+      ? unsubscribeHeaders(tenantId, row.recipientUserId)
+      : undefined;
     const messageId = await sendEmail(sender, { ...rendered, to: row.recipientEmail, headers });
     await withTenant(tenantId, (tx) => tx.update(emailLogs).set({
       status: "sent", sentAt: new Date(), messageId, lastError: null, lockedUntil: null,

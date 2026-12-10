@@ -85,13 +85,13 @@ O envio guarda o id do fornecedor em `message_id`. O fornecedor pode depois avis
 | `bounced` | Devolvido (endereço inválido, caixa cheia, recusa) | `email.bounced` | `bounce`, `dropped` |
 | `complained` | Marcado como spam pelo destinatário | `email.complained` | `spamreport` |
 
-O aviso chega em `POST /webhooks/email-events/resend` ou `/sendgrid`, com o segredo partilhado `EMAIL_PROVIDER_WEBHOOK_SECRET` no cabeçalho `x-docid-email-secret` (ou `?token=`). Sem esse segredo (mínimo 16 caracteres) o endpoint responde 503. O histórico em Configurações › E-mail mostra o estado. Um `delivered` atrasado não apaga um `bounced` nem um `complained`.
+O aviso chega em `POST /webhooks/email-events/resend` ou `/sendgrid`, com o segredo partilhado `EMAIL_PROVIDER_WEBHOOK_SECRET` no cabeçalho `x-docid-email-secret` (ou `?token=`, quando o fornecedor não deixa pôr cabeçalhos — nesse caso proteja os registos de acesso). A actualização corre na função `email_delivery_event` (`SECURITY DEFINER`, migração 0065), com a mesma ideia do `email_outbox_claim`: a API não ganha um pool com acesso a todos os tenants. Só aceita `delivered`, `bounced` e `complained`, e no máximo 500 eventos por lote. Sem esse segredo (mínimo 16 caracteres) o endpoint responde 503. O histórico em Configurações › E-mail mostra o estado. Um `delivered` atrasado não apaga um `bounced` nem um `complained`.
 
 ### Lista de bloqueio e cancelar subscrição (desde 10/12/2026, migração `0063_email_suppressions.sql`)
 
 - Um `bounced` ou `complained` põe o endereço em `email_suppressions` (por tenant). O worker consulta a lista antes de enviar e regista `skipped` com `SUPPRESSED`, sem gastar uma tentativa de envio.
 - Os administradores vêem e gerem a lista em Configurações › E-mail › Endereços bloqueados (`GET/POST/DELETE /email/suppressions`).
-- Todos os e-mails levam os cabeçalhos `List-Unsubscribe` e `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058). O link é pessoal e assinado (`/email-links/unsubscribe`).
+- Todos os e-mails levam os cabeçalhos `List-Unsubscribe` e `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058). O link é pessoal e assinado (`/email-links/unsubscribe`) e vale `EMAIL_UNSUBSCRIBE_TTL_DAYS` (90 dias por defeito). Os avisos obrigatórios e o e-mail de teste não levam estes cabeçalhos, porque não podem ser desligados.
 - O botão "Deixar de receber" grava `email: false` em `notification_preferences`. Os avisos obrigatórios (`password_changed` e `license_alert`) continuam a sair, como manda a regra de segurança.
 
 ### Resumo diário (desde 10/12/2026, migração `0064_daily_digest_email.sql`)
@@ -181,7 +181,7 @@ As mensagens não incluem o nome do servidor, siglas nem números: o desktop tro
 
 ## 8. Variáveis de ambiente
 
-`EMAIL_SECRETS_KEY` (**obrigatória** para guardar credenciais: `openssl rand -base64 32`; guardar fora da BD), `EMAIL_PROVIDER_WEBHOOK_SECRET`, `EMAIL_LINK_SECRET`, `EMAIL_LINK_TTL_HOURS`, `PUBLIC_API_URL`, `EMAIL_FALLBACK_MODE`, `EMAIL_NOTIFICATIONS_ENABLED`, `EMAIL_WORKER_ENABLED`, `EMAIL_WORKER_INTERVAL_MS`, `EMAIL_TIMEZONE`, `EMAIL_ALLOW_PRIVATE_SMTP` (só dev) e `SMTP_*` da plataforma. Ver `apps/api/.env.example`.
+`EMAIL_SECRETS_KEY` (**obrigatória** para guardar credenciais: `openssl rand -base64 32`; guardar fora da BD), `EMAIL_PROVIDER_WEBHOOK_SECRET`, `EMAIL_UNSUBSCRIBE_TTL_DAYS`, `EMAIL_LINK_SECRET`, `EMAIL_LINK_TTL_HOURS`, `PUBLIC_API_URL`, `EMAIL_FALLBACK_MODE`, `EMAIL_NOTIFICATIONS_ENABLED`, `EMAIL_WORKER_ENABLED`, `EMAIL_WORKER_INTERVAL_MS`, `EMAIL_TIMEZONE`, `EMAIL_ALLOW_PRIVATE_SMTP` (só dev) e `SMTP_*` da plataforma. Ver `apps/api/.env.example`.
 
 Perder a `EMAIL_SECRETS_KEY` não afecta mais nada, mas cada tenant tem de voltar a introduzir a password ou a chave de e-mail.
 
@@ -196,7 +196,7 @@ Perder a `EMAIL_SECRETS_KEY` não afecta mais nada, mas cada tenant tem de volta
 ## 10. Testes
 
 - `src/__tests__/email-notifications.test.ts`: 28 testes unitários (encriptação/AAD, links de download, de assinatura e de aprovação, SSRF, escape nos templates, aviso genérico, política de tentativas, preferências). Incluído no CI.
-- `src/__tests__/email-provider-events.test.ts`: mapeamento dos eventos do Resend e do SendGrid e protecção do webhook (503 sem segredo, 401 com segredo errado, eventos ignorados). Incluído no CI.
+- `src/__tests__/email-provider-events.test.ts`: mapeamento dos eventos do Resend e do SendGrid, protecção do webhook (503 sem segredo, 401 com segredo errado, eventos ignorados) e actualização real na base, com bloqueio do endereço e `delivered` atrasado recusado. Incluído no CI.
 - `src/__tests__/attention-emails.integration.test.ts`: com PostgreSQL real, destinatários de cada aviso (administradores, excepto o autor), preferências, aviso de password obrigatório e dedupe.
 - `src/__tests__/phase3-4.integration.test.ts`: os fluxos de partilha, pedido de acesso e recusa correm com os novos avisos na mesma transacção.
 - Teste ponta-a-ponta feito em 23/11/2026 com PostgreSQL 17 real, papel sem BYPASSRLS, e dois servidores SMTP de teste: **25/25 verificações**. Cobre a configuração e a encriptação na BD, o e-mail de teste pelo SMTP do tenant (com as credenciais dele), a partilha com e-mail e um link que descarrega, o link adulterado recusado, a partilha pendente sem e-mail, a aprovação com aprovador, data/hora e observações, os membros do sector a receber depois da aprovação, a ausência de duplicados, o 451 a voltar à fila, o 550 a ficar `failed`, o fallback da plataforma para o tenant sem configuração, e o isolamento entre tenants (histórico, configuração, reenvio e RLS directo na BD).

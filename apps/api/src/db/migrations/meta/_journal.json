@@ -456,6 +456,13 @@
       "when": 1799500000000,
       "tag": "0064_daily_digest_email",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1799600000000,
+      "tag": "0065_email_delivery_function",
+      "breakpoints": true
     }
   ]
 }

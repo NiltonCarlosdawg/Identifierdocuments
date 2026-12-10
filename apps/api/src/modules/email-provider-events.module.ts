@@ -84,14 +84,15 @@ export const emailProviderEventsModule = new (Elysia as any)({ prefix: "/webhook
     }
 
     let updated = 0;
-    for (const ev of Array.isArray(body) ? body : [body]) {
+    for (const ev of (Array.isArray(body) ? body : [body]).slice(0, 500)) {
       const kind = mapSendgridEvent(String(ev?.event ?? ""));
       const messageId = String(ev?.sg_message_id ?? "");
       if (!kind || !messageId) continue;
+      const seconds = Number(ev?.timestamp);
       updated += await applyProviderEvent({
         provider: "sendgrid", messageId, kind,
         reason: typeof ev?.reason === "string" ? ev.reason : null,
-        at: ev?.timestamp ? new Date(Number(ev.timestamp) * 1000) : undefined,
+        at: Number.isFinite(seconds) && seconds > 0 ? new Date(seconds * 1000) : undefined,
       });
     }
     return { data: { updated } };
@@ -102,7 +103,7 @@ export const emailProviderEventsModule = new (Elysia as any)({ prefix: "/webhook
         sg_message_id: t.String({ maxLength: 400 }),
         reason: t.Optional(t.String({ maxLength: 1000 })),
         timestamp: t.Optional(t.Integer()),
-      })),
+      }), { maxItems: 500 }),
       t.Object({
         event: t.String({ maxLength: 60 }),
         sg_message_id: t.String({ maxLength: 400 }),

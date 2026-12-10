@@ -312,6 +312,18 @@ export const emailModule = new (Elysia as any)({ prefix: "/email" })
 
 /* ─────────────────────── Link de download dos e-mails (público, assinado) ─────────────────────── */
 
+/** Página pública: sem cache (o link é pessoal) e sem indexação. */
+function publicPage(set: any) {
+  return (status: number, title: string, message: string) => {
+    set.status = status;
+    set.headers["Content-Type"] = "text/html; charset=utf-8";
+    set.headers["Cache-Control"] = "no-store";
+    set.headers["Referrer-Policy"] = "no-referrer";
+    set.headers["X-Robots-Tag"] = "noindex";
+    return htmlPage(title, message);
+  };
+}
+
 function htmlPage(title: string, message: string): string {
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
   return `<!doctype html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head>
@@ -386,11 +398,7 @@ ${d.sectorName ? `<tr><td style="padding:8px 0;color:#6b7280;font-size:14px;">Se
 export const emailLinksModule = new (Elysia as any)({ prefix: "/email-links" })
   .get("/download", async ({ query, set, request }: any) => {
     const ip = getClientIp(request);
-    const page = (status: number, title: string, msg: string) => {
-      set.status = status;
-      set.headers["Content-Type"] = "text/html; charset=utf-8";
-      return htmlPage(title, msg);
-    };
+    const page = publicPage(set);
     if (!(await checkRateLimit(`email-link:${ip}`, 30, 60_000))) {
       return page(429, "Demasiados pedidos", "Aguarde um minuto e tente novamente.");
     }
@@ -438,13 +446,7 @@ export const emailLinksModule = new (Elysia as any)({ prefix: "/email-links" })
    */
   .get("/sign", async ({ query, set, request }: any) => {
     const ip = getClientIp(request);
-    const send = (status: number, title: string, message: string) => {
-      set.status = status;
-      set.headers["Content-Type"] = "text/html; charset=utf-8";
-      set.headers["Referrer-Policy"] = "no-referrer";
-      set.headers["X-Robots-Tag"] = "noindex";
-      return htmlPage(title, message);
-    };
+    const send = publicPage(set);
     if (!(await checkRateLimit(`email-sign:${ip}`, 30, 60_000))) {
       return send(429, "Demasiados pedidos", "Aguarde um minuto e tente novamente.");
     }
@@ -483,6 +485,7 @@ export const emailLinksModule = new (Elysia as any)({ prefix: "/email-links" })
     }
 
     set.headers["Content-Type"] = "text/html; charset=utf-8";
+    set.headers["Cache-Control"] = "no-store";
     set.headers["Referrer-Policy"] = "no-referrer";
     set.headers["X-Robots-Tag"] = "noindex";
     const org = await withTenant(claims.t, (tx) => tx.query.organizations.findFirst({ where: eq(organizations.id, claims.t), columns: { name: true } }));
@@ -503,13 +506,7 @@ export const emailLinksModule = new (Elysia as any)({ prefix: "/email-links" })
   .post("/sign", async ({ body, set, request }: any) => {
     const ip = getClientIp(request);
     const ua = request?.headers?.get?.("user-agent") ?? null;
-    const send = (status: number, title: string, message: string) => {
-      set.status = status;
-      set.headers["Content-Type"] = "text/html; charset=utf-8";
-      set.headers["Referrer-Policy"] = "no-referrer";
-      set.headers["X-Robots-Tag"] = "noindex";
-      return htmlPage(title, message);
-    };
+    const send = publicPage(set);
     if (!(await checkRateLimit(`email-sign-post:${ip}`, 20, 60_000))) {
       return send(429, "Demasiados pedidos", "Aguarde um minuto e tente novamente.");
     }
@@ -556,13 +553,7 @@ export const emailLinksModule = new (Elysia as any)({ prefix: "/email-links" })
   /** Página pública para aprovar ou recusar um pedido de aprovação, a partir do e-mail. */
   .get("/approval", async ({ query, set, request }: any) => {
     const ip = getClientIp(request);
-    const send = (status: number, title: string, message: string) => {
-      set.status = status;
-      set.headers["Content-Type"] = "text/html; charset=utf-8";
-      set.headers["Referrer-Policy"] = "no-referrer";
-      set.headers["X-Robots-Tag"] = "noindex";
-      return htmlPage(title, message);
-    };
+    const send = publicPage(set);
     if (!(await checkRateLimit(`email-approval:${ip}`, 30, 60_000))) {
       return send(429, "Demasiados pedidos", "Aguarde um minuto e tente novamente.");
     }
@@ -595,6 +586,7 @@ export const emailLinksModule = new (Elysia as any)({ prefix: "/email-links" })
 
     const org = await withTenant(claims.t, (tx) => tx.query.organizations.findFirst({ where: eq(organizations.id, claims.t), columns: { name: true } }));
     set.headers["Content-Type"] = "text/html; charset=utf-8";
+    set.headers["Cache-Control"] = "no-store";
     set.headers["Referrer-Policy"] = "no-referrer";
     set.headers["X-Robots-Tag"] = "noindex";
     return approvalFormPage({
@@ -614,13 +606,7 @@ export const emailLinksModule = new (Elysia as any)({ prefix: "/email-links" })
 
   .post("/approval", async ({ body, set, request }: any) => {
     const ip = getClientIp(request);
-    const send = (status: number, title: string, message: string) => {
-      set.status = status;
-      set.headers["Content-Type"] = "text/html; charset=utf-8";
-      set.headers["Referrer-Policy"] = "no-referrer";
-      set.headers["X-Robots-Tag"] = "noindex";
-      return htmlPage(title, message);
-    };
+    const send = publicPage(set);
     if (!(await checkRateLimit(`email-approval-post:${ip}`, 20, 60_000))) {
       return send(429, "Demasiados pedidos", "Aguarde um minuto e tente novamente.");
     }
@@ -659,13 +645,7 @@ export const emailLinksModule = new (Elysia as any)({ prefix: "/email-links" })
   /** Cancelar a subscrição com um clique (List-Unsubscribe, RFC 8058). */
   .get("/unsubscribe", async ({ query, set, request }: any) => {
     const ip = getClientIp(request);
-    const send = (status: number, title: string, message: string) => {
-      set.status = status;
-      set.headers["Content-Type"] = "text/html; charset=utf-8";
-      set.headers["Referrer-Policy"] = "no-referrer";
-      set.headers["X-Robots-Tag"] = "noindex";
-      return htmlPage(title, message);
-    };
+    const send = publicPage(set);
     if (!(await checkRateLimit(`email-unsub:${ip}`, 30, 60_000))) {
       return send(429, "Demasiados pedidos", "Aguarde um minuto e tente novamente.");
     }
@@ -679,6 +659,7 @@ export const emailLinksModule = new (Elysia as any)({ prefix: "/email-links" })
     if (!user) return send(403, "Sem acesso", "A conta deste link não está activa.");
 
     set.headers["Content-Type"] = "text/html; charset=utf-8";
+    set.headers["Cache-Control"] = "no-store";
     set.headers["Referrer-Policy"] = "no-referrer";
     set.headers["X-Robots-Tag"] = "noindex";
     return `<!doctype html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Deixar de receber e-mails</title></head>
@@ -699,20 +680,23 @@ export const emailLinksModule = new (Elysia as any)({ prefix: "/email-links" })
 
   .post("/unsubscribe", async ({ body, query, set, request }: any) => {
     const ip = getClientIp(request);
-    const send = (status: number, title: string, message: string) => {
-      set.status = status;
-      set.headers["Content-Type"] = "text/html; charset=utf-8";
-      set.headers["Referrer-Policy"] = "no-referrer";
-      set.headers["X-Robots-Tag"] = "noindex";
-      return htmlPage(title, message);
-    };
+    const send = publicPage(set);
     if (!(await checkRateLimit(`email-unsub-post:${ip}`, 30, 60_000))) {
       return send(429, "Demasiados pedidos", "Aguarde um minuto e tente novamente.");
     }
     const raw = typeof body?.token === "string" ? body.token : typeof query?.token === "string" ? query.token : "";
     const claims = raw ? verifyUnsubscribeToken(raw) : null;
     if (!claims) return send(410, "Link inválido ou expirado", "Pode desligar os e-mails na aplicação DocID, em Configurações › Notificações.");
-    const done = await withTenant(claims.t, (tx) => optOutEmail(tx, claims.t, claims.u));
+    const done = await withTenant(claims.t, async (tx) => {
+      const ok = await optOutEmail(tx, claims.t, claims.u);
+      if (ok) {
+        await tx.insert(auditLogs).values({
+          tenantId: claims.t, userId: claims.u, action: "EMAIL_UNSUBSCRIBED", resource: "users",
+          resourceId: claims.u, ip,
+        });
+      }
+      return ok;
+    });
     if (!done) return send(403, "Sem acesso", "A conta deste link não está activa.");
     return send(200, "Subscrição cancelada", "Deixou de receber avisos por e-mail desta organização. Pode voltar a ligar na aplicação DocID, em Configurações › Notificações.");
   }, {
