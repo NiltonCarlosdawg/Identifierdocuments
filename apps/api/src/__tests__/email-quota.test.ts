@@ -62,22 +62,29 @@ describe("quotas de e-mail por plano", () => {
     expect(free.limit).toBe(30);
   });
 
-  test("plano com limite 2: o terceiro e-mail não entra na fila", async () => {
+  test("plano com limite 2: o terceiro e-mail não entra na fila e fica registado", async () => {
     expect(await withTenant(orgId, (tx) => emailQuotaLeft(tx, orgId))).toBe(2);
     await push(orgId);
     await push(orgId);
-    expect((await queued(orgId)).length).toBe(2);
+    expect((await queued(orgId)).filter((r) => r.status !== "skipped").length).toBe(2);
     expect(await withTenant(orgId, (tx) => emailQuotaLeft(tx, orgId))).toBe(0);
 
     await push(orgId);
-    expect((await queued(orgId)).length).toBe(2);
+    await push(orgId);
+    const rows = await queued(orgId);
+    expect(rows.filter((r) => r.status !== "skipped").length).toBe(2);
+    const blocked = rows.filter((r) => r.status === "skipped");
+    expect(blocked.length).toBe(2);
+    expect(blocked[0].lastError).toStartWith("QUOTA_EXCEEDED");
+    // Os bloqueios não gastam quota: nova transacção continua a ver 0 disponíveis, não negativo.
+    expect(await withTenant(orgId, (tx) => emailQuotaLeft(tx, orgId))).toBe(0);
   });
 
   test("aviso obrigatório (password alterada) sai mesmo com a quota esgotada", async () => {
     await push(orgId, "password_changed");
     const rows = await queued(orgId);
-    expect(rows.length).toBe(3);
     expect(rows.filter((r) => r.eventType === "password_changed").length).toBe(1);
+    expect(rows.filter((r) => r.eventType === "password_changed")[0].status).toBe("queued");
   });
 
   test("plano sem limite (null): a quota não bloqueia", async () => {

@@ -117,37 +117,54 @@ interface EnqueueInput {
   dedupeKey?: string | null;
 }
 
+/** Marca do `last_error` de um e-mail que não entrou na fila por falta de quota (0067). */
+export const QUOTA_EXCEEDED = "QUOTA_EXCEEDED: limite de e-mails do plano atingido";
+
 /**
- * E-mails que a organização ainda pode pôr na fila este mês (0067). `null` = plano sem limite.
- * Conta todos os e-mails do mês, incluindo os que falharam: a quota é do volume pedido.
+ * Quota já lida nesta transacção: uma leitura por tenant, não por e-mail.
+ * O `WeakMap` desaparece com a transacção; nada fica guardado entre pedidos.
  */
+const quotaCache = new WeakMap<object, Map<string, number | null>>();
+
+/** E-mails que ainda cabem este mês (0067). `null` = plano sem limite. Uma leitura por transacção. */
 export async function emailQuotaLeft(tx: DB, tenantId: string): Promise<number | null> {
+  let perTx = quotaCache.get(tx);
+  if (!perTx) {
+    perTx = new Map();
+    quotaCache.set(tx, perTx);
+  }
+  if (perTx.has(tenantId)) return perTx.get(tenantId)!;
+
   const [row] = await tx.select({ limit: plans.monthlyEmails })
     .from(organizations)
     .innerJoin(plans, eq(organizations.planId, plans.id))
     .where(eq(organizations.id, tenantId))
     .limit(1);
-  if (!row || row.limit == null) return null;
+  if (!row || row.limit == null) {
+    perTx.set(tenantId, null);
+    return null;
+  }
+  // Conta o volume pedido, incluindo falhas, mas não os bloqueios por quota: senão
+  // cada tentativa bloqueada gastava mais quota.
   const [used] = await tx.select({ n: sql<number>`count(*)::int` })
     .from(emailLogs)
     .where(and(
       eq(emailLogs.tenantId, tenantId),
       gte(emailLogs.createdAt, sql`date_trunc('month', now())`),
+      sql`coalesce(${emailLogs.lastError}, '') NOT LIKE 'QUOTA_EXCEEDED%'`,
     ));
-  return Math.max(0, row.limit - used.n);
+  const left = Math.max(0, row.limit - used.n);
+  perTx.set(tenantId, left);
+  return left;
 }
 
 /**
  * Insere o e-mail na fila dentro da transacção do evento (commit/rollback juntos).
- * Com a quota do plano esgotada, o e-mail não entra na fila. Os avisos obrigatórios
- * (password alterada, licença) saem sempre.
+ * Com a quota do plano esgotada, o e-mail não entra na fila e fica registado como
+ * `skipped` com o motivo. Os avisos obrigatórios (password alterada, licença) saem sempre.
  */
 export async function enqueueEmail(tx: DB, input: EnqueueInput): Promise<void> {
-  if (!MANDATORY_EMAIL_EVENTS.has(input.eventType)) {
-    const left = await emailQuotaLeft(tx, input.tenantId);
-    if (left !== null && left <= 0) return;
-  }
-  await tx.insert(emailLogs).values({
+  const values = {
     tenantId: input.tenantId,
     eventType: input.eventType,
     recipientEmail: input.recipientEmail,
@@ -156,7 +173,27 @@ export async function enqueueEmail(tx: DB, input: EnqueueInput): Promise<void> {
     subject: input.subject,
     templateData: input.templateData,
     dedupeKey: input.dedupeKey ?? null,
-  }).onConflictDoNothing();
+  };
+
+  if (!MANDATORY_EMAIL_EVENTS.has(input.eventType)) {
+    const left = await emailQuotaLeft(tx, input.tenantId);
+    if (left !== null && left <= 0) {
+      await tx.insert(emailLogs).values({ ...values, status: "skipped", lastError: QUOTA_EXCEEDED })
+        .onConflictDoNothing();
+      return;
+    }
+  }
+
+  const [queued] = await tx.insert(emailLogs).values(values)
+    .onConflictDoNothing()
+    .returning({ id: emailLogs.id });
+  if (!queued) return; // dedupe: já estava na fila, não gasta quota
+
+  if (!MANDATORY_EMAIL_EVENTS.has(input.eventType)) {
+    const perTx = quotaCache.get(tx);
+    const left = perTx?.get(input.tenantId);
+    if (perTx && typeof left === "number") perTx.set(input.tenantId, Math.max(0, left - 1));
+  }
   scheduleKick();
 }
 

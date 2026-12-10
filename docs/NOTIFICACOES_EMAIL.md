@@ -126,8 +126,9 @@ Na verificação diária (08:00 UTC), cada pessoa com trabalho à espera recebe 
 
 Cada plano tem `monthly_emails`: o número de e-mails que uma organização pode pedir por mês. O plano gratuito fica com **30**; nos outros planos a provedora define o valor no painel (Planos › E-mails por mês). Um valor vazio no painel significa **sem limite**.
 
-- A quota conta todos os e-mails do mês em `email_logs`, incluindo os que falharam, porque mede o volume pedido.
-- A verificação corre dentro da transacção do evento (`emailQuotaLeft`), antes de inserir na fila. Com a quota esgotada, o e-mail não entra na fila.
+- A quota conta todos os e-mails do mês em `email_logs`, incluindo os que falharam, porque mede o volume pedido. Os registos bloqueados por quota não contam.
+- A verificação corre dentro da transacção do evento (`emailQuotaLeft`) e lê a quota **uma só vez por transacção**. Cada e-mail posto na fila baixa o valor lido; assim não há uma contagem por e-mail.
+- Com a quota esgotada, o e-mail não entra na fila e fica registado como `skipped`, com o motivo `QUOTA_EXCEEDED: limite de e-mails do plano atingido`. Aparece no histórico em Configurações › E-mail, onde os administradores o podem reenviar.
 - Os avisos obrigatórios (`password_changed` e `license_alert`) não contam para a quota e saem sempre.
 - A quota repõe-se no primeiro dia do mês (UTC), como a dos identificadores.
 
