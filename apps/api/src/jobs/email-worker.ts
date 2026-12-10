@@ -6,13 +6,13 @@ import { monthlyReport } from "../services/reports.service";
 import { textPdf } from "../lib/simple-pdf";
 import { db } from "../db";
 import { withTenant } from "../db/withTenant";
-import { documents, documentVersions, emailLogs, tenantEmailSettings } from "../db/schema";
+import { documents, documentVersions, emailLogs, organizations, tenantEmailSettings } from "../db/schema";
 import { logger } from "../lib/logger";
 import { buildApprovalUrl, buildDownloadUrl, buildSignatureUrl, unsubscribeHeaders } from "../lib/signed-link";
 import { isSuppressed } from "../services/email/suppression.service";
 import { renderEmail } from "../services/email/templates";
 import { EmailSendError, sendEmail, formatAddress } from "../services/email/transport";
-import { MANDATORY_EMAIL_EVENTS, onEmailEnqueued, resolveSender } from "../services/email/tenant-email.service";
+import { MANDATORY_EMAIL_EVENTS, fallbackMode, onEmailEnqueued, platformSender, resolveSender } from "../services/email/tenant-email.service";
 
 /**
  * Worker da fila de e-mails (outbox em PostgreSQL).
@@ -50,7 +50,15 @@ async function processOne(id: string, tenantId: string): Promise<void> {
   const prepared = await withTenant(tenantId, async (tx) => {
     const row = await tx.query.emailLogs.findFirst({ where: and(eq(emailLogs.id, id), eq(emailLogs.tenantId, tenantId)) });
     if (!row || row.status !== "sending") return null;
-    const resolution = await resolveSender(tx, tenantId);
+    const org = await tx.query.organizations.findFirst({ where: eq(organizations.id, tenantId), columns: { name: true } });
+    const tenantName = org?.name ?? "DocID";
+    let resolution = await resolveSender(tx, tenantId);
+    let usedFallback = false;
+    // Task 16: se o remetente do tenant falhar na resolução e existir plataforma, usar a plataforma.
+    if (resolution.ok === false && resolution.reason === "CONFIG_ERROR" && fallbackMode() === "platform" && process.env.SMTP_HOST) {
+      const p = await platformSender(tenantName);
+      if (p.ok) { resolution = p; usedFallback = true; }
+    }
     const suppressed = await isSuppressed(tx, tenantId, row.recipientEmail);
     const cfg = await tx.query.tenantEmailSettings.findFirst({
       where: eq(tenantEmailSettings.tenantId, tenantId),
@@ -90,10 +98,12 @@ async function processOne(id: string, tenantId: string): Promise<void> {
         logger.warn({ err, tenantId }, "[EMAIL] falha ao gerar PDF do relatório");
       }
     }
-    return { row, resolution, suppressed, branding: cfg ?? null, attachmentVersion, reportAttachment };
+    return { row, resolution, suppressed, branding: cfg ?? null, attachmentVersion, reportAttachment, usedFallback, tenantName };
   });
   if (!prepared) return;
-  const { row, resolution, suppressed, branding, attachmentVersion, reportAttachment } = prepared;
+  const { row, resolution: resolution0, suppressed, branding, attachmentVersion, reportAttachment, usedFallback: usedFallback0, tenantName } = prepared;
+  let resolution = resolution0;
+  let usedFallback = usedFallback0;
 
   if (suppressed) {
     await withTenant(tenantId, (tx) => tx.update(emailLogs).set({
@@ -113,6 +123,7 @@ async function processOne(id: string, tenantId: string): Promise<void> {
 
   // Fase 2 — renderizar e enviar (fora da transacção).
   const sender = resolution.sender;
+  let rendered: ReturnType<typeof renderEmail> | undefined;
   try {
     const data = { ...(row.templateData as Record<string, unknown>) };
     if (branding) data.branding = branding;
@@ -144,7 +155,7 @@ async function processOne(id: string, tenantId: string): Promise<void> {
           ? buildApprovalUrl({ t: tenantId, a: data.approvalId, u: row.recipientUserId })
           : buildDownloadUrl({ t: tenantId, d: row.documentId, u: row.recipientUserId });
     }
-    const rendered = renderEmail(row.eventType, data);
+    rendered = renderEmail(row.eventType, data, row.language ?? "pt");
     // Avisos obrigatórios e o teste não levam "cancelar subscrição" (não podem ser desligados).
     const headers = row.recipientUserId && row.eventType !== "test" && !MANDATORY_EMAIL_EVENTS.has(row.eventType)
       ? unsubscribeHeaders(tenantId, row.recipientUserId)
@@ -157,6 +168,22 @@ async function processOne(id: string, tenantId: string): Promise<void> {
     }).where(eq(emailLogs.id, id)));
     logger.info({ emailId: id, tenantId, event: row.eventType }, "[EMAIL] enviado");
   } catch (err: any) {
+    // Task 16: se o remetente do tenant falhar no envio, tentar uma vez com a plataforma.
+    if (rendered && sender.source === "tenant" && fallbackMode() === "platform" && process.env.SMTP_HOST) {
+      try {
+        const ps = await platformSender(tenantName);
+        if (ps.ok) {
+          const retryMessageId = await sendEmail(ps.sender, { ...rendered, to: row.recipientEmail });
+          await withTenant(tenantId, (tx) => tx.update(emailLogs).set({
+            status: "sent", sentAt: new Date(), messageId: retryMessageId, lastError: `fallback: ${String(err?.message ?? err).slice(0, 200)}`,
+            lockedUntil: null, provider: `${ps.sender.source}:${ps.sender.provider}`,
+            sender: formatAddress(ps.sender.fromName, ps.sender.fromEmail), subject: rendered.subject, updatedAt: new Date(),
+          }).where(eq(emailLogs.id, id)));
+          logger.info({ emailId: id, tenantId }, "[EMAIL] enviado via fallback para plataforma");
+          return;
+        }
+      } catch { /* cai para o tratamento normal */ }
+    }
     const permanent = err instanceof EmailSendError ? err.permanent : false;
     const next = nextStateAfterFailure(row.attempts, row.maxAttempts, permanent);
     await withTenant(tenantId, (tx) => tx.update(emailLogs).set({

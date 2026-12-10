@@ -27,7 +27,7 @@ function parseAddress(raw: string): { name: string; email: string } {
   return m ? { name: m[1].trim(), email: m[2].trim() } : { name: "", email: raw.trim() };
 }
 
-async function platformSender(tenantName: string): Promise<SenderResolution> {
+export async function platformSender(tenantName: string): Promise<SenderResolution> {
   const host = process.env.SMTP_HOST;
   if (!host) return { ok: false, reason: "NOT_CONFIGURED", message: "Sem configuração de e-mail do tenant nem SMTP da plataforma." };
   const port = Number(process.env.SMTP_PORT || 587);
@@ -115,6 +115,7 @@ interface EnqueueInput {
   subject: string;
   templateData: Record<string, unknown>;
   dedupeKey?: string | null;
+  language?: string | null;
 }
 
 /** Marca do `last_error` de um e-mail que não entrou na fila por falta de quota (0067). */
@@ -164,6 +165,12 @@ export async function emailQuotaLeft(tx: DB, tenantId: string): Promise<number |
  * `skipped` com o motivo. Os avisos obrigatórios (password alterada, licença) saem sempre.
  */
 export async function enqueueEmail(tx: DB, input: EnqueueInput): Promise<void> {
+  let language = input.language ?? null;
+  if (!language && input.recipientUserId) {
+    const u = await tx.query.users.findFirst({ where: and(eq(users.id, input.recipientUserId), eq(users.tenantId, input.tenantId)), columns: { language: true } });
+    language = u?.language ?? "pt";
+  }
+  if (!language) language = "pt";
   const values = {
     tenantId: input.tenantId,
     eventType: input.eventType,
@@ -173,6 +180,7 @@ export async function enqueueEmail(tx: DB, input: EnqueueInput): Promise<void> {
     subject: input.subject,
     templateData: input.templateData,
     dedupeKey: input.dedupeKey ?? null,
+    language,
   };
 
   if (!MANDATORY_EMAIL_EVENTS.has(input.eventType)) {
