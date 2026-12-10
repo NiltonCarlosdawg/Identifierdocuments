@@ -8,7 +8,7 @@ import { mapError, friendlyRole } from "../../shared/errors/mapError";
 import { PageHeader, askConfirm } from "../components/docid-ui";
 import WhatsAppSettings from "../components/WhatsAppSettings";
 import { useNavigate } from "react-router-dom";
-import { User, Lock, Save, Sun, Moon, LogOut } from "lucide-react";
+import { User, Lock, Save, Sun, Moon, LogOut, Globe } from "lucide-react";
 
 export default function Profile() {
   const user = useAuthStore(s => s.user);
@@ -16,6 +16,9 @@ export default function Profile() {
   const theme = useAppConfigStore(s => s.theme);
   const setTheme = useAppConfigStore(s => s.setTheme);
   const [fullName, setFullName] = useState(user?.fullName || "");
+  const [language, setLanguage] = useState(user?.language || "pt");
+  const [savingLang, setSavingLang] = useState(false);
+  const [langMsg, setLangMsg] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
@@ -53,6 +56,16 @@ export default function Profile() {
       if (user) setUser({ ...user, fullName: updatedName });
       setSaveMsg("Nome atualizado.");
     } catch (err: any) { setSaveMsg(mapError(err, "Não foi possível guardar o nome.")); } finally { setSaving(false); }
+  };
+
+  const handleSaveLanguage = async () => {
+    if (language === (user?.language || "pt")) return;
+    setSavingLang(true); setLangMsg("");
+    try {
+      await api.patch("/auth/me/language", { language });
+      if (user) setUser({ ...user, language });
+      setLangMsg("Idioma atualizado.");
+    } catch (err: any) { setLangMsg(mapError(err, "Não foi possível guardar o idioma.")); } finally { setSavingLang(false); }
   };
 
   const handleChangePassword = async (e: React.FormEvent) => {
@@ -135,6 +148,21 @@ export default function Profile() {
           <LogOut className="h-4 w-4" /> {logoutAllBusy ? "A terminar..." : "Sair de todos os dispositivos"}
         </button>
         <MyDevices />
+      </div>
+
+      <div className="docid-panel p-6">
+        <h2 className="flex items-center gap-2 text-base font-semibold mb-4"><Globe className="h-4 w-4" /> Idioma dos e-mails</h2>
+        <div>
+          <label className="mb-1.5 block text-xs font-semibold text-docid-muted">Idioma</label>
+          <div className="flex items-end gap-3">
+            <select value={language} onChange={e => setLanguage(e.target.value)} className="docid-input flex-1">
+              <option value="pt">Português</option>
+              <option value="en">English</option>
+            </select>
+            <button onClick={handleSaveLanguage} disabled={savingLang || language === (user?.language || "pt")} className="docid-button-primary"><Save className="h-4 w-4" /> {savingLang ? "A guardar..." : "Guardar"}</button>
+          </div>
+          {langMsg && <p className="mt-2 text-xs text-docid-secondary">{langMsg}</p>}
+        </div>
       </div>
 
       <div className="docid-panel p-6">

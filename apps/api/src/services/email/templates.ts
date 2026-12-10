@@ -221,41 +221,42 @@ export function renderDocumentApproved(d: DocumentApprovedData, lang: string = "
   const when = formatDateTime(d.approvedAt, undefined, lang);
   const link = safeUrl(d.link);
   const accent = accentOf(d.branding);
-  const subject = cleanSubject(lang === "en" ? `Document approved: ${d.documentIdentifier} — ${d.documentTitle}` : `Documento aprovado: ${d.documentIdentifier} — ${d.documentTitle}`);
+  const en = lang === "en";
+  const subject = cleanSubject(en ? `Document approved: ${d.documentIdentifier} — ${d.documentTitle}` : `Documento aprovado: ${d.documentIdentifier} — ${d.documentTitle}`);
   const notes = d.notes?.trim()
     ? `<div style="margin-top:16px;padding:12px 14px;border-left:3px solid ${COLORS.border};color:${COLORS.text};font-size:14px;line-height:1.5;">
-         <div style="color:${COLORS.muted};font-size:12px;margin-bottom:4px;">Observações de ${esc(d.approverName)}</div>${esc(d.notes.trim())}
+         <div style="color:${COLORS.muted};font-size:12px;margin-bottom:4px;">${en ? "Notes from" : "Observações de"} ${esc(d.approverName)}</div>${esc(d.notes.trim())}
        </div>`
     : "";
   const body = `
-    <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:${COLORS.text};">Olá ${esc(d.recipientName)},</p>
-    <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:${COLORS.text};">O documento <strong>${esc(d.documentTitle)}</strong> foi aprovado.</p>
+    <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:${COLORS.text};">${en ? "Hello" : "Olá"} ${esc(d.recipientName)},</p>
+    <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:${COLORS.text};">${en ? "The document" : "O documento"} <strong>${esc(d.documentTitle)}</strong> ${en ? "was approved." : "foi aprovado."}</p>
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-top:1px solid ${COLORS.border};border-bottom:1px solid ${COLORS.border};margin:8px 0;">
-      ${row("Identificador", esc(d.documentIdentifier))}
-      ${row("Documento", esc(d.documentTitle))}
-      ${row("Aprovado por", esc(d.approverName))}
-      ${row("Data e hora", esc(when))}
+      ${row(en ? "Identifier" : "Identificador", esc(d.documentIdentifier))}
+      ${row(en ? "Document" : "Documento", esc(d.documentTitle))}
+      ${row(en ? "Approved by" : "Aprovado por", esc(d.approverName))}
+      ${row(en ? "Date and time" : "Data e hora", esc(when))}
     </table>
     ${notes}
-    ${link ? button(link, "Ver documento", accent) : ""}
-    ${link ? `<p style="margin:8px 0 0;font-size:12px;color:${COLORS.muted};">O link é pessoal e expira. Também pode abrir o documento na aplicação DocID.</p>` : ""}`;
+    ${link ? button(link, en ? "View document" : "Ver documento", accent) : ""}
+    ${link ? `<p style="margin:8px 0 0;font-size:12px;color:${COLORS.muted};">${en ? "The link is personal and expires. You can also open the document in the DocID app." : "O link é pessoal e expira. Também pode abrir o documento na aplicação DocID."}</p>` : ""}`;
   const text = [
-    `Olá ${d.recipientName},`,
+    `${en ? "Hello" : "Olá"} ${d.recipientName},`,
     ``,
-    `O documento "${d.documentTitle}" foi aprovado.`,
+    `${en ? "The document" : "O documento"} "${d.documentTitle}" ${en ? "was approved." : "foi aprovado."}`,
     ``,
-    `Identificador: ${d.documentIdentifier}`,
-    `Aprovado por: ${d.approverName}`,
-    `Data e hora: ${when}`,
-    d.notes?.trim() ? `Observações: ${d.notes.trim()}` : null,
-    link ? `\nVer documento: ${link}` : null,
+    `${en ? "Identifier" : "Identificador"}: ${d.documentIdentifier}`,
+    `${en ? "Approved by" : "Aprovado por"}: ${d.approverName}`,
+    `${en ? "Date and time" : "Data e hora"}: ${when}`,
+    d.notes?.trim() ? `${en ? "Notes" : "Observações"}: ${d.notes.trim()}` : null,
+    link ? `\n${en ? "View document" : "Ver documento"}: ${link}` : null,
     ``,
     `— ${d.tenantName} (DocID)`,
   ].filter((l) => l !== null).join("\n");
   return {
     subject,
     text,
-    html: layout({ preheader: lang === "en" ? `${d.approverName} approved ${d.documentIdentifier}.` : `${d.approverName} aprovou ${d.documentIdentifier}.`, tenantName: d.tenantName, badge: lang === "en" ? "Approved" : "Aprovado", title: lang === "en" ? "Document approved" : "Documento aprovado", body, branding: d.branding, lang }),
+    html: layout({ preheader: en ? `${d.approverName} approved ${d.documentIdentifier}.` : `${d.approverName} aprovou ${d.documentIdentifier}.`, tenantName: d.tenantName, badge: en ? "Approved" : "Aprovado", title: en ? "Document approved" : "Documento aprovado", body, branding: d.branding, lang }),
   };
 }
 
@@ -263,60 +264,63 @@ export function renderDocumentShared(d: DocumentSharedData, lang: string = "pt")
   const when = formatDateTime(d.sharedAt, undefined, lang);
   const link = safeUrl(d.link);
   const accent = accentOf(d.branding);
-  const subject = cleanSubject(`${d.senderName} enviou-lhe um documento: ${d.documentTitle}`);
-  const target = d.sectorName ? ` com o sector <strong>${esc(d.sectorName)}</strong>` : " consigo";
+  const en = lang === "en";
+  const subject = cleanSubject(en ? `${d.senderName} sent you a document: ${d.documentTitle}` : `${d.senderName} enviou-lhe um documento: ${d.documentTitle}`);
+  const target = d.sectorName ? (en ? ` with sector <strong>${esc(d.sectorName)}</strong>` : ` com o sector <strong>${esc(d.sectorName)}</strong>`) : (en ? " with you" : " consigo");
   const summary = d.summary?.trim()
-    ? `<p style="margin:16px 0 0;font-size:14px;line-height:1.6;color:${COLORS.text};"><span style="color:${COLORS.muted};">Resumo:</span> ${esc(d.summary.trim())}</p>`
+    ? `<p style="margin:16px 0 0;font-size:14px;line-height:1.6;color:${COLORS.text};"><span style="color:${COLORS.muted};">${en ? "Summary" : "Resumo"}:</span> ${esc(d.summary.trim())}</p>`
     : "";
   const body = `
-    <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:${COLORS.text};">Olá ${esc(d.recipientName)},</p>
-    <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:${COLORS.text};"><strong>${esc(d.senderName)}</strong> partilhou um documento${target}.</p>
+    <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:${COLORS.text};">${en ? "Hello" : "Olá"} ${esc(d.recipientName)},</p>
+    <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:${COLORS.text};"><strong>${esc(d.senderName)}</strong> ${en ? "shared a document" : "partilhou um documento"}${target}.</p>
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-top:1px solid ${COLORS.border};border-bottom:1px solid ${COLORS.border};margin:8px 0;">
-      ${row("Documento", esc(d.documentTitle))}
-      ${row("Identificador", esc(d.documentIdentifier))}
-      ${row("Enviado por", esc(d.senderName))}
-      ${row("Data e hora", esc(when))}
+      ${row(en ? "Document" : "Documento", esc(d.documentTitle))}
+      ${row(en ? "Identifier" : "Identificador", esc(d.documentIdentifier))}
+      ${row(en ? "Sent by" : "Enviado por", esc(d.senderName))}
+      ${row(en ? "Date and time" : "Data e hora", esc(when))}
     </table>
     ${summary}
-    ${d.attachment ? `<p style="margin:16px 0 0;font-size:14px;line-height:1.6;color:${COLORS.text};"><span style="color:${COLORS.muted};">Anexo:</span> o documento segue em anexo a este e-mail (PDF).</p>` : ""}
-    ${link ? button(link, "Abrir documento", accent) : ""}
-    ${link ? `<p style="margin:8px 0 0;font-size:12px;color:${COLORS.muted};">O link é pessoal, expira e só funciona enquanto tiver acesso ao documento.</p>` : `<p style="margin:16px 0 0;font-size:14px;color:${COLORS.muted};">Abra a aplicação DocID para consultar o documento.</p>`}`;
+    ${d.attachment ? `<p style="margin:16px 0 0;font-size:14px;line-height:1.6;color:${COLORS.text};"><span style="color:${COLORS.muted};">${en ? "Attachment" : "Anexo"}:</span> ${en ? "the document is attached to this email (PDF)." : "o documento segue em anexo a este e-mail (PDF)."}</p>` : ""}
+    ${link ? button(link, en ? "Open document" : "Abrir documento", accent) : ""}
+    ${link ? `<p style="margin:8px 0 0;font-size:12px;color:${COLORS.muted};">${en ? "The link is personal, expires and only works while you have access to the document." : "O link é pessoal, expira e só funciona enquanto tiver acesso ao documento."}</p>` : `<p style="margin:16px 0 0;font-size:14px;color:${COLORS.muted};">${en ? "Open the DocID app to view the document." : "Abra a aplicação DocID para consultar o documento."}</p>`}`;
   const text = [
-    `Olá ${d.recipientName},`,
+    `${en ? "Hello" : "Olá"} ${d.recipientName},`,
     ``,
-    `${d.senderName} partilhou um documento${d.sectorName ? ` com o sector ${d.sectorName}` : " consigo"}.`,
+    `${d.senderName} ${en ? "shared a document" : "partilhou um documento"}${d.sectorName ? (en ? ` with sector ${d.sectorName}` : ` com o sector ${d.sectorName}`) : (en ? " with you" : " consigo")}.`,
     ``,
-    `Documento: ${d.documentTitle}`,
-    `Identificador: ${d.documentIdentifier}`,
-    `Enviado por: ${d.senderName}`,
-    `Data e hora: ${when}`,
-    d.summary?.trim() ? `Resumo: ${d.summary.trim()}` : null,
-    d.attachment ? `Anexo: o documento segue em anexo a este e-mail (PDF).` : null,
-    link ? `\nAbrir documento: ${link}` : `\nAbra a aplicação DocID para consultar o documento.`,
+    `${en ? "Document" : "Documento"}: ${d.documentTitle}`,
+    `${en ? "Identifier" : "Identificador"}: ${d.documentIdentifier}`,
+    `${en ? "Sent by" : "Enviado por"}: ${d.senderName}`,
+    `${en ? "Date and time" : "Data e hora"}: ${when}`,
+    d.summary?.trim() ? `${en ? "Summary" : "Resumo"}: ${d.summary.trim()}` : null,
+    d.attachment ? `${en ? "Attachment" : "Anexo"}: ${en ? "the document is attached to this email (PDF)." : "o documento segue em anexo a este e-mail (PDF)."}` : null,
+    link ? `\n${en ? "Open document" : "Abrir documento"}: ${link}` : `\n${en ? "Open the DocID app to view the document." : "Abra a aplicação DocID para consultar o documento."}`,
     ``,
     `— ${d.tenantName} (DocID)`,
   ].filter((l) => l !== null).join("\n");
   return {
     subject,
     text,
-    html: layout({ preheader: lang === "en" ? `${d.senderName} sent you ${d.documentIdentifier}.` : `${d.senderName} enviou-lhe ${d.documentIdentifier}.`, tenantName: d.tenantName, title: lang === "en" ? "You received a document" : "Recebeu um documento", body, branding: d.branding, lang }),
+    html: layout({ preheader: en ? `${d.senderName} sent you ${d.documentIdentifier}.` : `${d.senderName} enviou-lhe ${d.documentIdentifier}.`, tenantName: d.tenantName, title: en ? "You received a document" : "Recebeu um documento", body, branding: d.branding, lang }),
   };
 }
 
 export function renderTestEmail(d: TestEmailData, lang: string = "pt"): RenderedEmail {
-  const body = `<p style="margin:0;font-size:15px;line-height:1.6;color:${COLORS.text};">Este é um e-mail de teste. Se o recebeu, o envio a partir de <strong>${esc(d.sender)}</strong> está a funcionar.</p>`;
+  const en = lang === "en";
+  const body = `<p style="margin:0;font-size:15px;line-height:1.6;color:${COLORS.text};">${en ? "This is a test email. If you received it, sending from" : "Este é um e-mail de teste. Se o recebeu, o envio a partir de"} <strong>${esc(d.sender)}</strong> ${en ? "is working." : "está a funcionar."}</p>`;
   return {
-    subject: cleanSubject(`Teste de envio — ${d.tenantName}`),
-    text: `Este é um e-mail de teste. Se o recebeu, o envio a partir de ${d.sender} está a funcionar.\n\n— ${d.tenantName} (DocID)`,
-    html: layout({ preheader: lang === "en" ? "Email configuration test." : "Teste de configuração de e-mail.", tenantName: d.tenantName, title: lang === "en" ? "Email configuration OK" : "Configuração de e-mail OK", body, branding: d.branding, lang }),
+    subject: cleanSubject(en ? `Sending test — ${d.tenantName}` : `Teste de envio — ${d.tenantName}`),
+    text: `${en ? "This is a test email. If you received it, sending from" : "Este é um e-mail de teste. Se o recebeu, o envio a partir de"} ${d.sender} ${en ? "is working." : "está a funcionar."}\n\n— ${d.tenantName} (DocID)`,
+    html: layout({ preheader: en ? "Email configuration test." : "Teste de configuração de e-mail.", tenantName: d.tenantName, title: en ? "Email configuration OK" : "Configuração de e-mail OK", body, branding: d.branding, lang }),
   };
 }
 
 export function renderAttention(d: AttentionData, lang: string = "pt"): RenderedEmail {
+  const en = lang === "en";
   const link = safeUrl(d.link);
   const tone = TONES[d.tone ?? "info"] ?? TONES.info;
   const rows = [...(d.rows ?? [])];
-  if (d.at) rows.push([lang === "en" ? "Date and time" : "Data e hora", formatDateTime(d.at, undefined, lang)]);
+  if (d.at) rows.push([en ? "Date and time" : "Data e hora", formatDateTime(d.at, undefined, lang)]);
   const p = (t: string) => `<p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:${COLORS.text};">${esc(t)}</p>`;
   const table = rows.length
     ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-top:1px solid ${COLORS.border};border-bottom:1px solid ${COLORS.border};margin:8px 0;">
@@ -330,21 +334,21 @@ export function renderAttention(d: AttentionData, lang: string = "pt"): Rendered
     : "";
   const action = d.action ? `<p style="margin:16px 0 0;font-size:14px;line-height:1.6;color:${COLORS.text};">${esc(d.action)}</p>` : "";
   const body = `
-    ${p(`Olá ${d.recipientName},`)}
+    ${p(`${en ? "Hello" : "Olá"} ${d.recipientName},`)}
     ${d.intro.map(p).join("")}
     ${table}
     ${note}
     ${action}
-    ${link ? button(link, d.linkLabel || "Abrir documento", accentOf(d.branding)) : ""}
-    ${link ? `<p style="margin:8px 0 0;font-size:12px;color:${COLORS.muted};">${esc(d.linkNote || "O link é pessoal, expira e só funciona enquanto tiver acesso ao documento.")}</p>` : ""}`;
+    ${link ? button(link, d.linkLabel || (en ? "Open document" : "Abrir documento"), accentOf(d.branding)) : ""}
+    ${link ? `<p style="margin:8px 0 0;font-size:12px;color:${COLORS.muted};">${esc(d.linkNote || (en ? "The link is personal, expires and only works while you have access to the document." : "O link é pessoal, expira e só funciona enquanto tiver acesso ao documento."))}</p>` : ""}`;
   const text = [
-    `Olá ${d.recipientName},`,
+    `${en ? "Hello" : "Olá"} ${d.recipientName},`,
     ``,
     ...d.intro.flatMap((t) => [t, ``]),
     ...rows.map(([k, v]) => `${k}: ${v}`),
     d.note?.text?.trim() ? `\n${d.note.label}: ${d.note.text.trim()}` : null,
     d.action ? `\n${d.action}` : null,
-    link ? `\n${d.linkLabel || "Abrir documento"}: ${link}` : null,
+    link ? `\n${d.linkLabel || (en ? "Open document" : "Abrir documento")}: ${link}` : null,
     ``,
     `— ${d.tenantName} (DocID)`,
   ].filter((l) => l !== null).join("\n");

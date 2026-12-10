@@ -7,6 +7,7 @@ export interface StoredUser {
   sectorName: string | null;
   roles: string[];
   organization: string | null;
+  language?: string | null;
 }
 
 export interface DecodedUser {

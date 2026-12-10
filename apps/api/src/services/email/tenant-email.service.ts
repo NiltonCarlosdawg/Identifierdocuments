@@ -253,7 +253,7 @@ async function loadRecipients(tx: DB, tenantId: string, userIds: string[], event
   if (ids.length === 0) return [];
   const rows = await tx.select({
     id: users.id, email: users.email, fullName: users.fullName, isActive: users.isActive,
-    tenantId: users.tenantId, prefs: users.notificationPreferences,
+    tenantId: users.tenantId, prefs: users.notificationPreferences, language: users.language,
   }).from(users).where(and(inArray(users.id, ids), eq(users.tenantId, tenantId)));
   return rows.filter((u) => u.isActive && isValidEmail(u.email) && wantsEmail(u.prefs as Prefs, event));
 }
@@ -311,6 +311,8 @@ export async function onDocumentApproved(tx: DB, e: {
   const approverName = await userName(tx, e.approverId);
 
   for (const r of recipients) {
+    const lang = (r as any).language ?? "pt";
+    const en = lang === "en";
     const data: DocumentApprovedData & { withLink: boolean } = {
       tenantName: info.tenantName,
       recipientName: r.fullName,
@@ -327,9 +329,10 @@ export async function onDocumentApproved(tx: DB, e: {
       recipientEmail: r.email,
       recipientUserId: r.id,
       documentId: e.documentId,
-      subject: `Documento aprovado: ${info.identifier}`,
+      subject: en ? `Document approved: ${info.identifier}` : `Documento aprovado: ${info.identifier}`,
       templateData: data as unknown as Record<string, unknown>,
       dedupeKey: `approved:${e.approvalId}:${r.id}`,
+      language: lang,
     });
   }
   return recipients.length;
@@ -373,6 +376,8 @@ export async function onDocumentShared(tx: DB, e: {
   const senderName = await userName(tx, e.senderId);
 
   for (const r of recipients) {
+    const lang = (r as any).language ?? "pt";
+    const en = lang === "en";
     const data: DocumentSharedData & { withLink: boolean } = {
       tenantName: info.tenantName,
       recipientName: r.fullName,
@@ -390,9 +395,10 @@ export async function onDocumentShared(tx: DB, e: {
       recipientEmail: r.email,
       recipientUserId: r.id,
       documentId: e.documentId,
-      subject: `${senderName} enviou-lhe um documento [${info.identifier}]`,
+      subject: en ? `${senderName} sent you a document [${info.identifier}]` : `${senderName} enviou-lhe um documento [${info.identifier}]`,
       templateData: data as unknown as Record<string, unknown>,
       dedupeKey: `shared:${e.shareId}:${r.id}`,
+      language: lang,
     });
   }
   return recipients.length;
@@ -433,23 +439,26 @@ async function enqueueAttention(tx: DB, e: {
   recipientIds: Array<string | null | undefined>;
   documentId?: string | null;
   dedupe: string;
-  build: AttentionBase;
+  build: AttentionBase | ((lang: string) => AttentionBase);
 }): Promise<number> {
   if (!emailNotificationsEnabled()) return 0;
   const recipients = await loadRecipients(tx, e.tenantId, e.recipientIds.filter((id): id is string => !!id), e.event);
   if (recipients.length === 0) return 0;
   const org = await tenantName(tx, e.tenantId);
   for (const r of recipients) {
-    const data: AttentionData = { ...e.build, tenantName: org, recipientName: r.fullName };
+    const lang = (r as any).language ?? "pt";
+    const build = typeof e.build === "function" ? (e.build as (l: string) => AttentionBase)(lang) : e.build;
+    const data: AttentionData = { ...build, tenantName: org, recipientName: r.fullName };
     await enqueueEmail(tx, {
       tenantId: e.tenantId,
       eventType: e.event,
       recipientEmail: r.email,
       recipientUserId: r.id,
       documentId: e.documentId ?? null,
-      subject: e.build.subject,
+      subject: build.subject,
       templateData: data as unknown as Record<string, unknown>,
       dedupeKey: `${e.dedupe}:${r.id}`,
+      language: lang,
     });
   }
   return recipients.length;
@@ -488,31 +497,34 @@ export async function onApprovalRequested(tx: DB, e: {
     recipientIds: [e.supervisorId],
     documentId: e.documentId,
     dedupe: `${share ? "approval-req" : "access-req"}:${e.approvalId}`,
-    build: {
-      subject: share
-        ? `Aprovação pendente: ${info.identifier} — ${info.title}`
-        : `${who} pede acesso a ${info.identifier}`,
-      title: share ? "Um documento aguarda a sua aprovação" : "Pedido de acesso a um documento",
-      badge: share ? "Aprovação pendente" : "Pedido de acesso",
-      tone: "warning",
-      intro: [share
-        ? `${who} quer enviar um documento para fora do sector. A partilha só fica activa depois de a aprovar.`
-        : `${who} pediu acesso a um documento do seu sector.`],
-      rows: [
-        ["Documento", info.title],
-        ["Identificador", info.identifier],
-        ["Pedido por", who],
-        ...(target ? [["Destino", target] as [string, string]] : []),
-      ],
-      at: (e.at ?? new Date()).toISOString(),
-      action: share
-        ? "Pode aprovar ou recusar no botão abaixo, sem abrir a aplicação. A partilha só fica activa depois da sua decisão."
-        : "Pode aprovar ou recusar no botão abaixo, sem abrir a aplicação.",
-      withLink: true,
-      linkKind: "approval",
-      approvalId: e.approvalId,
-      linkLabel: "Aprovar ou recusar",
-      linkNote: "O link é pessoal e expira. Também pode decidir na aplicação DocID, em Aprovações.",
+    build: (lang: string) => {
+      const en = lang === "en";
+      return {
+        subject: share
+          ? (en ? `Pending approval: ${info.identifier} — ${info.title}` : `Aprovação pendente: ${info.identifier} — ${info.title}`)
+          : (en ? `${who} requests access to ${info.identifier}` : `${who} pede acesso a ${info.identifier}`),
+        title: share ? (en ? "A document awaits your approval" : "Um documento aguarda a sua aprovação") : (en ? "Request for access to a document" : "Pedido de acesso a um documento"),
+        badge: share ? (en ? "Pending approval" : "Aprovação pendente") : (en ? "Access request" : "Pedido de acesso"),
+        tone: "warning",
+        intro: [share
+          ? (en ? `${who} wants to send a document outside the sector. Sharing only becomes active after you approve.` : `${who} quer enviar um documento para fora do sector. A partilha só fica activa depois de a aprovar.`)
+          : (en ? `${who} requested access to a document in your sector.` : `${who} pediu acesso a um documento do seu sector.`)],
+        rows: [
+          [en ? "Document" : "Documento", info.title],
+          [en ? "Identifier" : "Identificador", info.identifier],
+          [en ? "Requested by" : "Pedido por", who],
+          ...(target ? [[en ? "Target" : "Destino", target] as [string, string]] : []),
+        ],
+        at: (e.at ?? new Date()).toISOString(),
+        action: share
+          ? (en ? "You can approve or reject with the button below, without opening the app. Sharing only becomes active after your decision." : "Pode aprovar ou recusar no botão abaixo, sem abrir a aplicação. A partilha só fica activa depois da sua decisão.")
+          : (en ? "You can approve or reject with the button below, without opening the app." : "Pode aprovar ou recusar no botão abaixo, sem abrir a aplicação."),
+        withLink: true,
+        linkKind: "approval",
+        approvalId: e.approvalId,
+        linkLabel: en ? "Approve or reject" : "Aprovar ou recusar",
+        linkNote: en ? "The link is personal and expires. You can also decide in the DocID app, under Approvals." : "O link é pessoal e expira. Também pode decidir na aplicação DocID, em Aprovações.",
+      };
     },
   });
 }
@@ -566,19 +578,22 @@ export async function onDocumentRejected(tx: DB, e: {
     recipientIds: e.recipientIds.filter((id) => id !== e.rejecterId),
     documentId: e.documentId,
     dedupe: `rejected:${e.approvalId}`,
-    build: {
-      subject: e.kind === "access"
-        ? `Pedido de acesso recusado: ${info.identifier}`
-        : `Partilha recusada: ${info.identifier} — ${info.title}`,
-      title: e.kind === "access" ? "O seu pedido de acesso foi recusado" : "A partilha do documento foi recusada",
-      badge: "Recusado",
-      tone: "danger",
-      intro: [e.kind === "access"
-        ? `${who} recusou o pedido de acesso ao documento.`
-        : `${who} recusou o envio do documento para fora do sector. O destinatário não recebeu acesso.`],
-      rows: [["Documento", info.title], ["Identificador", info.identifier], ["Recusado por", who]],
-      note: e.notes?.trim() ? { label: `Motivo indicado por ${who}`, text: e.notes } : null,
-      at: (e.at ?? new Date()).toISOString(),
+    build: (lang: string) => {
+      const en = lang === "en";
+      return {
+        subject: e.kind === "access"
+          ? (en ? `Access request rejected: ${info.identifier}` : `Pedido de acesso recusado: ${info.identifier}`)
+          : (en ? `Sharing rejected: ${info.identifier} — ${info.title}` : `Partilha recusada: ${info.identifier} — ${info.title}`),
+        title: e.kind === "access" ? (en ? "Your access request was rejected" : "O seu pedido de acesso foi recusado") : (en ? "Document sharing was rejected" : "A partilha do documento foi recusada"),
+        badge: en ? "Rejected" : "Recusado",
+        tone: "danger",
+        intro: [e.kind === "access"
+          ? (en ? `${who} rejected the access request to the document.` : `${who} recusou o pedido de acesso ao documento.`)
+          : (en ? `${who} rejected sending the document outside the sector. The recipient did not receive access.` : `${who} recusou o envio do documento para fora do sector. O destinatário não recebeu acesso.`)],
+        rows: [[en ? "Document" : "Documento", info.title], [en ? "Identifier" : "Identificador", info.identifier], [en ? "Rejected by" : "Recusado por", who]],
+        note: e.notes?.trim() ? { label: en ? `Reason given by ${who}` : `Motivo indicado por ${who}`, text: e.notes } : null,
+        at: (e.at ?? new Date()).toISOString(),
+      };
     },
   });
 }
@@ -771,17 +786,20 @@ export async function onPasswordChanged(tx: DB, e: {
     event: "password_changed",
     recipientIds: [e.userId],
     dedupe: `password:${e.userId}:${at.getTime()}`,
-    build: {
-      subject: "A password da sua conta DocID foi alterada",
-      title: "Password alterada",
-      badge: "Segurança",
-      tone: "info",
-      intro: [e.via === "reset"
-        ? "A password da sua conta foi reposta com um código enviado para este e-mail."
-        : "A password da sua conta foi alterada."],
-      rows: e.ip ? [["Endereço IP", e.ip]] : [],
-      at: at.toISOString(),
-      action: "Se não foi você, peça já a um administrador da organização para bloquear a conta e repor a password. As sessões abertas noutros computadores já foram terminadas.",
+    build: (lang: string) => {
+      const en = lang === "en";
+      return {
+        subject: en ? "Your DocID account password was changed" : "A password da sua conta DocID foi alterada",
+        title: en ? "Password changed" : "Password alterada",
+        badge: en ? "Security" : "Segurança",
+        tone: "info",
+        intro: [e.via === "reset"
+          ? (en ? "Your account password was reset with a code sent to this email." : "A password da sua conta foi reposta com um código enviado para este e-mail.")
+          : (en ? "Your account password was changed." : "A password da sua conta foi alterada.")],
+        rows: e.ip ? [[en ? "IP address" : "Endereço IP", e.ip]] : [],
+        at: at.toISOString(),
+        action: en ? "If this was not you, ask an organization administrator to block the account and reset the password. Sessions open on other computers have already been terminated." : "Se não foi você, peça já a um administrador da organização para bloquear a conta e repor a password. As sessões abertas noutros computadores já foram terminadas.",
+      };
     },
   });
 }
@@ -1171,17 +1189,20 @@ export async function onDocumentCommented(tx: DB, e: {
     recipientIds: info.doc.uploadedBy ? [info.doc.uploadedBy] : [],
     documentId: e.documentId,
     dedupe: `comment:${e.documentId}:${Date.now()}`,
-    build: {
-      subject: `Novo comentário em ${info.identifier}`,
-      title: "Novo comentário num documento",
-      badge: "Comentário",
-      tone: "info",
-      intro: [`${commenterName} comentou o documento ${info.identifier}.`],
-      rows: [["Documento", info.title], ["Comentário", e.body.slice(0, 400)]],
-      action: "Abra o documento na aplicação DocID para responder.",
-      withLink: true,
-      linkLabel: "Ver documento",
-      at: new Date().toISOString(),
+    build: (lang: string) => {
+      const en = lang === "en";
+      return {
+        subject: en ? `New comment on ${info.identifier}` : `Novo comentário em ${info.identifier}`,
+        title: en ? "New comment on a document" : "Novo comentário num documento",
+        badge: en ? "Comment" : "Comentário",
+        tone: "info",
+        intro: [en ? `${commenterName} commented on document ${info.identifier}.` : `${commenterName} comentou o documento ${info.identifier}.`],
+        rows: [[en ? "Document" : "Documento", info.title], [en ? "Comment" : "Comentário", e.body.slice(0, 400)]],
+        action: en ? "Open the document in the DocID app to reply." : "Abra o documento na aplicação DocID para responder.",
+        withLink: true,
+        linkLabel: en ? "View document" : "Ver documento",
+        at: new Date().toISOString(),
+      };
     },
   });
 }
