@@ -17,6 +17,17 @@ export interface ReleaseNotes {
 
 export const CHANGELOG: ReleaseNotes[] = [
   {
+    version: "2.2.2",
+    date: "2026-12-09",
+    summary: "Documentos que só o criador vê e identificadores gerados sem sair do envio de ficheiros.",
+    features: [
+      "Gerar identificador: nova opção \"Só o criador\" na visibilidade. O documento fica visível apenas para quem o criou e para as pessoas com quem o partilhou; o setor não dá acesso.",
+      "Anexar documentos em lote: os ficheiros que ainda não têm identificador recebem um automaticamente ao enviar, sem preencher um a um.",
+      "O aviso de validade explica que a antecedência do primeiro aviso é a que a organização definiu (30 dias por omissão), e que os avisos a 7 dias e no dia da expiração são sempre enviados.",
+    ],
+    fixes: [],
+  },
+  {
     version: "2.2.1",
     date: "2026-12-09",
     summary: "Filtro de visibilidade creator_only e atualizações de landing page.",
