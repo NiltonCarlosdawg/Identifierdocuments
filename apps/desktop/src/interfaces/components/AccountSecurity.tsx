@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { Copy, Download, Globe, KeyRound, Monitor, ShieldCheck } from "lucide-react";
+import { Copy, Download, Globe, KeyRound, Mail, Monitor, ShieldCheck } from "lucide-react";
 import { api } from "../../infrastructure/di/container";
 import { mapError } from "../../shared/errors/mapError";
 import { IS_WEB } from "../../shared/platform";
@@ -8,7 +8,7 @@ import { webClientId } from "../../shared/webDevice";
 import { askConfirm, StatusChip } from "./docid-ui";
 import { downloadBlob } from "../../shared/helpers/download";
 
-interface MfaStatus { enabled: boolean; enabledAt: string | null; recoveryCodesLeft: number; available: boolean }
+interface MfaStatus { enabled: boolean; enabledAt: string | null; recoveryCodesLeft: number; available: boolean; emailEnabled: boolean }
 
 /**
  * Perfil → verificação em dois passos (TOTP): ligar com a app de autenticação do telemóvel (QR),
@@ -113,6 +113,78 @@ export function TwoFactorSettings() {
           <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Palavra-passe" aria-label="Palavra-passe" className="docid-input w-48" />
           <input value={code} onChange={e => setCode(e.target.value)} placeholder="Código" aria-label="Código da aplicação ou de recuperação" maxLength={20} className="docid-input w-36 font-mono" />
           <button type="button" onClick={disable} disabled={busy || !password || code.trim().length < 6} className="docid-button-primary bg-docid-error text-docid-on-error">Desligar</button>
+          <button type="button" onClick={() => setDisabling(false)} className="docid-button-secondary">Voltar</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Perfil → verificação em dois passos por e-mail: o código é enviado para o e-mail da conta.
+ * Pode ser usada em paralelo com a aplicação de autenticação.
+ */
+export function EmailMfaSettings() {
+  const [status, setStatus] = useState<MfaStatus | null>(null);
+  const [pending, setPending] = useState(false);
+  const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
+  const [disabling, setDisabling] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const load = useCallback(() => api.get<{ data: MfaStatus }>("/auth/mfa").then(r => setStatus(r.data)).catch(() => {}), []);
+  useEffect(() => { void load(); }, [load]);
+
+  const request = async () => {
+    setBusy(true); setError("");
+    try { await api.post("/auth/mfa/email/enable", {}); setPending(true); setCode(""); }
+    catch (err) { setError(mapError(err, "Não foi possível enviar o código.")); }
+    finally { setBusy(false); }
+  };
+  const enable = async () => {
+    setBusy(true); setError("");
+    try { await api.post("/auth/mfa/email/verify", { code: code.trim() }); setPending(false); setCode(""); await load(); }
+    catch (err) { setError(mapError(err, "Código errado ou expirado.")); }
+    finally { setBusy(false); }
+  };
+  const disable = async () => {
+    setBusy(true); setError("");
+    try { await api.post("/auth/mfa/email/disable", { password }); setDisabling(false); setPassword(""); await load(); }
+    catch (err) { setError(mapError(err, "Palavra-passe errada.")); }
+    finally { setBusy(false); }
+  };
+
+  if (!status) return null;
+  return (
+    <div className="docid-panel space-y-4 p-6" data-testid="email-mfa-settings">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-base font-semibold"><ShieldCheck className="h-4 w-4" /> Verificação em dois passos por e-mail</h2>
+        <StatusChip tone={status.emailEnabled ? "success" : "neutral"}>{status.emailEnabled ? "Ligada" : "Desligada"}</StatusChip>
+      </div>
+      <p className="text-sm text-docid-muted">Além da palavra-passe, pede um código de 6 dígitos enviado para o seu e-mail. Pode usar-se em conjunto com a aplicação de autenticação.</p>
+      {error && <p className="text-sm text-docid-error" role="alert">{error}</p>}
+
+      {!status.emailEnabled && !pending && (
+        <button type="button" onClick={request} disabled={busy} className="docid-button-primary" data-testid="email-mfa-enable"><Mail className="h-4 w-4" /> Ligar a verificação por e-mail</button>
+      )}
+
+      {pending && (
+        <div className="flex flex-wrap gap-2">
+          <input value={code} onChange={e => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={10} placeholder="000000" aria-label="Código recebido por e-mail" data-testid="email-mfa-code"
+            className="docid-input w-36 text-center font-mono tracking-widest" />
+          <button type="button" onClick={enable} disabled={busy || code.trim().length < 6} className="docid-button-primary" data-testid="email-mfa-confirm">Confirmar e ligar</button>
+          <button type="button" onClick={() => { setPending(false); setCode(""); }} className="docid-button-secondary">Cancelar</button>
+        </div>
+      )}
+
+      {status.emailEnabled && !disabling && (
+        <button type="button" onClick={() => { setDisabling(true); setError(""); }} className="docid-button-secondary text-docid-error">Desligar</button>
+      )}
+      {status.emailEnabled && disabling && (
+        <div className="flex flex-wrap gap-2">
+          <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Palavra-passe" aria-label="Palavra-passe" className="docid-input w-48" />
+          <button type="button" onClick={disable} disabled={busy || !password} className="docid-button-primary bg-docid-error text-docid-on-error">Desligar</button>
           <button type="button" onClick={() => setDisabling(false)} className="docid-button-secondary">Voltar</button>
         </div>
       )}

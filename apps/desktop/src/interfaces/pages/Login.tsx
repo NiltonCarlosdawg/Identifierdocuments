@@ -9,7 +9,7 @@ import { api, sync } from "../../infrastructure/di/container";
 import { mapError } from "../../shared/errors/mapError";
 import { ArrowLeft, CheckCircle2, Eye, EyeOff, KeyRound, Lock, LogIn, Mail } from "lucide-react";
 
-type View = "login" | "forgot" | "reset" | "mfa";
+type View = "login" | "forgot" | "reset" | "mfa" | "emailCode";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -32,6 +32,9 @@ export default function Login() {
   const [mfaCode, setMfaCode] = useState("");
   const [token, setToken] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  // Entrada por código enviado por e-mail (sem palavra-passe).
+  const [emailCode, setEmailCode] = useState("");
+  const [emailCodeSent, setEmailCodeSent] = useState(false);
   const login = useAuthStore(s => s.login);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -82,7 +85,25 @@ export default function Login() {
     } catch (err: any) { setError(mapError(err, "Código inválido ou expirado")); } finally { setLoading(false); }
   };
 
-  const goTo = (v: View) => { setError(""); setInfo(""); setView(v); };
+  const handleRequestEmailCode = async (e: React.FormEvent) => {
+    e.preventDefault(); setError(""); setInfo(""); setLoading(true);
+    try {
+      await api.post("/auth/login/email-code", { email });
+      setEmailCode("");
+      setEmailCodeSent(true);
+      setInfo("Se o e-mail existir, recebeu um código de entrada. Escreva-o abaixo.");
+    } catch (err: any) { setError(mapError(err, "Não foi possível processar o pedido")); } finally { setLoading(false); }
+  };
+
+  const handleVerifyEmailCode = async (e: React.FormEvent) => {
+    e.preventDefault(); setError(""); setLoading(true);
+    try {
+      const res: any = await api.post("/auth/login/email-code/verify", { email, code: emailCode.trim(), ...(IS_WEB ? { device: { clientId: webClientId(), name: browserLabel() } } : {}) });
+      await finishLogin(res.data);
+    } catch (err: any) { setError(mapError(err, "Código errado ou expirado.")); } finally { setLoading(false); }
+  };
+
+  const goTo = (v: View) => { setError(""); setInfo(""); setView(v); if (v !== "emailCode") { setEmailCodeSent(false); setEmailCode(""); } };
 
   const emailField = (
     <div><label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-docid-muted">E-mail</label><div className="relative"><Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-docid-outline" /><input data-testid="login-email" type="email" value={email} onChange={e => setEmail(e.target.value)} className="docid-input w-full pl-10" placeholder="nome@empresa.com" required /></div></div>
@@ -95,7 +116,7 @@ export default function Login() {
       <div className="docid-panel relative z-10 w-full max-w-[400px] p-8 shadow-2xl shadow-black/20">
         <div className="mb-8 flex flex-col items-center text-center">
           <div className="mb-3 flex items-center gap-2"><img src={docidMark} alt="" width={32} height={32} className="h-8 w-8 select-none" draggable={false} /><h1 className="text-xl font-bold text-docid-primary-soft">DocID</h1></div>
-          <p className="text-sm text-docid-muted">{view === "login" ? "Gestão Documental Empresarial" : view === "forgot" ? "Recuperar acesso" : view === "mfa" ? "Verificação em dois passos" : "Redefinir palavra-passe"}</p>
+          <p className="text-sm text-docid-muted">{view === "login" ? "Gestão Documental Empresarial" : view === "forgot" ? "Recuperar acesso" : view === "mfa" ? "Verificação em dois passos" : view === "emailCode" ? "Entrar com código" : "Redefinir palavra-passe"}</p>
         </div>
 
         {view === "login" && (
@@ -103,6 +124,7 @@ export default function Login() {
             {emailField}
             <div><label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-docid-muted">Palavra-passe</label><div className="relative"><Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-docid-outline" /><input data-testid="login-password" type={showPassword ? "text" : "password"} value={password} onChange={e => setPassword(e.target.value)} className="docid-input w-full pl-10 pr-10" placeholder="••••••••" required /><button type="button" onClick={() => setShowPassword(v => !v)} aria-label={showPassword ? "Ocultar palavra-passe" : "Mostrar palavra-passe"} className="absolute right-3 top-1/2 -translate-y-1/2 text-docid-outline transition hover:text-docid-text">{showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button></div></div>
             <div className="flex justify-end text-sm"><button type="button" onClick={() => goTo("forgot")} className="text-docid-link hover:underline">Esqueceu a palavra-passe?</button></div>
+            <div className="text-center text-sm"><button type="button" onClick={() => goTo("emailCode")} className="text-docid-link hover:underline" data-testid="login-email-code-link">Entrar com código por e-mail</button></div>
             {created && <p className="rounded-lg border border-docid-secondary/30 bg-docid-secondary/10 p-3 text-sm text-docid-secondary">Organização criada com sucesso! Faça login para continuar.</p>}
             {notice && <p className="rounded-lg border border-docid-tertiary/40 bg-docid-tertiary/10 p-3 text-sm text-docid-text" role="status" data-testid="login-offline-notice">{notice}</p>}
             {info && <p className="flex items-start gap-2 rounded-lg border border-docid-secondary/30 bg-docid-secondary/10 p-3 text-sm text-docid-secondary"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />{info}</p>}
@@ -123,7 +145,7 @@ export default function Login() {
 
         {view === "mfa" && (
           <form onSubmit={handleMfa} className="space-y-4" data-testid="login-mfa">
-            <p className="text-sm text-docid-text">Abra a aplicação de autenticação no telemóvel e escreva o código de 6 dígitos do DocID.</p>
+            <p className="text-sm text-docid-text">Escreva o código de 6 dígitos que recebeu (da aplicação de autenticação ou por e-mail).</p>
             <div>
               <label htmlFor="mfa-code" className="mb-2 block text-xs font-semibold uppercase tracking-wider text-docid-muted">Código</label>
               <input id="mfa-code" data-testid="login-mfa-code" value={mfaCode} onChange={e => setMfaCode(e.target.value)} autoFocus autoComplete="one-time-code" inputMode="text" maxLength={20}
@@ -133,6 +155,20 @@ export default function Login() {
             {error && <p className="rounded-lg border border-docid-error/30 bg-docid-error/10 p-3 text-sm text-docid-error">{error}</p>}
             <button data-testid="login-mfa-submit" type="submit" disabled={loading || mfaCode.trim().length < 6} className="docid-button-primary w-full py-3">{loading ? "A verificar..." : "Confirmar"}</button>
             <button type="button" onClick={() => goTo("login")} className="flex w-full items-center justify-center gap-2 text-sm text-docid-muted hover:text-docid-text"><ArrowLeft className="h-4 w-4" /> Voltar</button>
+          </form>
+        )}
+
+        {view === "emailCode" && (
+          <form onSubmit={emailCodeSent ? handleVerifyEmailCode : handleRequestEmailCode} className="space-y-4" data-testid="login-email-code">
+            <p className="text-sm text-docid-muted">{emailCodeSent ? "Escreva o código de 6 dígitos que enviámos para o seu e-mail." : "Indique o seu e-mail e enviamos um código para entrar (válido durante 10 minutos)."}</p>
+            {emailField}
+            {emailCodeSent && (
+              <div><label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-docid-muted">Código</label><div className="relative"><KeyRound className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-docid-outline" /><input type="text" value={emailCode} onChange={e => setEmailCode(e.target.value)} className="docid-input w-full pl-10" placeholder="Código recebido por e-mail" autoFocus autoComplete="one-time-code" required /></div></div>
+            )}
+            {info && <p className="flex items-start gap-2 rounded-lg border border-docid-secondary/30 bg-docid-secondary/10 p-3 text-sm text-docid-secondary"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />{info}</p>}
+            {error && <p className="rounded-lg border border-docid-error/30 bg-docid-error/10 p-3 text-sm text-docid-error">{error}</p>}
+            <button data-testid="login-email-code-submit" type="submit" disabled={loading} className="docid-button-primary w-full py-3">{loading ? "A processar..." : (emailCodeSent ? "Verificar e entrar" : "Enviar código")}</button>
+            <button type="button" onClick={() => goTo("login")} className="flex w-full items-center justify-center gap-2 text-sm text-docid-muted hover:text-docid-text"><ArrowLeft className="h-4 w-4" /> Voltar ao login</button>
           </form>
         )}
 

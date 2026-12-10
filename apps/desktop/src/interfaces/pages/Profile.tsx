@@ -1,6 +1,6 @@
 import { useState } from "react";
 import PlanGate from "../components/PlanGate";
-import { MyDevices, TwoFactorSettings } from "../components/AccountSecurity";
+import { MyDevices, TwoFactorSettings, EmailMfaSettings } from "../components/AccountSecurity";
 import { useAuthStore } from "../stores/authStore";
 import { useAppConfigStore } from "../stores/configStore";
 import { api } from "../../infrastructure/di/container";
@@ -124,6 +124,8 @@ export default function Profile() {
       <PlanGate feature="whatsapp" compact><WhatsAppSettings /></PlanGate>
 
       <TwoFactorSettings />
+
+      <EmailMfaSettings />
 
       <div className="docid-panel p-6">
         <h2 className="flex items-center gap-2 text-base font-semibold mb-2"><LogOut className="h-4 w-4" /> Sessões</h2>
