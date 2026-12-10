@@ -16,6 +16,7 @@ import { declineSignature, signSignature, signatureExpired } from "../services/s
 import { resolveApproval } from "../services/approval.service";
 import { fallbackMode, optOutEmail, resolveSender } from "../services/email/tenant-email.service";
 import { addSuppression, listSuppressions, normalizeEmail, removeSuppression } from "../services/email/suppression.service";
+import { checkEmailDomain, domainFromEmail, isDomain } from "../services/email/domain-check.service";
 import { detectSmtp } from "../services/email/smtp-autodetect";
 import { renderTestEmail } from "../services/email/templates";
 import { cleanDisplayName, formatAddress, isValidEmail, sendEmail } from "../services/email/transport";
@@ -266,6 +267,30 @@ export const emailModule = new (Elysia as any)({ prefix: "/email" })
   .post("/settings/test", ({ tenantId, auth, body, set }: any) => sendTestEmail({ tenantId, auth, body, set }), {
     body: t.Object({ to: t.String({ maxLength: 254 }) }),
     detail: { summary: "Enviar e-mail de teste com a configuração actual", tags: ["E-mail"] },
+  })
+
+  /** SPF, DKIM e DMARC do domínio do remetente (só leitura de DNS). */
+  .post("/domain-check", async ({ tenantId, body, set }: any) => {
+    if (!(await checkRateLimit(`email-domain:${tenantId}`, 10, 10 * 60_000))) {
+      return fail(set, 429, "RATE_LIMITED", "Demasiados pedidos. Tente novamente dentro de alguns minutos.");
+    }
+    let domain: string | null = body?.domain?.trim() || null;
+    if (domain && !isDomain(domain)) return fail(set, 422, "VALIDATION_ERROR", "Domínio inválido.");
+    if (!domain) {
+      const cfg = await withTenant(tenantId, (tx) => tx.query.tenantEmailSettings.findFirst({
+        where: eq(tenantEmailSettings.tenantId, tenantId), columns: { fromEmail: true },
+      }));
+      domain = cfg?.fromEmail ? domainFromEmail(cfg.fromEmail) : null;
+    }
+    if (!domain) return fail(set, 422, "VALIDATION_ERROR", "Indique o domínio a verificar (ex.: empresa.ao).");
+    try {
+      return { data: await checkEmailDomain(domain) };
+    } catch (err: any) {
+      return fail(set, 422, "VALIDATION_ERROR", safeError(err));
+    }
+  }, {
+    body: t.Optional(t.Object({ domain: t.Optional(t.String({ maxLength: 253 })) })),
+    detail: { summary: "Verificar SPF, DKIM e DMARC do domínio", tags: ["E-mail"] },
   })
 
   .get("/logs", async ({ tenantId, query }: any) => {

@@ -56,6 +56,18 @@ Cada organização pode pôr a sua marca nos e-mails que saem pelo DocID:
 
 Os valores são validados na API e por um `CHECK` na base. Um valor inválido antigo (ex.: imagem que deixou de existir) não parte o e-mail: o template ignora a cor fora do formato e o logótipo que não seja `http(s)`. O worker carrega a marca dentro de `withTenant` e injecta-a no template no momento do envio, por isso uma alteração aplica-se também aos e-mails que já estão na fila.
 
+### Verificação do domínio (desde 10/12/2026)
+
+`POST /email/domain-check` lê o DNS público do domínio do remetente e devolve:
+
+| Registo | O que procura |
+|---|---|
+| SPF | TXT no domínio que comece por `v=spf1` |
+| DMARC | TXT em `_dmarc.<domínio>` com `v=DMARC1`; mostra a política `p=` |
+| DKIM | TXT em `<selector>._domainkey.<domínio>`; testa os selectores mais usados (resend, sendgrid, s1, s2, google, default, mail, k1, selector1, selector2) |
+
+É só leitura e não bloqueia envios; serve de guia ao administrador. Cada consulta tem 4 segundos de limite, o resultado não fica guardado e o botão está em Configurações › E-mail › "Verificar domínio". Limite: 10 pedidos por 10 minutos e organização.
+
 ### Preferências
 
 O utilizador escolhe em Configurações › Notificações › "Avisos por e-mail" (separador visível a todos os utilizadores, não só aos administradores). Na API ficam em `notification_preferences`: `email: false` desliga tudo, e `email_<evento>: false` desliga um tipo (ex.: `email_approval_requested`). `password_changed` ignora as preferências. As chaves aceites estão em `NOTIFICATION_PREFERENCE_KEYS` (`auth.module.ts`); chaves desconhecidas são descartadas.
@@ -151,6 +163,7 @@ Verificado com PostgreSQL real (papel sem BYPASSRLS): com o contexto do tenant B
 | GET | `/email/suppressions` | Endereços bloqueados da organização |
 | POST | `/email/suppressions` | `{ "email", "detail"? }` bloqueia um endereço à mão |
 | DELETE | `/email/suppressions/:id` | Retira um endereço da lista |
+| POST | `/email/domain-check` | `{ "domain"? }`: verifica SPF, DKIM e DMARC (10 pedidos / 10 min) |
 | POST | `/email/settings/test` | `{ "to": "..." }` envia logo um e-mail de teste e marca `verified_at` se correr bem (5 testes / 10 min) |
 | GET | `/email/logs?status=&eventType=&page=&limit=` | Histórico (sem `template_data`) |
 | POST | `/email/logs/:id/retry` | Repor na fila um e-mail `failed`/`skipped` |
@@ -208,6 +221,7 @@ Perder a `EMAIL_SECRETS_KEY` não afecta mais nada, mas cada tenant tem de volta
 ## 10. Testes
 
 - `src/__tests__/email-notifications.test.ts`: 28 testes unitários (encriptação/AAD, links de download, de assinatura e de aprovação, SSRF, escape nos templates, aviso genérico, política de tentativas, preferências). Incluído no CI.
+- `src/__tests__/email-domain-check.test.ts`: SPF, DMARC e DKIM com um resolver de DNS falso (inclui TXT em pedaços e domínio sem registos). Incluído no CI.
 - `src/__tests__/email-provider-events.test.ts`: mapeamento dos eventos do Resend e do SendGrid, protecção do webhook (503 sem segredo, 401 com segredo errado, eventos ignorados) e actualização real na base, com bloqueio do endereço e `delivered` atrasado recusado. Incluído no CI.
 - `src/__tests__/attention-emails.integration.test.ts`: com PostgreSQL real, destinatários de cada aviso (administradores, excepto o autor), preferências, aviso de password obrigatório e dedupe.
 - `src/__tests__/phase3-4.integration.test.ts`: os fluxos de partilha, pedido de acesso e recusa correm com os novos avisos na mesma transacção.

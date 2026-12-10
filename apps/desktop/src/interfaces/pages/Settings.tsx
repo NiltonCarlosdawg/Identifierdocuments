@@ -1036,6 +1036,13 @@ type EmailLog = {
   createdAt: string; sentAt: string | null;
 };
 
+type DomainCheck = {
+  domain: string;
+  spf: { ok: boolean; record: string | null };
+  dmarc: { ok: boolean; record: string | null; policy: string | null };
+  dkim: { ok: boolean; selectors: string[] };
+};
+
 type EmailSuppression = {
   id: string; email: string; reason: "bounced" | "complained" | "manual";
   detail: string | null; createdAt: string;
@@ -1065,6 +1072,7 @@ function EmailTab() {
   const [logs, setLogs] = useState<EmailLog[]>([]);
   const [suppressions, setSuppressions] = useState<EmailSuppression[]>([]);
   const [blockEmail, setBlockEmail] = useState("");
+  const [domainCheck, setDomainCheck] = useState<DomainCheck | null>(null);
   const [testTo, setTestTo] = useState(userEmail);
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
@@ -1224,7 +1232,25 @@ function EmailTab() {
             <Mail className="h-4 w-4" /> Enviar teste
           </button>
           <input className="docid-input w-56" value={testTo} onChange={e => setTestTo(e.target.value)} placeholder="destinatario@empresa.ao" />
+          <button data-testid="email-domain-check" disabled={!!busy} className="docid-button-secondary"
+            onClick={() => run("dominio", async () => {
+              const r = await api.post<{ data: DomainCheck }>("/email/domain-check", {});
+              setDomainCheck(r.data);
+            }, "")}>
+            Verificar domínio
+          </button>
         </div>
+        {domainCheck && (
+          <div data-testid="email-domain-result" className="rounded-lg border border-docid-border bg-docid-surface-low p-3 text-xs text-docid-text">
+            <p className="mb-1 font-medium">Domínio {domainCheck.domain}</p>
+            <p>SPF: {domainCheck.spf.ok ? "configurado" : "em falta"}</p>
+            <p>DMARC: {domainCheck.dmarc.ok ? `configurado${domainCheck.dmarc.policy ? ` (p=${domainCheck.dmarc.policy})` : ""}` : "em falta"}</p>
+            <p>DKIM: {domainCheck.dkim.ok ? `configurado (${domainCheck.dkim.selectors.join(", ")})` : "em falta"}</p>
+            {(!domainCheck.spf.ok || !domainCheck.dmarc.ok || !domainCheck.dkim.ok) && (
+              <p className="mt-1 text-docid-muted">Peça ao fornecedor de e-mail os registos DNS em falta. Sem eles, os e-mails podem cair em spam.</p>
+            )}
+          </div>
+        )}
       </div>
       </details>
 
