@@ -236,6 +236,63 @@ export const documentsModule = new (Elysia as any)({ prefix: "/documents" })
     detail: { summary: "Actualizar tags de perfil do documento", tags: ["Documentos"] },
   })
 
+  .get("/:param/comments", async ({ tenantId, auth, params, set }) => {
+    try {
+      return await withTenant(tenantId, async (tx) => {
+        const idRow = await resolveIdentifierPrimary(tx, tenantId, params.param);
+        const docId = idRow?.document?.id ?? (params.param.match(/^[0-9a-f-]{36}$/i) ? params.param : null);
+        if (!docId) { set.status = 404; return { error: { code: "NOT_FOUND", message: "Documento não encontrado." } }; }
+        const { listComments } = await import("../services/document-comment.service");
+        const comments = await listComments(tx, tenantId, docId);
+        return { data: comments };
+      });
+    } catch (err: any) {
+      set.status = 500; return { error: { code: "COMMENTS_ERROR", message: safeError(err) } };
+    }
+  }, {
+    params: t.Object({ param: t.String() }),
+    detail: { summary: "Listar comentários do documento", tags: ["Documentos"] },
+  })
+
+  .post("/:param/comments", async ({ tenantId, auth, params, body, set, clientIp }) => {
+    try {
+      return await withTenant(tenantId, async (tx) => {
+        const idRow = await resolveIdentifierPrimary(tx, tenantId, params.param);
+        const docId = idRow?.document?.id ?? (params.param.match(/^[0-9a-f-]{36}$/i) ? params.param : null);
+        if (!docId) { set.status = 404; return { error: { code: "NOT_FOUND", message: "Documento não encontrado." } }; }
+        const { addComment } = await import("../services/document-comment.service");
+        const comment = await addComment(tx, {
+          tenantId, documentId: docId,
+          authorUserId: auth!.userId,
+          authorEmail: auth!.email ?? null,
+          body: body.body,
+          source: "app",
+        });
+        // Notifica quem carregou o documento (se for outra pessoa) de novo comentário.
+        try {
+          const doc = await tx.query.documents.findFirst({ where: (await import("drizzle-orm")).eq(documents.id, docId) });
+          const uploaderId = doc?.uploadedBy ?? null;
+          if (uploaderId && uploaderId !== auth!.userId) {
+            const { onDocumentCommented } = await import("../services/email/tenant-email.service");
+            await onDocumentCommented(tx, { tenantId, documentId: docId, commenterId: auth!.userId, body: body.body });
+          }
+        } catch { /* não bloquear */ }
+        await tx.insert((await import("../db/schema")).auditLogs).values({
+          tenantId, userId: auth!.userId, action: "COMMENT",
+          resource: "documents", resourceId: docId,
+          metadata: JSON.stringify({ source: "app" }), ip: clientIp,
+        });
+        return { data: comment };
+      });
+    } catch (err: any) {
+      set.status = 400; return { error: { code: "COMMENT_ERROR", message: safeError(err) } };
+    }
+  }, {
+    params: t.Object({ param: t.String() }),
+    body: t.Object({ body: t.String({ minLength: 1, maxLength: 20000 }) }),
+    detail: { summary: "Adicionar comentário ao documento", tags: ["Documentos"] },
+  })
+
   .get("/:param", async ({ tenantId, auth, params, set }) => {
     try {
       return await withTenant(tenantId, async (tx) => {

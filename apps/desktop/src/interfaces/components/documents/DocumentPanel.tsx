@@ -20,7 +20,7 @@ import {
   X, ExternalLink, Share2, MoreHorizontal, Printer, History, Paperclip, Copy, Lock, Download, Check, Tag, Sparkles,
 } from "lucide-react";
 
-type Tab = "detalhes" | "versoes" | "anexos" | "assinaturas" | "partilhas" | "pedidos" | "actividade";
+type Tab = "detalhes" | "versoes" | "anexos" | "assinaturas" | "partilhas" | "pedidos" | "comentarios" | "actividade";
 
 interface Props {
   row: DocRow;
@@ -173,6 +173,7 @@ export default function DocumentPanel({ row, onClose, onChanged, onOpen }: Props
     ["assinaturas", "Assinaturas", null],
     ["partilhas", "Partilhas", null],
     ["pedidos", "Pedidos", null],
+    ["comentarios", "Comentários", null],
     ["actividade", "Atividade", null],
   ];
 
@@ -308,6 +309,7 @@ export default function DocumentPanel({ row, onClose, onChanged, onOpen }: Props
           </div>
         )}
         {tab === "pedidos" && identCode && <DocumentAccessRequestsPanel identifier={identCode} onChanged={onChanged} />}
+        {tab === "comentarios" && <CommentsList documentId={row.id} />}
         {tab === "actividade" && <ActivityList documentId={row.id} identifierId={row.identifier?.id} />}
       </div>
 
@@ -357,6 +359,56 @@ function ListSection({ items, empty, footer }: { items: Array<{ key: string; tit
         </ul>
       )}
       {footer}
+    </div>
+  );
+}
+
+interface CommentItem { id: string; authorName: string | null; authorEmail: string | null; body: string; source: string; createdAt: string }
+
+function CommentsList({ documentId }: { documentId: string }) {
+  const [items, setItems] = useState<CommentItem[] | null>(null);
+  const [error, setError] = useState("");
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const load = async () => {
+    try {
+      const res = await api.get<{ data: CommentItem[] }>(`/documents/${documentId}/comments`);
+      setItems(res.data || []);
+    } catch (err: any) {
+      setError("Não foi possível carregar os comentários.");
+    }
+  };
+  useEffect(() => { void load(); }, [documentId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const submit = async () => {
+    if (!text.trim()) return;
+    setBusy(true); setError("");
+    try {
+      await api.post(`/documents/${documentId}/comments`, { body: text.trim() });
+      setText("");
+      await load();
+    } catch (err: any) {
+      setError("Não foi possível enviar o comentário.");
+    } finally { setBusy(false); }
+  };
+  if (error) return <p className="text-sm text-docid-muted">{error}</p>;
+  if (!items) return <p className="text-sm text-docid-muted">A carregar...</p>;
+  return (
+    <div className="space-y-3" data-testid="document-comments">
+      {items.length === 0 && <p className="text-sm text-docid-muted">Sem comentários.</p>}
+      <ul className="space-y-2">
+        {items.map(c => (
+          <li key={c.id} className="rounded-lg border border-docid-border px-3 py-2">
+            <p className="text-xs font-medium text-docid-text">{c.authorName || c.authorEmail || "Utilizador"}{c.source === "email" ? " (por e-mail)" : ""}</p>
+            <p className="mt-1 text-sm text-docid-text">{c.body}</p>
+            <p className="mt-1 text-[10px] text-docid-muted">{new Date(c.createdAt).toLocaleString("pt-AO")}</p>
+          </li>
+        ))}
+      </ul>
+      <div className="flex gap-2">
+        <textarea value={text} onChange={e => setText(e.target.value)} rows={2} maxLength={4000}
+          className="docid-input flex-1 text-xs" placeholder="Escrever um comentário..." />
+        <button onClick={submit} disabled={busy || !text.trim()} className="docid-button-primary text-xs">Enviar</button>
+      </div>
     </div>
   );
 }

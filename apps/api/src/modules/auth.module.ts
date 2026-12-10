@@ -23,6 +23,7 @@ export const NOTIFICATION_PREFERENCE_KEYS = [
   "email_device_registered", "email_identifier_cancelled", "email_document_expiring",
   "email_signature_requested", "email_signature_completed", "email_signature_declined", "email_daily_digest",
   "email_delivery_alert",
+  "email_document_commented",
   "email_mfa",
   // WhatsApp (0043): services/whatsapp.service.ts → wantsWhatsApp
   "whatsapp", "whatsapp_document_expiring", "whatsapp_approval_requested", "whatsapp_license_alert",

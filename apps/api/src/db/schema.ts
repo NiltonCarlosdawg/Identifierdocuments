@@ -547,6 +547,38 @@ export const emailCaptureMessages = pgTable("email_capture_messages", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({ indexes: [index("email_capture_messages_tenant_idx").on(t.tenantId, t.createdAt)] }) );
 
+/** Comentários em documentos (0071): criados na app ou por resposta a e-mail de partilha. */
+export const documentComments = pgTable("document_comments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => organizations.id),
+  documentId: uuid("document_id").notNull().references(() => documents.id, { onDelete: "cascade" }),
+  authorUserId: uuid("author_user_id").references(() => users.id),
+  authorEmail: text("author_email"),
+  body: text("body").notNull(),
+  source: text("source", { enum: ["app", "email"] }).notNull().default("app"),
+  emailMessageId: text("email_message_id"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({ indexes: [
+  index("document_comments_document_idx").on(t.documentId, t.createdAt),
+  index("document_comments_tenant_idx").on(t.tenantId, t.createdAt),
+] }) );
+
+/** Registo de respostas por e-mail processadas (0071). */
+export const emailReplyMessages = pgTable("email_reply_messages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => organizations.id),
+  messageId: text("message_id").notNull(),
+  fromAddress: text("from_address").notNull(),
+  subject: text("subject"),
+  documentId: uuid("document_id").references(() => documents.id),
+  status: text("status", { enum: ["processed", "ignored", "error"] }).notNull().default("processed"),
+  error: text("error"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({ indexes: [
+  uniqueIndex("email_reply_messages_uidx").on(t.tenantId, t.messageId),
+  index("email_reply_messages_tenant_idx").on(t.tenantId, t.createdAt),
+] }) );
+
 /** Chaves da API de integração (0050). Só o hash é guardado; a chave mostra-se uma vez. */
 export const apiKeys = pgTable("api_keys", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -874,6 +906,7 @@ export const EMAIL_EVENT_TYPES = [
   "delivery_alert", // 0068: taxa de falhas de entrega alta (aos administradores)
   "daily_digest", // 0064: resumo diário do que cada pessoa tem por fazer
   "report_ready", // 0069: relatório mensal/semanal em PDF aos administradores
+  "document_commented", // 0071: novo comentário num documento (por app ou por e-mail)
 ] as const;
 export type EmailEventType = (typeof EMAIL_EVENT_TYPES)[number];
 // delivered/bounced/complained (0062): estado real de entrega, vindo do webhook do fornecedor.

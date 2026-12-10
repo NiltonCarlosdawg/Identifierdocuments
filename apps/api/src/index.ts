@@ -17,6 +17,7 @@ import { documentsModule } from "./modules/documents.module";
 import { signaturesModule } from "./modules/signatures.module";
 import { retentionModule } from "./modules/retention.module";
 import { emailCaptureModule, emailCaptureWebhookModule } from "./modules/email-capture.module";
+import { emailReplyWebhookModule } from "./modules/email-reply.module";
 import { workflowsModule } from "./modules/workflows.module";
 import { webhooksModule } from "./modules/webhooks.module";
 import { reportsModule } from "./modules/reports.module";
@@ -144,6 +145,7 @@ app
   .use(emailLinksModule) // público (link assinado): antes dos módulos autenticados
   .use(publicModule) // chaves dos QR de autenticidade, sem autenticação
   .use(emailCaptureWebhookModule) // o fornecedor de e-mail entrega em JSON, com segredo próprio
+  .use(emailReplyWebhookModule) // respostas por e-mail criam comentários
   .use(emailProviderEventsModule) // avisos de entrega (delivered/bounced) do Resend e do SendGrid
   .use(authModule)
   .use(tenantsModule)

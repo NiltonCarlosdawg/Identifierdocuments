@@ -382,7 +382,7 @@ export async function onDocumentShared(tx: DB, e: {
       recipientEmail: r.email,
       recipientUserId: r.id,
       documentId: e.documentId,
-      subject: `${senderName} enviou-lhe um documento`,
+      subject: `${senderName} enviou-lhe um documento [${info.identifier}]`,
       templateData: data as unknown as Record<string, unknown>,
       dedupeKey: `shared:${e.shareId}:${r.id}`,
     });
@@ -1137,6 +1137,43 @@ export async function onReportReady(tx: DB, e: {
       month: e.month,
       action: "Abra o anexo para consultar os números da organização.",
       at: now.toISOString(),
+    },
+  });
+}
+
+/**
+ * Novo comentário num documento (0071): avisa quem carregou o documento.
+ * O comentário pode vir da aplicação ou de uma resposta por e-mail.
+ */
+export async function onDocumentCommented(tx: DB, e: {
+  tenantId: string;
+  documentId: string;
+  commenterId: string | null;
+  body: string;
+  viaEmail?: boolean;
+}): Promise<number> {
+  if (!emailNotificationsEnabled()) return 0;
+  const info = await loadDocumentInfo(tx, e.tenantId, e.documentId);
+  if (!info) return 0;
+  const commenterName = e.commenterId ? await userName(tx, e.commenterId) : (e.viaEmail ? "Um destinatário por e-mail" : "Um utilizador");
+  if (info.doc.uploadedBy && info.doc.uploadedBy === e.commenterId) return 0;
+  return enqueueAttention(tx, {
+    tenantId: e.tenantId,
+    event: "document_commented",
+    recipientIds: info.doc.uploadedBy ? [info.doc.uploadedBy] : [],
+    documentId: e.documentId,
+    dedupe: `comment:${e.documentId}:${Date.now()}`,
+    build: {
+      subject: `Novo comentário em ${info.identifier}`,
+      title: "Novo comentário num documento",
+      badge: "Comentário",
+      tone: "info",
+      intro: [`${commenterName} comentou o documento ${info.identifier}.`],
+      rows: [["Documento", info.title], ["Comentário", e.body.slice(0, 400)]],
+      action: "Abra o documento na aplicação DocID para responder.",
+      withLink: true,
+      linkLabel: "Ver documento",
+      at: new Date().toISOString(),
     },
   });
 }
