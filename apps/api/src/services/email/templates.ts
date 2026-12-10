@@ -85,6 +85,8 @@ export interface AttentionData {
   linkLabel?: string | null;
   /** Texto pequeno debaixo do botão (defeito: aviso do link pessoal). */
   linkNote?: string | null;
+  /** Mês do relatório (AAAA-MM), usado pelo worker para gerar o PDF. */
+  month?: string | null;
 }
 
 export interface RenderedEmail {

@@ -231,3 +231,45 @@ export async function sendResetPasswordEmail(to: string, token: string): Promise
       `<p>Se não foi você que pediu, ignore este email.</p>`,
   });
 }
+
+export async function sendLoginCodeEmail(to: string, code: string): Promise<void> {
+  const t = getTransporter();
+  if (!t) {
+    logger.warn({ to }, "SMTP não configurado — código de entrada não enviado por email.");
+    if (!IS_PROD) logger.info(`Código de entrada para ${to}: ${code}`);
+    return;
+  }
+  await t.sendMail({
+    from: SMTP_FROM,
+    to,
+    subject: "DocID — Código para entrar",
+    text: `O seu código para entrar no DocID é:\n\n${code}\n\n` +
+      `Este código expira em 10 minutos e só pode ser usado uma vez.\n\n` +
+      `Se não foi você que pediu, ignore este email.`,
+    html: `<p>O seu código para entrar no DocID é:</p>` +
+      `<p style="font-size:20px;font-weight:bold;letter-spacing:2px">${code}</p>` +
+      `<p>Este código expira em <strong>10 minutos</strong> e só pode ser usado uma vez.</p>` +
+      `<p>Se não foi você que pediu, ignore este email.</p>`,
+  });
+}
+
+export async function sendEmailMfaCode(to: string, code: string): Promise<void> {
+  const t = getTransporter();
+  if (!t) {
+    logger.warn({ to }, "SMTP não configurado — código de verificação não enviado por email.");
+    if (!IS_PROD) logger.info(`Código de verificação para ${to}: ${code}`);
+    return;
+  }
+  await t.sendMail({
+    from: SMTP_FROM,
+    to,
+    subject: "DocID — Código de verificação",
+    text: `O seu código de verificação do DocID é:\n\n${code}\n\n` +
+      `Este código expira em 10 minutos e só pode ser usado uma vez.\n\n` +
+      `Se não foi você que pediu, ignore este email.`,
+    html: `<p>O seu código de verificação do DocID é:</p>` +
+      `<p style="font-size:20px;font-weight:bold;letter-spacing:2px">${code}</p>` +
+      `<p>Este código expira em <strong>10 minutos</strong> e só pode ser usado uma vez.</p>` +
+      `<p>Se não foi você que pediu, ignore este email.</p>`,
+  });
+}

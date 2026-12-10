@@ -1,6 +1,6 @@
 import Elysia from "elysia";
 import { Type as t } from "@sinclair/typebox";
-import { login, getMe, changePassword, refreshToken, forgotPassword, resetPassword, completeMfaLogin } from "../services/auth.service";
+import { login, getMe, changePassword, refreshToken, forgotPassword, resetPassword, completeMfaLogin, requestLoginCode, verifyLoginCode, requestEmailMfa, enableEmailMfa, disableEmailMfa } from "../services/auth.service";
 import { disableMfa, enableMfa, MfaError, mfaStatus, startMfaSetup } from "../services/mfa.service";
 import { createHash } from "node:crypto";
 import { WEB_CLIENT_ID_PATTERN } from "../services/web-device.service";
@@ -23,6 +23,7 @@ export const NOTIFICATION_PREFERENCE_KEYS = [
   "email_device_registered", "email_identifier_cancelled", "email_document_expiring",
   "email_signature_requested", "email_signature_completed", "email_signature_declined", "email_daily_digest",
   "email_delivery_alert",
+  "email_mfa",
   // WhatsApp (0043): services/whatsapp.service.ts → wantsWhatsApp
   "whatsapp", "whatsapp_document_expiring", "whatsapp_approval_requested", "whatsapp_license_alert",
 ] as const;
@@ -81,6 +82,51 @@ export const authModule = new (Elysia as any)({ prefix: "/auth" })
   }, {
     body: t.Object({ mfaToken: t.String({ maxLength: 2000 }), code: t.String({ minLength: 6, maxLength: 20 }) }),
     detail: { summary: "Login: código da verificação em dois passos", tags: ["Autenticação"] },
+  })
+
+  // Código por e-mail para entrar (passwordless): pede o código.
+  .post("/login/email-code", async (ctx: any) => {
+    const { body, request, set } = ctx;
+    const ip = getClientIp(request);
+    const email = String(body.email).trim().toLowerCase();
+    const rateOk = await checkRateLimit(`login-email-code:${ip}:${email}`, 5, 15 * 60_000);
+    if (!rateOk) { set.status = 429; return { error: { code: "RATE_LIMITED", message: "Muitas tentativas. Tente novamente mais tarde." } }; }
+    try {
+      const result = await requestLoginCode(body.email, body.organizationSlug);
+      return { data: result };
+    } catch (err: any) {
+      set.status = 400;
+      return { error: { code: "INVALID_REQUEST", message: err.message } };
+    }
+  }, {
+    body: t.Object({ email: t.String({ format: "email" }), organizationSlug: t.Optional(t.String()) }),
+    detail: { summary: "Pedir código de entrada por e-mail", tags: ["Autenticação"] },
+  })
+
+  // Código por e-mail para entrar: verifica o código e devolve a sessão.
+  .post("/login/email-code/verify", async (ctx: any) => {
+    const { body, request, set } = ctx;
+    const ip = getClientIp(request);
+    const tokenKey = createHash("sha256").update(String(body.code)).digest("hex").slice(0, 32);
+    if (!(await checkRateLimit(`login-email-code-verify:${tokenKey}`, 5, 5 * 60_000)) || !(await checkRateLimit(`login-email-code-verify-ip:${ip}`, 20, 60_000))) {
+      set.status = 429; return { error: { code: "RATE_LIMITED", message: "Demasiadas tentativas." } };
+    }
+    try {
+      const device = body.device && WEB_CLIENT_ID_PATTERN.test(body.device.clientId) ? body.device : undefined;
+      const result = await verifyLoginCode(body.email, body.code, body.organizationSlug, device, ip);
+      return { data: result };
+    } catch (err: any) {
+      set.status = 400;
+      return { error: { code: "INVALID_CODE", message: err.message } };
+    }
+  }, {
+    body: t.Object({
+      email: t.String({ format: "email" }),
+      code: t.String({ minLength: 6, maxLength: 10 }),
+      organizationSlug: t.Optional(t.String()),
+      device: t.Optional(t.Object({ clientId: t.String({ maxLength: 64 }), name: t.String({ maxLength: 80 }) })),
+    }),
+    detail: { summary: "Verificar código de entrada por e-mail", tags: ["Autenticação"] },
   })
 
   .post("/refresh", async (ctx: any) => {
@@ -160,6 +206,31 @@ export const authModule = new (Elysia as any)({ prefix: "/auth" })
     try { await withTenant(auth.tenantId, (tx) => disableMfa(tx, auth.userId, auth.tenantId, body.password, body.code, getClientIp(request))); return { data: { enabled: false } }; }
     catch (err: any) { set.status = err instanceof MfaError ? err.status : 400; return { error: { code: err.code ?? "MFA_ERROR", message: err.message } }; }
   }, { body: t.Object({ password: t.String({ minLength: 1 }), code: t.String({ minLength: 6, maxLength: 20 }) }), detail: { summary: "Desligar a verificação em dois passos", tags: ["Autenticação"] } })
+
+  // MFA por e-mail: pede o código de verificação.
+  .post("/mfa/email/enable", async ({ auth, set }: any) => {
+    try {
+      await requestEmailMfa(auth.userId, auth.tenantId);
+      return { data: { sent: true } };
+    } catch (err: any) { set.status = 400; return { error: { code: "MFA_ERROR", message: err.message } }; }
+  }, { detail: { summary: "Pedir código para ligar a verificação por e-mail", tags: ["Autenticação"] } })
+
+  .post("/mfa/email/verify", async ({ auth, body, set }: any) => {
+    try {
+      await enableEmailMfa(auth.userId, auth.tenantId, body.code);
+      return { data: { enabled: true } };
+    } catch (err: any) { set.status = err instanceof MfaError ? err.status : 400; return { error: { code: err.code ?? "MFA_ERROR", message: err.message } }; }
+  }, { body: t.Object({ code: t.String({ minLength: 6, maxLength: 10 }) }), detail: { summary: "Ligar a verificação em dois passos por e-mail", tags: ["Autenticação"] } })
+
+  .post("/mfa/email/disable", async ({ auth, body, set }: any) => {
+    if (!(await checkRateLimit(`mfa-email-disable:${auth.userId}`, 5, 15 * 60_000))) {
+      set.status = 429; return { error: { code: "RATE_LIMITED", message: "Demasiadas tentativas." } };
+    }
+    try {
+      await disableEmailMfa(auth.userId, auth.tenantId, body.password);
+      return { data: { enabled: false } };
+    } catch (err: any) { set.status = 400; return { error: { code: "MFA_ERROR", message: err.message } }; }
+  }, { body: t.Object({ password: t.String({ minLength: 1 }) }), detail: { summary: "Desligar a verificação por e-mail", tags: ["Autenticação"] } })
 
   .post("/logout-all", async (ctx: any) => {
     const auth = ctx.auth!;

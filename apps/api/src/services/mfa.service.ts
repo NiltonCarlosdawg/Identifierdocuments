@@ -95,5 +95,5 @@ async function clearMfa(tx: DB, userId: string) {
 export async function mfaStatus(tx: DB, userId: string) {
   const u = await loadUser(tx, userId);
   const left = u.totpRecoveryHashes ? (JSON.parse(u.totpRecoveryHashes) as string[]).length : 0;
-  return { enabled: u.totpEnabled, enabledAt: u.totpEnabledAt, recoveryCodesLeft: u.totpEnabled ? left : 0, available: isSecretBoxConfigured() };
+  return { enabled: u.totpEnabled, enabledAt: u.totpEnabledAt, recoveryCodesLeft: u.totpEnabled ? left : 0, available: isSecretBoxConfigured(), emailEnabled: u.emailMfaEnabled };
 }

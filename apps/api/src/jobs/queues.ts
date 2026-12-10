@@ -1,6 +1,6 @@
 import { Queue } from "bullmq";
 import { getBullConnection } from "./connection";
-import { sendInviteEmail, sendResetPasswordEmail } from "../services/mailer.service";
+import { sendInviteEmail, sendResetPasswordEmail, sendLoginCodeEmail, sendEmailMfaCode } from "../services/mailer.service";
 import { logger } from "../lib/logger";
 
 /** Só thumbnails na fila — passwords/tokens de email nunca vão para o Redis. */
@@ -40,6 +40,16 @@ export async function enqueueInviteEmail(
 /** Envio directo (sem fila): o token de reset não deve persistir no Redis. */
 export async function enqueueResetPasswordEmail(to: string, token: string): Promise<void> {
   await sendResetPasswordEmail(to, token);
+}
+
+/** Envio directo (sem fila): o código de entrada não deve persistir no Redis. */
+export async function enqueueLoginCodeEmail(to: string, code: string): Promise<void> {
+  await sendLoginCodeEmail(to, code);
+}
+
+/** Envio directo (sem fila): o código de verificação MFA não deve persistir no Redis. */
+export async function enqueueEmailMfaCode(to: string, code: string): Promise<void> {
+  await sendEmailMfaCode(to, code);
 }
 
 /**

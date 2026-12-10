@@ -1082,6 +1082,7 @@ export async function onDeliveryAlert(tx: DB, e: {
   day: string;
   now: Date;
 }): Promise<number> {
+  if (!emailNotificationsEnabled()) return 0;
   const pct = Math.round(e.rate * 100);
   return enqueueAttention(tx, {
     tenantId: e.tenantId,
@@ -1133,6 +1134,7 @@ export async function onReportReady(tx: DB, e: {
       tone: "info",
       intro: [`O relatório ${label} da organização está em anexo a este e-mail (PDF).`],
       rows: [["Período", e.month]],
+      month: e.month,
       action: "Abra o anexo para consultar os números da organização.",
       at: now.toISOString(),
     },

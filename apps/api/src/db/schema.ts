@@ -135,6 +135,7 @@ export const users = pgTable("users", {
   totpEnabledAt: timestamp("totp_enabled_at"),
   totpLastStep: bigint("totp_last_step", { mode: "number" }),
   totpRecoveryHashes: text("totp_recovery_hashes"),
+  emailMfaEnabled: boolean("email_mfa_enabled").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => ({ indexes: [
   uniqueIndex("users_tenant_email_idx").on(t.tenantId, t.email),
@@ -146,9 +147,11 @@ export const passwordResetTokens = pgTable("password_reset_tokens", {
   tokenHash: text("token_hash").notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   usedAt: timestamp("used_at", { withTimezone: true }),
+  purpose: text("purpose", { enum: ["reset", "login", "mfa"] }).notNull().default("reset"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => ({ indexes: [
   uniqueIndex("password_reset_token_hash_idx").on(t.tokenHash),
+  uniqueIndex("password_reset_tokens_user_purpose_active_idx").on(t.userId, t.purpose).where(sql`used_at IS NULL`),
 ] }) );
 
 export const roles = pgTable("roles", {

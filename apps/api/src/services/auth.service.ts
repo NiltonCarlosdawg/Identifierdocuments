@@ -5,10 +5,10 @@ import { onPasswordChanged } from "./email/tenant-email.service";
 import { users, organizations, userRoles, roles, passwordResetTokens, devices } from "../db/schema";
 import { eq, and, gt, isNull, sql } from "drizzle-orm";
 import { signToken, verifyRefreshableToken, getFreshRoles, sessionExpired, invalidateUserSession, signMfaToken, verifyMfaToken } from "../middleware/auth";
-import { verifyMfaCode } from "./mfa.service";
+import { verifyMfaCode, MfaError } from "./mfa.service";
 import type { AuthPayload } from "../middleware/auth";
 import { upsertWebDevice, type WebDeviceInfo } from "./web-device.service";
-import { enqueueResetPasswordEmail } from "../jobs/queues";
+import { enqueueResetPasswordEmail, enqueueLoginCodeEmail, enqueueEmailMfaCode } from "../jobs/queues";
 import { randomBytes, createHash } from "node:crypto";
 
 const RESET_TOKEN_TTL_MS = 15 * 60 * 1000;
@@ -65,7 +65,10 @@ export async function login(email: string, password: string, organizationSlug?: 
   }
 
   // Verificação em dois passos: a palavra-passe estava certa, falta o código (/auth/login/mfa).
-  if (user.totpEnabled) {
+  if (user.totpEnabled || user.emailMfaEnabled) {
+    if (user.emailMfaEnabled) {
+      try { await requestEmailMfa(user.id, user.tenantId); } catch { /* não bloqueia o login */ }
+    }
     return { mfaRequired: true as const, mfaToken: await signMfaToken({ userId: user.id, tenantId: user.tenantId, device: webDevice }) };
   }
   return issueSession(user, webDevice, ip);
@@ -75,7 +78,6 @@ export async function login(email: string, password: string, organizationSlug?: 
 export async function completeMfaLogin(mfaToken: string, code: string, ip?: string | null) {
   let pending;
   try { pending = await verifyMfaToken(mfaToken); } catch { throw new Error("O pedido expirou. Entre de novo com a palavra-passe."); }
-  const used = await withTenant(pending.tenantId, (tx) => verifyMfaCode(tx, pending.userId, code));
   const user = await withTenant(pending.tenantId, (tx) =>
     tx.query.users.findFirst({
       where: eq(users.id, pending.userId),
@@ -83,6 +85,26 @@ export async function completeMfaLogin(mfaToken: string, code: string, ip?: stri
     }),
   );
   if (!user || !user.isActive) throw new Error("Credenciais inválidas.");
+
+  let used: string;
+  if (user.totpEnabled) {
+    try {
+      used = await withTenant(pending.tenantId, (tx) => verifyMfaCode(tx, pending.userId, code));
+    } catch (err) {
+      if (user.emailMfaEnabled) {
+        await withTenant(pending.tenantId, (tx) => verifyEmailMfa(tx, pending.userId, pending.tenantId, code));
+        used = "email";
+      } else {
+        throw err;
+      }
+    }
+  } else if (user.emailMfaEnabled) {
+    await withTenant(pending.tenantId, (tx) => verifyEmailMfa(tx, pending.userId, pending.tenantId, code));
+    used = "email";
+  } else {
+    throw new Error("Verificação em dois passos não está ligada.");
+  }
+
   const session = await issueSession(user, pending.device, ip);
   return { ...session, usedRecoveryCode: used === "recovery" };
 }
@@ -298,4 +320,127 @@ export async function resetPassword(token: string, newPassword: string) {
   invalidateUserSession(rec.user_id);
 
   return { message: "Password reposta com sucesso." };
+}
+
+const LOGIN_CODE_TTL_MS = 10 * 60 * 1000;
+const MFA_CODE_TTL_MS = 10 * 60 * 1000;
+
+function generateLoginCode(): string {
+  // 6 dígitos, sem revelar informação sobre a conta.
+  const n = Math.floor(Math.random() * 1000000);
+  return String(n).padStart(6, "0");
+}
+
+function normalizeEmailInput(email: string): string {
+  return String(email).trim().toLowerCase();
+}
+
+export async function requestLoginCode(email: string, organizationSlug?: string): Promise<{ message: string }> {
+  const e = normalizeEmailInput(email);
+  const msg = "Se o email existir, irá receber um código de entrada.";
+
+  let user: { id: string; tenant_id: string; email: string; is_active: boolean } | undefined;
+
+  if (organizationSlug) {
+    const orgRows = (await db.execute(sql`SELECT * FROM auth_find_org_by_slug(${organizationSlug})`)) as unknown as Array<{ id: string }>;
+    const org = orgRows[0];
+    if (!org) return { message: msg };
+    const emailRows = (await db.execute(sql`SELECT * FROM auth_find_user_by_email(${e})`)) as unknown as Array<{ id: string; tenant_id: string; email: string; is_active: boolean }>;
+    user = emailRows.find((u) => u.tenant_id === org.id);
+  } else {
+    const emailRows = (await db.execute(sql`SELECT * FROM auth_find_user_by_email(${e})`)) as unknown as Array<{ id: string; tenant_id: string; email: string; is_active: boolean }>;
+    if (emailRows.length > 1) return { message: msg };
+    user = emailRows[0];
+  }
+
+  if (!user || !user.is_active) return { message: msg };
+
+  const code = generateLoginCode();
+  await withTenant(user.tenant_id, async (tx) => {
+    await tx.delete(passwordResetTokens)
+      .where(and(eq(passwordResetTokens.userId, user!.id), eq(passwordResetTokens.purpose, "login"), isNull(passwordResetTokens.usedAt)));
+    await tx.insert(passwordResetTokens).values({
+      userId: user!.id,
+      tokenHash: hashToken(code),
+      expiresAt: new Date(Date.now() + LOGIN_CODE_TTL_MS),
+      purpose: "login",
+    });
+  });
+
+  await enqueueLoginCodeEmail(user.email, code);
+  return { message: msg };
+}
+
+export async function verifyLoginCode(email: string, code: string, organizationSlug?: string, webDevice?: any, ip?: string | null) {
+  const e = normalizeEmailInput(email);
+  const tokenHash = hashToken(String(code).trim());
+  const rows = (await db.execute(sql`SELECT * FROM auth_find_reset_token_by_hash(${tokenHash})`)) as unknown as Array<{ id: string; user_id: string; tenant_id: string; purpose: string }>;
+  const rec = rows[0];
+  if (!rec || rec.purpose !== "login") throw new Error("Código inválido ou expirado.");
+
+  // Garante que o código corresponde ao email indicado.
+  const userRow = await withTenant(rec.tenant_id, (tx) => tx.query.users.findFirst({ where: eq(users.id, rec.user_id) }));
+  if (!userRow || userRow.email.toLowerCase() !== e) throw new Error("Código inválido ou expirado.");
+  if (organizationSlug) {
+    const orgRows = (await db.execute(sql`SELECT * FROM auth_find_org_by_slug(${organizationSlug})`)) as unknown as Array<{ id: string }>;
+    const org = orgRows[0];
+    if (!org || org.id !== rec.tenant_id) throw new Error("Código inválido ou expirado.");
+  }
+
+  const fullUser = await withTenant(rec.tenant_id, (tx) => tx.query.users.findFirst({
+    where: eq(users.id, rec.user_id),
+    with: { organization: true, sector: true, userRoles: { with: { role: true } } },
+  }));
+  if (!fullUser || !fullUser.isActive) throw new Error("Credenciais inválidas.");
+
+  await withTenant(rec.tenant_id, async (tx) => {
+    await tx.update(passwordResetTokens).set({ usedAt: new Date() }).where(eq(passwordResetTokens.id, rec.id));
+    await tx.delete(passwordResetTokens).where(and(eq(passwordResetTokens.userId, rec.user_id), eq(passwordResetTokens.purpose, "login"), isNull(passwordResetTokens.usedAt)));
+  });
+
+  return issueSession(fullUser as any, webDevice, ip);
+}
+
+export async function requestEmailMfa(userId: string, tenantId: string): Promise<void> {
+  const user = await withTenant(tenantId, (tx) => tx.query.users.findFirst({ where: eq(users.id, userId) }));
+  if (!user) throw new Error("Utilizador não encontrado.");
+  const code = generateLoginCode();
+  await withTenant(tenantId, async (tx) => {
+    await tx.delete(passwordResetTokens)
+      .where(and(eq(passwordResetTokens.userId, userId), eq(passwordResetTokens.purpose, "mfa"), isNull(passwordResetTokens.usedAt)));
+    await tx.insert(passwordResetTokens).values({
+      userId,
+      tokenHash: hashToken(code),
+      expiresAt: new Date(Date.now() + MFA_CODE_TTL_MS),
+      purpose: "mfa",
+    });
+  });
+  await enqueueEmailMfaCode(user.email, code);
+}
+
+export async function verifyEmailMfa(tx: any, userId: string, tenantId: string, code: string): Promise<"email"> {
+  const tokenHash = hashToken(String(code).trim());
+  const rows = (await db.execute(sql`SELECT * FROM auth_find_reset_token_by_hash(${tokenHash})`)) as unknown as Array<{ id: string; user_id: string; tenant_id: string; purpose: string }>;
+  const rec = rows[0];
+  if (!rec || rec.user_id !== userId || rec.tenant_id !== tenantId || rec.purpose !== "mfa") {
+    throw new MfaError("INVALID_CODE", "Código errado ou expirado.", 422);
+  }
+  await tx.update(passwordResetTokens).set({ usedAt: new Date() }).where(eq(passwordResetTokens.id, rec.id));
+  await tx.delete(passwordResetTokens).where(and(eq(passwordResetTokens.userId, userId), eq(passwordResetTokens.purpose, "mfa"), isNull(passwordResetTokens.usedAt)));
+  return "email";
+}
+
+export async function enableEmailMfa(userId: string, tenantId: string, code: string): Promise<void> {
+  await withTenant(tenantId, async (tx) => {
+    await verifyEmailMfa(tx, userId, tenantId, code);
+    await tx.update(users).set({ emailMfaEnabled: true }).where(eq(users.id, userId));
+  });
+}
+
+export async function disableEmailMfa(userId: string, tenantId: string, password: string): Promise<void> {
+  const user = await withTenant(tenantId, (tx) => tx.query.users.findFirst({ where: eq(users.id, userId) }));
+  if (!user) throw new Error("Utilizador não encontrado.");
+  const valid = await verifyPassword(password, user.passwordHash);
+  if (!valid) throw new Error("Password actual incorrecta.");
+  await withTenant(tenantId, (tx) => tx.update(users).set({ emailMfaEnabled: false }).where(eq(users.id, userId)));
 }
