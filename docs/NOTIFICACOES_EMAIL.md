@@ -132,6 +132,16 @@ Cada plano tem `monthly_emails`: o número de e-mails que uma organização pode
 - Os avisos obrigatórios (`password_changed` e `license_alert`) não contam para a quota e saem sempre.
 - A quota repõe-se no primeiro dia do mês (UTC), como a dos identificadores.
 
+### Alerta de taxa de falhas de entrega (desde 10/12/2026, migração `0068_delivery_alert_email.sql`)
+
+Na verificação diária, o DocID mede os e-mails das últimas 24 horas de cada organização. Contam os que já têm resultado: `sent`, `delivered`, `bounced`, `complained` e `failed`. Quando há **5 falhas ou mais** e a taxa é **20% ou mais**, todos os administradores recebem um aviso (jobs/delivery-alerts.ts).
+
+- "Falha" aqui é `failed`, `bounced` (devolvido) ou `complained` (marcado como spam).
+- Volume pequeno não gera aviso: 4 falhas, mesmo a 100%, não chegam para o limiar.
+- A dedupe `delivery-alert:<dia UTC>` garante um só aviso por organização e por dia.
+- O e-mail diz quantos falharam, o total e a taxa, e pede para ver Configurações › E-mail.
+- Preferência: `email_delivery_alert` (só aparece a administradores).
+
 ## 3. Modelo de dados (migração `0025_email_notifications.sql`)
 
 **`tenant_email_settings`** (1 linha por tenant, PK = `tenant_id`): `provider` (`smtp` | `resend` | `sendgrid`), `from_email`, `from_name`, `reply_to`, `smtp_host`, `smtp_port`, `smtp_security` (`ssl` | `starttls` | `none`), `smtp_user`, `secret_encrypted`, `enabled`, `verified_at`, `last_test_at`, `last_test_error`, `updated_by`, datas.

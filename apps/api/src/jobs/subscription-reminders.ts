@@ -9,6 +9,7 @@ import { logger } from "../lib/logger";
 import { sendProviderExpiryAlertEmail } from "../services/mailer.service";
 import { getTenantContactEmail } from "../services/subscription.service";
 import { runLicenseAlerts } from "./license-alerts";
+import { runDeliveryAlerts } from "./delivery-alerts";
 import { runExpiryAlerts } from "./document-expiry";
 import { expireSignatureRequests } from "../services/signature.service";
 import { runRetentionReviews } from "../services/retention.service";
@@ -38,7 +39,7 @@ export async function findLicensesEndedSince(now: Date): Promise<Array<{ tenantI
  * põe na fila os avisos de licença aos administradores de cada organização
  * (a terminar, tolerância, só consulta — jobs/license-alerts.ts).
  */
-export async function runRenewalSweep(now: Date): Promise<{ providerAlerts: number; licenseAlerts: number; expiryAlerts: number; approvalReminders: number; expiryDigests: number; dailyDigests: number; signatureExpiries: number; retentionReviews: number; webhookDeliveries: number }> {
+export async function runRenewalSweep(now: Date): Promise<{ providerAlerts: number; licenseAlerts: number; deliveryAlerts: number; expiryAlerts: number; approvalReminders: number; expiryDigests: number; dailyDigests: number; signatureExpiries: number; retentionReviews: number; webhookDeliveries: number }> {
   let providerAlerts = 0;
   for (const org of await findLicensesEndedSince(now)) {
     try {
@@ -54,6 +55,14 @@ export async function runRenewalSweep(now: Date): Promise<{ providerAlerts: numb
     licenseAlerts = await runLicenseAlerts(now);
   } catch (err) {
     logger.warn({ err }, "[SWEEP] Falha nos avisos de licença.");
+  }
+
+  // Taxa de falhas de entrega alta (jobs/delivery-alerts.ts, migração 0068).
+  let deliveryAlerts = 0;
+  try {
+    deliveryAlerts = await runDeliveryAlerts(now);
+  } catch (err) {
+    logger.warn({ err }, "[SWEEP] Falha nos alertas de taxa de falhas de entrega.");
   }
 
   // Documentos a expirar (campos do documento, migração 0041).
@@ -112,5 +121,5 @@ export async function runRenewalSweep(now: Date): Promise<{ providerAlerts: numb
     logger.warn({ err }, "[SWEEP] Falha no envio de webhooks.");
   }
 
-  return { providerAlerts, licenseAlerts, expiryAlerts, approvalReminders, expiryDigests, dailyDigests, signatureExpiries, retentionReviews, webhookDeliveries };
+  return { providerAlerts, licenseAlerts, deliveryAlerts, expiryAlerts, approvalReminders, expiryDigests, dailyDigests, signatureExpiries, retentionReviews, webhookDeliveries };
 }

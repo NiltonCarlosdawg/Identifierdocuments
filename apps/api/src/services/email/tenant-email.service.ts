@@ -1070,6 +1070,45 @@ export async function onLicenseAlert(tx: DB, e: {
 }
 
 /**
+ * Taxa de falhas de entrega alta (0068). Destinatários: todos os administradores.
+ * Ver jobs/delivery-alerts.ts, que mede a janela e garante um aviso por dia.
+ */
+export async function onDeliveryAlert(tx: DB, e: {
+  tenantId: string;
+  windowHours: number;
+  total: number;
+  failed: number;
+  rate: number;
+  day: string;
+  now: Date;
+}): Promise<number> {
+  const pct = Math.round(e.rate * 100);
+  return enqueueAttention(tx, {
+    tenantId: e.tenantId,
+    event: "delivery_alert",
+    recipientIds: await adminIds(tx, e.tenantId),
+    dedupe: `delivery-alert:${e.day}`,
+    build: {
+      subject: `Taxa de falhas de entrega de e-mail em ${pct}%`,
+      title: "Muitos e-mails não estão a chegar",
+      badge: "E-mail",
+      tone: "danger",
+      intro: [
+        `Nas últimas ${e.windowHours} horas, ${e.failed} de ${e.total} e-mails não foram entregues.`,
+        "Isto costuma vir do domínio do remetente, do servidor de envio ou de endereços inválidos.",
+      ],
+      rows: [
+        ["E-mails no período", String(e.total)],
+        ["Falhas", String(e.failed)],
+        ["Taxa de falhas", `${pct}%`],
+      ],
+      action: "Veja Configurações › E-mail: teste o envio, confirme o domínio do remetente e a lista de endereços bloqueados.",
+      at: e.now.toISOString(),
+    },
+  });
+}
+
+/**
  * Licença suspensa pela provedora (painel ou plataforma): avisa logo todos os
  * administradores (obrigatório). Chamar só na passagem para "suspensa", não em cada gravação.
  */

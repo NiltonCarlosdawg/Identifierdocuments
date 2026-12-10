@@ -738,6 +738,7 @@ export const EMAIL_PREFERENCES: Array<{ key: string; label: string; desc: string
   { key: "email_signature_completed", label: "Assinatura concluída", desc: "Todas as pessoas assinaram um pedido em que participa" },
   { key: "email_signature_declined", label: "Assinatura recusada", desc: "Alguém recusou assinar um documento que pediu" },
   { key: "email_daily_digest", label: "Resumo diário", desc: "Um e-mail por dia, só quando há aprovações à espera ou assinaturas prontas" },
+  { key: "email_delivery_alert", label: "Falhas de entrega", desc: "Muitos e-mails da organização não estão a chegar (só administradores)", adminOnly: true },
 ];
 
 function NotificationsTab({ isAdmin = false }: { isAdmin?: boolean }) {
