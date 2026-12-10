@@ -295,6 +295,49 @@ export const usersModule = new (Elysia as any)({ prefix: "/users" })
       }
     },
   }, (app: any) => app
+    /** Reenvia o convite: nova palavra-passe temporária e fim das sessões abertas. */
+    .post("/:id/resend-invite", async ({ tenantId, params, auth, set, request }: any) => {
+      const ip = getClientIp(request);
+      if (!(await checkRateLimit(`users-resend-invite:${tenantId}:${ip}`, 10, 60 * 60_000))) {
+        set.status = 429;
+        return { error: { code: "RATE_LIMITED", message: "Demasiados reenvios. Tente novamente mais tarde." } };
+      }
+      try {
+        return await withTenant(tenantId, async (tx) => {
+          const user = await tx.query.users.findFirst({
+            where: and(eq(users.id, params.id), eq(users.tenantId, tenantId)),
+            columns: { id: true, email: true, fullName: true, isActive: true },
+          });
+          if (!user) { set.status = 404; return { error: { code: "NOT_FOUND", message: "Utilizador não encontrado." } }; }
+          if (!user.isActive) { set.status = 400; return { error: { code: "USER_INACTIVE", message: "Reactive o utilizador antes de reenviar o convite." } }; }
+
+          const password = randomPassword();
+          const [org] = await tx.select({ name: organizations.name }).from(organizations).where(eq(organizations.id, tenantId)).limit(1);
+          const emailed = await enqueueInviteEmail(user.email, user.fullName, org?.name || "DocID", password);
+          const isProd = process.env.NODE_ENV === "production";
+          if (!emailed && isProd) {
+            // Sem e-mail não se troca a palavra-passe: a pessoa ficaria sem acesso.
+            set.status = 502;
+            return { error: { code: "EMAIL_NOT_SENT", message: "O e-mail não saiu. A palavra-passe não foi alterada. Tente mais tarde." } };
+          }
+
+          await tx.update(users).set({ passwordHash: await hashPassword(password) }).where(eq(users.id, user.id));
+          await revokeUserSessions(tx, user.id);
+          await tx.insert(auditLogs).values({
+            tenantId, userId: auth!.userId, action: "USER_INVITE_RESENT", resource: "users", resourceId: user.id,
+            metadata: JSON.stringify({ emailed }), ip,
+          });
+          return { data: { emailed, temporaryPassword: (!isProd && !emailed) ? password : undefined } };
+        });
+      } catch (err: any) {
+        set.status = 400;
+        return { error: { code: "INVITE_ERROR", message: safeError(err) } };
+      }
+    }, {
+      params: t.Object({ id: t.String({ format: "uuid" }) }),
+      detail: { summary: "Reenviar o convite com nova palavra-passe", tags: ["Utilizadores"] },
+    })
+
     .patch("/:id", async ({ tenantId, params, body, set }: any) => {
       try {
         return await withTenant(tenantId, async (tx) => {

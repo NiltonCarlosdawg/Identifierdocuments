@@ -11,6 +11,8 @@ Data: 23/11/2026, revisto a 27/11/2026. Âmbito: API (`apps/api`) e desktop (Con
 
 Uma partilha em `pending_approval` **não** envia e-mail: o destinatário só recebe o link quando já tem acesso.
 
+Convites e reposições de password usam o SMTP da plataforma (`mailer.service.ts`), não a configuração por tenant. `POST /users/:id/resend-invite` (só `ORG_ADMIN`) gera uma nova password temporária, envia o convite e termina as sessões abertas. Em produção, se o e-mail não sair, a password não é alterada.
+
 ### Acções que pedem atenção (desde 27/11/2026, migração `0031_attention_emails.sql`)
 
 Usam um template genérico (`renderAttention`): título, etiqueta colorida, resumo em tabela, motivo destacado e o que fazer a seguir. Os handlers ficam em `tenant-email.service.ts` e correm dentro da transacção da acção, como os anteriores.

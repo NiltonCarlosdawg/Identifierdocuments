@@ -280,6 +280,18 @@ function DetailUserModal({ user, sectors, roles, onClose, onDone }: { user: User
     finally { setLoading(false); }
   };
 
+  const handleResendInvite = async () => {
+    if (!(await askConfirm({ title: "Reenviar o convite?", message: `${user.fullName} recebe um e-mail novo com uma palavra-passe temporária. A palavra-passe anterior deixa de funcionar e as sessões abertas terminam.`, confirmLabel: "Reenviar convite" }))) return;
+    setLoading(true); setError(""); setSessionsMsg("");
+    try {
+      const res = await api.post<{ data: { emailed: boolean; temporaryPassword?: string } }>(`/users/${user.id}/resend-invite`, {});
+      setSessionsMsg(res.data.temporaryPassword
+        ? `Convite pronto. Palavra-passe temporária: ${res.data.temporaryPassword}`
+        : "Convite reenviado por e-mail.");
+    } catch (err: any) { setError(mapError(err, "Não foi possível reenviar o convite.")); }
+    finally { setLoading(false); }
+  };
+
   const handleAssignRole = async () => {
     if (!roleToAssign) return;
     setBusyRole("assign"); setError("");
@@ -298,6 +310,7 @@ function DetailUserModal({ user, sectors, roles, onClose, onDone }: { user: User
       <div className="flex gap-2">
         <button onClick={handleDeactivate} disabled={loading || !user.isActive} className="docid-button-secondary text-docid-error">Desativar</button>
         <button onClick={handleRevokeSessions} disabled={loading || !user.isActive} className="docid-button-secondary" title="Ex.: computador perdido" data-testid="revoke-sessions">Terminar sessões</button>
+        <button onClick={handleResendInvite} disabled={loading || !user.isActive} className="docid-button-secondary" title="Nova palavra-passe temporária por e-mail" data-testid="resend-invite">Reenviar convite</button>
         {mfaOn && <button onClick={handleMfaReset} disabled={loading} className="docid-button-secondary" title="Perdeu o telemóvel e os códigos de recuperação" data-testid="mfa-reset">Desligar verificação em dois passos</button>}
         {editing ? <><button onClick={() => setEditing(false)} className="docid-button-secondary">Cancelar</button><button onClick={handleSave} disabled={loading} className="docid-button-primary">{loading ? "A guardar..." : "Guardar"}</button></> : <button onClick={() => setEditing(true)} className="docid-button-primary">Editar</button>}
       </div>
