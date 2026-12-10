@@ -20,10 +20,18 @@ export interface ResolvedSender {
   apiKey?: string | null;
 }
 
+export interface EmailAttachment {
+  filename: string;
+  content: Buffer;
+  contentType?: string | null;
+}
+
 export interface OutgoingEmail extends RenderedEmail {
   to: string;
   /** Cabeçalhos extra, ex.: List-Unsubscribe (RFC 8058). */
   headers?: Record<string, string>;
+  /** Ficheiros em anexo (ex.: o PDF partilhado). */
+  attachments?: EmailAttachment[];
 }
 
 /** `permanent = true`: não vale a pena repetir (credenciais erradas, destinatário rejeitado...). */
@@ -78,6 +86,11 @@ async function sendSmtp(s: ResolvedSender, m: OutgoingEmail): Promise<string | n
       text: m.text,
       html: m.html,
       headers: m.headers,
+      attachments: m.attachments?.map((a) => ({
+        filename: a.filename,
+        content: a.content,
+        contentType: a.contentType ?? undefined,
+      })),
     });
     return info.messageId ?? null;
   } catch (err: any) {
@@ -102,6 +115,12 @@ async function sendResend(s: ResolvedSender, m: OutgoingEmail): Promise<string |
       text: m.text,
       ...(s.replyTo ? { reply_to: s.replyTo } : {}),
       ...(m.headers ? { headers: m.headers } : {}),
+      ...(m.attachments?.length ? {
+        attachments: m.attachments.map((a) => ({
+          filename: a.filename,
+          content: a.content.toString("base64"),
+        })),
+      } : {}),
     }),
     signal: AbortSignal.timeout(15_000),
   }).catch((err) => { throw new EmailSendError(`Resend: ${err?.message ?? err}`, false); });
@@ -121,6 +140,14 @@ async function sendSendgrid(s: ResolvedSender, m: OutgoingEmail): Promise<string
       subject: m.subject,
       content: [{ type: "text/plain", value: m.text }, { type: "text/html", value: m.html }],
       ...(m.headers ? { headers: m.headers } : {}),
+      ...(m.attachments?.length ? {
+        attachments: m.attachments.map((a) => ({
+          content: a.content.toString("base64"),
+          filename: a.filename,
+          type: a.contentType || "application/octet-stream",
+          disposition: "attachment",
+        })),
+      } : {}),
     }),
     signal: AbortSignal.timeout(15_000),
   }).catch((err) => { throw new EmailSendError(`SendGrid: ${err?.message ?? err}`, false); });

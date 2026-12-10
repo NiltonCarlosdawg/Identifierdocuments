@@ -170,7 +170,7 @@ Verificado com PostgreSQL real (papel sem BYPASSRLS): com o contexto do tenant B
 - **Links de assinatura:** token HMAC com etiqueta de domínio própria (`docid:email-signature-link:v1`), por isso um token de download não serve para assinar. Liga tenant, pedido e assinante; limite de 30 leituras e 20 submissões por minuto e IP. Cada submissão volta a confirmar a conta, o estado do pedido e a ordem dos assinantes.
 - **Links de download:** token HMAC (`EMAIL_LINK_SECRET`, ou derivado do `JWT_SECRET`) que liga tenant, documento e destinatário, válido `EMAIL_LINK_TTL_HOURS` (72 h). O token é gerado só no envio e nunca é guardado na BD. Em `GET /email-links/download` o servidor volta a confirmar que o utilizador está activo e tem acesso (partilha revogada = link morto), regista `DOWNLOAD_EMAIL_LINK` na auditoria e aplica um limite de 30 pedidos/min por IP.
   - Limite assumido: quem tiver acesso à caixa de correio do destinatário consegue descarregar o ficheiro durante o prazo. Para documentos sensíveis, reduzir `EMAIL_LINK_TTL_HOURS`.
-- O ficheiro **não** vai em anexo, de propósito: o acesso é revogável e não cria cópias fora do sistema.
+- No e-mail de partilha, o PDF do documento pode ir **em anexo**, se for PDF e não ultrapassar `EMAIL_ATTACHMENT_MAX_BYTES` (5 MB por defeito). O acesso por link assinado continua a ser revogável; o anexo é uma cópia estática e não substitui o link. Documentos que não sejam PDF ou que sejam demasiado grandes chegam só com o link.
 
 ## 7. Endpoints (só `ORG_ADMIN`, sempre do próprio tenant)
 
@@ -226,7 +226,7 @@ As mensagens não incluem o nome do servidor, siglas nem números: o desktop tro
 
 ## 8. Variáveis de ambiente
 
-`EMAIL_SECRETS_KEY` (**obrigatória** para guardar credenciais: `openssl rand -base64 32`; guardar fora da BD), `EMAIL_PROVIDER_WEBHOOK_SECRET`, `EMAIL_UNSUBSCRIBE_TTL_DAYS`, `EMAIL_LINK_SECRET`, `EMAIL_LINK_TTL_HOURS`, `PUBLIC_API_URL`, `EMAIL_FALLBACK_MODE`, `EMAIL_NOTIFICATIONS_ENABLED`, `EMAIL_WORKER_ENABLED`, `EMAIL_WORKER_INTERVAL_MS`, `EMAIL_TIMEZONE`, `EMAIL_ALLOW_PRIVATE_SMTP` (só dev) e `SMTP_*` da plataforma. Ver `apps/api/.env.example`.
+`EMAIL_SECRETS_KEY` (**obrigatória** para guardar credenciais: `openssl rand -base64 32`; guardar fora da BD), `EMAIL_PROVIDER_WEBHOOK_SECRET`, `EMAIL_UNSUBSCRIBE_TTL_DAYS`, `EMAIL_LINK_SECRET`, `EMAIL_LINK_TTL_HOURS`, `EMAIL_ATTACHMENT_MAX_BYTES` (tamanho máximo do PDF em anexo, 5 MB por defeito), `PUBLIC_API_URL`, `EMAIL_FALLBACK_MODE`, `EMAIL_NOTIFICATIONS_ENABLED`, `EMAIL_WORKER_ENABLED`, `EMAIL_WORKER_INTERVAL_MS`, `EMAIL_TIMEZONE`, `EMAIL_ALLOW_PRIVATE_SMTP` (só dev) e `SMTP_*` da plataforma. Ver `apps/api/.env.example`.
 
 Perder a `EMAIL_SECRETS_KEY` não afecta mais nada, mas cada tenant tem de voltar a introduzir a password ou a chave de e-mail.
 

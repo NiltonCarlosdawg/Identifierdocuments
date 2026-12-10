@@ -39,6 +39,8 @@ export interface DocumentSharedData {
   sectorName?: string | null; // preenchido quando a partilha foi com o sector do destinatário
   sharedAt: string; // ISO 8601
   link?: string | null;
+  /** O PDF do documento segue em anexo a este e-mail. */
+  attachment?: boolean;
 }
 
 export interface TestEmailData {
@@ -269,6 +271,7 @@ export function renderDocumentShared(d: DocumentSharedData): RenderedEmail {
       ${row("Data e hora", esc(when))}
     </table>
     ${summary}
+    ${d.attachment ? `<p style="margin:16px 0 0;font-size:14px;line-height:1.6;color:${COLORS.text};"><span style="color:${COLORS.muted};">Anexo:</span> o documento segue em anexo a este e-mail (PDF).</p>` : ""}
     ${link ? button(link, "Abrir documento", accent) : ""}
     ${link ? `<p style="margin:8px 0 0;font-size:12px;color:${COLORS.muted};">O link é pessoal, expira e só funciona enquanto tiver acesso ao documento.</p>` : `<p style="margin:16px 0 0;font-size:14px;color:${COLORS.muted};">Abra a aplicação DocID para consultar o documento.</p>`}`;
   const text = [
@@ -281,6 +284,7 @@ export function renderDocumentShared(d: DocumentSharedData): RenderedEmail {
     `Enviado por: ${d.senderName}`,
     `Data e hora: ${when}`,
     d.summary?.trim() ? `Resumo: ${d.summary.trim()}` : null,
+    d.attachment ? `Anexo: o documento segue em anexo a este e-mail (PDF).` : null,
     link ? `\nAbrir documento: ${link}` : `\nAbra a aplicação DocID para consultar o documento.`,
     ``,
     `— ${d.tenantName} (DocID)`,

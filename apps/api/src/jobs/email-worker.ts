@@ -1,7 +1,10 @@
 import { and, eq, sql } from "drizzle-orm";
+import fs from "node:fs";
+import path from "node:path";
+import { isPathInsideDir } from "../services/attachment.service";
 import { db } from "../db";
 import { withTenant } from "../db/withTenant";
-import { emailLogs, tenantEmailSettings } from "../db/schema";
+import { documents, documentVersions, emailLogs, tenantEmailSettings } from "../db/schema";
 import { logger } from "../lib/logger";
 import { buildApprovalUrl, buildDownloadUrl, buildSignatureUrl, unsubscribeHeaders } from "../lib/signed-link";
 import { isSuppressed } from "../services/email/suppression.service";
@@ -23,6 +26,9 @@ import { MANDATORY_EMAIL_EVENTS, onEmailEnqueued, resolveSender } from "../servi
 
 const BATCH = 10;
 const LEASE_SECONDS = 120;
+
+/** Tamanho máximo do PDF em anexo a um e-mail de partilha (5 MB por defeito). */
+export const MAX_EMAIL_ATTACHMENT_BYTES = Number(process.env.EMAIL_ATTACHMENT_MAX_BYTES) || 5 * 1024 * 1024;
 
 /** Espera antes da tentativa seguinte: 1 min, 5 min, 25 min, ~2 h, máx. 6 h. */
 export function backoffSeconds(attempt: number): number {
@@ -48,10 +54,19 @@ async function processOne(id: string, tenantId: string): Promise<void> {
       where: eq(tenantEmailSettings.tenantId, tenantId),
       columns: { logoUrl: true, accentColor: true, footerNote: true },
     });
-    return { row, resolution, suppressed, branding: cfg ?? null };
+    // Para o e-mail de partilha, carrega os dados do ficheiro actual (para o anexo PDF).
+    let attachmentVersion: { filename: string; mimeType: string | null; fileSize: number | null; filePath: string } | null = null;
+    if (row.eventType === "document_shared" && row.documentId) {
+      const version = await tx.query.documentVersions.findFirst({
+        where: and(eq(documentVersions.documentId, row.documentId), eq(documentVersions.isCurrent, true)),
+        columns: { filename: true, mimeType: true, fileSize: true, filePath: true },
+      });
+      if (version) attachmentVersion = version as any;
+    }
+    return { row, resolution, suppressed, branding: cfg ?? null, attachmentVersion };
   });
   if (!prepared) return;
-  const { row, resolution, suppressed, branding } = prepared;
+  const { row, resolution, suppressed, branding, attachmentVersion } = prepared;
 
   if (suppressed) {
     await withTenant(tenantId, (tx) => tx.update(emailLogs).set({
@@ -74,6 +89,22 @@ async function processOne(id: string, tenantId: string): Promise<void> {
   try {
     const data = { ...(row.templateData as Record<string, unknown>) };
     if (branding) data.branding = branding;
+    // Anexo PDF ao e-mail de partilha, se o ficheiro for PDF e couber no limite.
+    let attachments: { filename: string; content: Buffer; contentType?: string | null }[] | undefined;
+    if (attachmentVersion && attachmentVersion.mimeType === "application/pdf"
+        && typeof attachmentVersion.fileSize === "number"
+        && attachmentVersion.fileSize <= MAX_EMAIL_ATTACHMENT_BYTES
+        && isPathInsideDir(attachmentVersion.filePath, process.env.UPLOAD_DIR || "uploads")
+        && fs.existsSync(attachmentVersion.filePath)) {
+      try {
+        attachments = [{
+          filename: attachmentVersion.filename,
+          content: fs.readFileSync(attachmentVersion.filePath),
+          contentType: attachmentVersion.mimeType,
+        }];
+        data.attachment = true;
+      } catch { attachments = undefined; }
+    }
     if (data.withLink && row.recipientUserId && row.documentId) {
       data.link = data.linkKind === "sign" && typeof data.requestId === "string"
         ? buildSignatureUrl({ t: tenantId, r: data.requestId, u: row.recipientUserId })
@@ -86,7 +117,7 @@ async function processOne(id: string, tenantId: string): Promise<void> {
     const headers = row.recipientUserId && row.eventType !== "test" && !MANDATORY_EMAIL_EVENTS.has(row.eventType)
       ? unsubscribeHeaders(tenantId, row.recipientUserId)
       : undefined;
-    const messageId = await sendEmail(sender, { ...rendered, to: row.recipientEmail, headers });
+    const messageId = await sendEmail(sender, { ...rendered, to: row.recipientEmail, headers, attachments });
     await withTenant(tenantId, (tx) => tx.update(emailLogs).set({
       status: "sent", sentAt: new Date(), messageId, lastError: null, lockedUntil: null,
       provider: `${sender.source}:${sender.provider}`, sender: formatAddress(sender.fromName, sender.fromEmail),
