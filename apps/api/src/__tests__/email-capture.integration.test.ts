@@ -176,3 +176,32 @@ describe("caixa e captura", () => {
     expect(r.status).toBe(401);
   });
 });
+
+describe("ampliação (task 15)", () => {
+  test("e-mail cujo assunto contém o identificador cria nova versão", async () => {
+    const ids = await withTenant(orgId, (tx) => tx.select().from(identifiers).where(eq(identifiers.tenantId, orgId)));
+    const code = ids[0].identifier;
+    const beforeVersions = await withTenant(orgId, (tx) => tx.select().from(documentVersions).where(eq(documentVersions.tenantId, orgId)));
+    const r = await call(`/webhooks/email/${accountId}`, {
+      method: "POST", headers: { "x-docid-email-secret": secret },
+      json: { messageId: `msg-${tag}-v`, from: "Fornecedor <faturas@fornecedor.ao>", subject: `Re: ${code}`, attachments: [attachment] },
+    });
+    expect(r.status).toBe(200);
+    expect(r.json.data).toMatchObject({ duplicate: false, archived: 1, action: "new_version" });
+    const afterVersions = await withTenant(orgId, (tx) => tx.select().from(documentVersions).where(eq(documentVersions.tenantId, orgId)));
+    expect(afterVersions.length).toBe(beforeVersions.length + 1);
+    const [msg] = await withTenant(orgId, (tx) => tx.select().from(emailCaptureMessages).where(eq(emailCaptureMessages.messageId, `msg-${tag}-v`)));
+    expect(msg.resolvedIdentifier).toBe(code);
+    expect(msg.action).toBe("new_version");
+    // número de documentos não aumenta
+    const docs = await withTenant(orgId, (tx) => tx.select().from(documents).where(eq(documents.tenantId, orgId)));
+    expect(docs).toHaveLength(1);
+  });
+
+  test("autoReply pode ser activado na caixa", async () => {
+    const r = await call(`/email-capture/accounts/${accountId}`, { method: "PATCH", token, json: { autoReply: true } });
+    expect(r.status).toBe(200);
+    const [row] = await withTenant(orgId, (tx) => tx.select().from(emailCaptureAccounts).where(eq(emailCaptureAccounts.id, accountId)));
+    expect(row.autoReply).toBe(true);
+  });
+});

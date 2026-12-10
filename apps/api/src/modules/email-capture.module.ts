@@ -34,6 +34,7 @@ export const emailCaptureModule = new (Elysia as any)({ prefix: "/email-capture"
       address: t.String({ minLength: 3, maxLength: 200 }),
       defaultCategoryId: t.Optional(t.String()),
       defaultSectorId: t.Optional(t.String()),
+      autoReply: t.Optional(t.Boolean()),
     }),
     detail: { summary: "Criar caixa de captura", tags: ["Captura por e-mail"] },
   })
@@ -44,7 +45,7 @@ export const emailCaptureModule = new (Elysia as any)({ prefix: "/email-capture"
     return { data: r };
   }, {
     params: t.Object({ id: t.String() }),
-    body: t.Object({ active: t.Optional(t.Boolean()), name: t.Optional(t.String({ maxLength: 120 })) }),
+    body: t.Object({ active: t.Optional(t.Boolean()), name: t.Optional(t.String({ maxLength: 120 })), autoReply: t.Optional(t.Boolean()) }),
     detail: { summary: "Activar/desactivar caixa", tags: ["Captura por e-mail"] },
   })
 

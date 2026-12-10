@@ -253,6 +253,24 @@ export async function sendLoginCodeEmail(to: string, code: string): Promise<void
   });
 }
 
+export async function sendCaptureConfirmationEmail(to: string, identifier: string): Promise<void> {
+  const t = getTransporter();
+  const bodyText = `Recebemos o seu e-mail e registámos o documento ${identifier}.\n\n` +
+    `Pode consultá-lo na aplicação DocID.\n`;
+  if (!t) {
+    logger.warn({ to }, "SMTP não configurado — confirmação de captura não enviada.");
+    if (process.env.NODE_ENV !== "production") logger.info(`Captura confirmada para ${to}: ${identifier}`);
+    return;
+  }
+  await t.sendMail({
+    from: SMTP_FROM,
+    to,
+    subject: `DocID — Documento recebido: ${identifier}`,
+    text: bodyText,
+    html: `<p>Recebemos o seu e-mail e registámos o documento <strong>${identifier}</strong>.</p><p>Pode consultá-lo na aplicação DocID.</p>`,
+  });
+}
+
 export async function sendEmailMfaCode(to: string, code: string): Promise<void> {
   const t = getTransporter();
   if (!t) {

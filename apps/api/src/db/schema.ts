@@ -510,6 +510,7 @@ export const emailCaptureAccounts = pgTable("email_capture_accounts", {
   secretPrefix: text("secret_prefix").notNull(),
   defaultCategoryId: text("default_category_id").references(() => categories.id),
   defaultSectorId: uuid("default_sector_id").references(() => sectors.id),
+  autoReply: boolean("auto_reply").notNull().default(false),
   active: boolean("active").notNull().default(true),
   createdBy: uuid("created_by").references(() => users.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -544,6 +545,8 @@ export const emailCaptureMessages = pgTable("email_capture_messages", {
   archived: integer("archived").notNull().default(0),
   status: text("status", { enum: ["archived", "ignored", "error"] }).notNull().default("archived"),
   error: text("error"),
+  resolvedIdentifier: text("resolved_identifier"),
+  action: text("action", { enum: ["new_document", "new_version", "ignored"] }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({ indexes: [index("email_capture_messages_tenant_idx").on(t.tenantId, t.createdAt)] }) );
 

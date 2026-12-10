@@ -8,15 +8,17 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, desc, eq } from "drizzle-orm";
 import type { DB } from "../db";
+import type { AuthPayload } from "../middleware/auth";
 import { lookupDb } from "../db";
 import {
-  auditLogs, categories, emailCaptureAccounts, emailCaptureMessages, emailCaptureRules, identifiers, users,
+  auditLogs, categories, documents, emailCaptureAccounts, emailCaptureMessages, emailCaptureRules, identifiers, users,
 } from "../db/schema";
-import type { AuthPayload } from "../middleware/auth";
 import { getFreshRoles } from "../middleware/auth";
 import { isTenantAdmin } from "./access-decision.service";
-import { attachDocument } from "./attachment.service";
+import { attachDocument, createDocumentVersion } from "./attachment.service";
 import { generateIdentifier } from "./identifier.service";
+import { suggestCategory } from "./classifier.service";
+import * as mailer from "./mailer.service";
 
 export const MAX_ATTACHMENTS = 10;
 export const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024;
@@ -103,7 +105,7 @@ export async function listEmailCaptureAccounts(tx: DB, tenantId: string) {
 
 export async function createEmailCaptureAccount(
   tx: DB, auth: AuthPayload, tenantId: string,
-  body: { name: string; address: string; defaultCategoryId?: string; defaultSectorId?: string },
+  body: { name: string; address: string; defaultCategoryId?: string; defaultSectorId?: string; autoReply?: boolean },
   clientIp: string | null,
 ): Promise<{ ok: true; account: typeof emailCaptureAccounts.$inferSelect; secret: string } | CaptureError> {
   const roles = await getFreshRoles(auth.userId, auth.tenantId, tx);
@@ -119,6 +121,7 @@ export async function createEmailCaptureAccount(
     tenantId, name: body.name.trim().slice(0, 120) || address, address,
     secretHash: hashSecret(secret), secretPrefix: secret.slice(0, 12),
     defaultCategoryId: body.defaultCategoryId || null, defaultSectorId: body.defaultSectorId || null,
+    autoReply: body.autoReply ?? false,
     createdBy: auth.userId,
   }).returning();
   await tx.insert(auditLogs).values({
@@ -129,7 +132,7 @@ export async function createEmailCaptureAccount(
 }
 
 export async function updateEmailCaptureAccount(
-  tx: DB, auth: AuthPayload, tenantId: string, id: string, body: { active?: boolean; name?: string },
+  tx: DB, auth: AuthPayload, tenantId: string, id: string, body: { active?: boolean; name?: string; autoReply?: boolean },
 ): Promise<typeof emailCaptureAccounts.$inferSelect | CaptureError> {
   const roles = await getFreshRoles(auth.userId, auth.tenantId, tx);
   if (!isTenantAdmin(roles)) return fail(403, "FORBIDDEN", "Só um administrador altera caixas de captura.");
@@ -139,6 +142,7 @@ export async function updateEmailCaptureAccount(
   if (!existing) return fail(404, "NOT_FOUND", "Caixa não encontrada.");
   const [row] = await tx.update(emailCaptureAccounts).set({
     active: body.active ?? existing.active, name: body.name?.trim().slice(0, 120) || existing.name,
+    autoReply: body.autoReply ?? existing.autoReply,
   }).where(and(eq(emailCaptureAccounts.id, id), eq(emailCaptureAccounts.tenantId, tenantId))).returning();
   return row;
 }
@@ -217,10 +221,39 @@ export async function captureEmail(
     eq(emailCaptureRules.tenantId, tenantId), eq(emailCaptureRules.accountId, account.id), eq(emailCaptureRules.active, true),
   ));
   const rule = matchCaptureRule(rules, payload.from, payload.subject ?? null);
-  const categoryId = rule?.categoryId ?? account.defaultCategoryId;
+
+  // Identificadores existentes no tenant (para detetar nova versão).
+  const existingIds = await tx.select({ id: identifiers.id, identifier: identifiers.identifier }).from(identifiers)
+    .where(eq(identifiers.tenantId, tenantId));
+  const findExistingIdentifier = (text: string | null | undefined): { id: string; identifier: string } | null => {
+    if (!text) return null;
+    const hay = text.toLowerCase();
+    for (const row of existingIds) {
+      if (row.identifier && hay.includes(row.identifier.toLowerCase())) return row;
+    }
+    return null;
+  };
+
+  let categoryId = rule?.categoryId ?? account.defaultCategoryId ?? null;
+
+  // Classificação automática pela IA quando não há regra que case e não há categoria por omissão.
+  if (!rule && !account.defaultCategoryId && payload.attachments.length > 0 && process.env.CLASSIFIER_ENABLED === "true") {
+    try {
+      const first = payload.attachments[0];
+      const bytes = Buffer.from(first.contentBase64, "base64");
+      const text = bytes.toString("utf-8").slice(0, 4000);
+      const res = await suggestCategory(text, first.filename);
+      if (res.categoryId && res.categoryId !== "UNKNOWN") {
+        const [cat] = await tx.select({ id: categories.id }).from(categories).where(eq(categories.id, res.categoryId));
+        if (cat) categoryId = res.categoryId;
+      }
+    } catch { /* ignora falha de IA */ }
+  }
+
   if (!categoryId || payload.attachments.length === 0) {
     await tx.update(emailCaptureMessages).set({
       status: "ignored", error: categoryId ? "sem anexos" : "sem categoria (crie uma regra)",
+      action: "ignored",
     }).where(eq(emailCaptureMessages.id, inserted[0].id));
     return { duplicate: false, archived: 0 };
   }
@@ -228,7 +261,7 @@ export async function captureEmail(
   const [owner] = await tx.select({ id: users.id, sectorId: users.sectorId }).from(users)
     .where(eq(users.id, account.createdBy ?? "00000000-0000-0000-0000-000000000000"));
   if (!owner?.id) {
-    await tx.update(emailCaptureMessages).set({ status: "error", error: "caixa sem responsável" }).where(eq(emailCaptureMessages.id, inserted[0].id));
+    await tx.update(emailCaptureMessages).set({ status: "error", error: "caixa sem responsável", action: "ignored" }).where(eq(emailCaptureMessages.id, inserted[0].id));
     return { duplicate: false, archived: 0, error: "caixa sem responsável" };
   }
   const auth: AuthPayload = {
@@ -238,10 +271,32 @@ export async function captureEmail(
 
   let archived = 0;
   const errors: string[] = [];
+  let resolvedIdentifier: string | null = null;
+  let actionTaken: "new_document" | "new_version" | "ignored" = "new_document";
+  const createdIdentifiers: string[] = [];
+
   for (const [index, attachment] of payload.attachments.entries()) {
     try {
+      const candidateText = `${payload.subject ?? ""} ${attachment.filename ?? ""}`;
+      const existing = findExistingIdentifier(candidateText);
       const bytes = Buffer.from(attachment.contentBase64, "base64");
       const file = new File([bytes], attachment.filename, { type: attachment.contentType });
+
+      if (existing) {
+        const doc = await tx.query.documents.findFirst({
+          where: and(eq(documents.identifierId, existing.id), eq(documents.kind, "primary"), eq(documents.tenantId, tenantId)),
+        });
+        if (doc) {
+          const r: any = await createDocumentVersion(tx, auth, { documentId: doc.id, file, uploadSource: "integration" }, ip ?? undefined);
+          if (r?.success) {
+            archived++;
+            resolvedIdentifier = existing.identifier;
+            actionTaken = "new_version";
+            continue;
+          }
+        }
+      }
+
       const generated: any = await generateIdentifier(tx, auth, {
         categoryId, origin: "digital", sectorId: auth.sectorId ?? undefined,
         description: payload.subject?.slice(0, 200) || undefined,
@@ -251,8 +306,12 @@ export async function captureEmail(
         externalSystem: "email", externalRef: `${payload.messageId}#${index}`,
       }).where(eq(identifiers.id, generated.id));
       const attached = await attachDocument(tx, auth, { identifier: generated.identifier, file, uploadSource: "integration" }, ip ?? undefined);
-      if ((attached as any).success) archived++;
-      else errors.push((attached as any).message ?? "falha ao anexar");
+      if ((attached as any).success) {
+        archived++;
+        createdIdentifiers.push(generated.identifier);
+        if (!resolvedIdentifier) resolvedIdentifier = generated.identifier;
+        actionTaken = "new_document";
+      } else errors.push((attached as any).message ?? "falha ao anexar");
     } catch (err) {
       errors.push(err instanceof Error ? err.message : "erro ao arquivar");
     }
@@ -262,11 +321,21 @@ export async function captureEmail(
     archived,
     status: errors.length && archived === 0 ? "error" : "archived",
     error: errors.length ? errors.join("; ").slice(0, 1000) : null,
+    resolvedIdentifier,
+    action: archived === 0 && errors.length === 0 ? "ignored" : actionTaken,
   }).where(eq(emailCaptureMessages.id, inserted[0].id));
   await tx.update(emailCaptureAccounts).set({ lastReceivedAt: new Date() }).where(eq(emailCaptureAccounts.id, account.id));
   await tx.insert(auditLogs).values({
     tenantId, userId: owner.id, action: "EMAIL_CAPTURE_ARCHIVED", resource: "email_capture_accounts", resourceId: account.id,
-    metadata: JSON.stringify({ from: payload.from, subject: payload.subject ?? null, archived }), ip: ip ?? "",
+    metadata: JSON.stringify({ from: payload.from, subject: payload.subject ?? null, archived, action: actionTaken, resolvedIdentifier }), ip: ip ?? "",
   });
-  return { duplicate: false, archived, errors };
+
+  // Resposta automática (opcional por caixa): confirma ao remetente.
+  if (account.autoReply && archived > 0 && resolvedIdentifier) {
+    try {
+      await mailer.sendCaptureConfirmationEmail(payload.from, resolvedIdentifier);
+    } catch { /* não bloquear */ }
+  }
+
+  return { duplicate: false, archived, errors, action: actionTaken, resolvedIdentifier };
 }
