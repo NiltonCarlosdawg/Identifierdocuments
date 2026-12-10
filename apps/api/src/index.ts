@@ -40,6 +40,7 @@ import { logger } from "./lib/logger";
 import { startWorkers } from "./jobs/workers";
 import { startEmailWorker } from "./jobs/email-worker";
 import { emailModule, emailLinksModule } from "./modules/email.module";
+import { emailProviderEventsModule } from "./modules/email-provider-events.module";
 import { platformModule } from "./modules/platform.module";
 import { getClientIp } from "./lib/ip";
 import { countRequest } from "./lib/metrics";
@@ -143,6 +144,7 @@ app
   .use(emailLinksModule) // público (link assinado): antes dos módulos autenticados
   .use(publicModule) // chaves dos QR de autenticidade, sem autenticação
   .use(emailCaptureWebhookModule) // o fornecedor de e-mail entrega em JSON, com segredo próprio
+  .use(emailProviderEventsModule) // avisos de entrega (delivered/bounced) do Resend e do SendGrid
   .use(authModule)
   .use(tenantsModule)
   .use(sectorsModule)

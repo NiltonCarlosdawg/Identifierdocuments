@@ -264,7 +264,10 @@ export const emailModule = new (Elysia as any)({ prefix: "/email" })
   }, {
     query: t.Object({
       page: t.Optional(t.String()), limit: t.Optional(t.String()),
-      status: t.Optional(t.Union([t.Literal("queued"), t.Literal("sending"), t.Literal("sent"), t.Literal("failed"), t.Literal("skipped")])),
+      status: t.Optional(t.Union([
+        t.Literal("queued"), t.Literal("sending"), t.Literal("sent"), t.Literal("failed"), t.Literal("skipped"),
+        t.Literal("delivered"), t.Literal("bounced"), t.Literal("complained"),
+      ])), 
       eventType: t.Optional(t.Union(EMAIL_EVENT_TYPES.map((e) => t.Literal(e)))),
     }),
     detail: { summary: "Histórico de envios de e-mail", tags: ["E-mail"] },

@@ -73,6 +73,18 @@ O worker arranca com a API (`startEmailWorker()` em `index.ts`), corre a cada `E
 - Sem configuração (`EMAIL_FALLBACK_MODE=block`) ou envio desactivado: `skipped`.
 - Um admin pode repor na fila: `POST /email/logs/:id/retry`.
 
+### Estado real de entrega (desde 10/12/2026, migração `0062_email_delivery_events.sql`)
+
+O envio guarda o id do fornecedor em `message_id`. O fornecedor pode depois avisar o resultado:
+
+| Estado | Significado | Resend | SendGrid |
+|---|---|---|---|
+| `delivered` | O servidor do destinatário aceitou a mensagem | `email.delivered` | `delivered` |
+| `bounced` | Devolvido (endereço inválido, caixa cheia, recusa) | `email.bounced` | `bounce`, `dropped` |
+| `complained` | Marcado como spam pelo destinatário | `email.complained` | `spamreport` |
+
+O aviso chega em `POST /webhooks/email-events/resend` ou `/sendgrid`, com o segredo partilhado `EMAIL_PROVIDER_WEBHOOK_SECRET` no cabeçalho `x-docid-email-secret` (ou `?token=`). Sem esse segredo (mínimo 16 caracteres) o endpoint responde 503. O histórico em Configurações › E-mail mostra o estado. Um `delivered` atrasado não apaga um `bounced` nem um `complained`.
+
 ## 3. Modelo de dados (migração `0025_email_notifications.sql`)
 
 **`tenant_email_settings`** (1 linha por tenant, PK = `tenant_id`): `provider` (`smtp` | `resend` | `sendgrid`), `from_email`, `from_name`, `reply_to`, `smtp_host`, `smtp_port`, `smtp_security` (`ssl` | `starttls` | `none`), `smtp_user`, `secret_encrypted`, `enabled`, `verified_at`, `last_test_at`, `last_test_error`, `updated_by`, datas.
@@ -114,6 +126,8 @@ Verificado com PostgreSQL real (papel sem BYPASSRLS): com o contexto do tenant B
 | POST | `/email/settings/test` | `{ "to": "..." }` envia logo um e-mail de teste e marca `verified_at` se correr bem (5 testes / 10 min) |
 | GET | `/email/logs?status=&eventType=&page=&limit=` | Histórico (sem `template_data`) |
 | POST | `/email/logs/:id/retry` | Repor na fila um e-mail `failed`/`skipped` |
+| POST | `/webhooks/email-events/resend` | Público, avisos de entrega do Resend (segredo partilhado) |
+| POST | `/webhooks/email-events/sendgrid` | Público, avisos de entrega do SendGrid (segredo partilhado) |
 | GET | `/email-links/download?token=` | Público, link assinado dos e-mails |
 | GET | `/email-links/sign?token=` | Público, formulário para assinar ou recusar um pedido |
 | POST | `/email-links/sign` | Público, regista a assinatura escrita ou a recusa |
@@ -149,7 +163,7 @@ As mensagens não incluem o nome do servidor, siglas nem números: o desktop tro
 
 ## 8. Variáveis de ambiente
 
-`EMAIL_SECRETS_KEY` (**obrigatória** para guardar credenciais: `openssl rand -base64 32`; guardar fora da BD), `EMAIL_LINK_SECRET`, `EMAIL_LINK_TTL_HOURS`, `PUBLIC_API_URL`, `EMAIL_FALLBACK_MODE`, `EMAIL_NOTIFICATIONS_ENABLED`, `EMAIL_WORKER_ENABLED`, `EMAIL_WORKER_INTERVAL_MS`, `EMAIL_TIMEZONE`, `EMAIL_ALLOW_PRIVATE_SMTP` (só dev) e `SMTP_*` da plataforma. Ver `apps/api/.env.example`.
+`EMAIL_SECRETS_KEY` (**obrigatória** para guardar credenciais: `openssl rand -base64 32`; guardar fora da BD), `EMAIL_PROVIDER_WEBHOOK_SECRET`, `EMAIL_LINK_SECRET`, `EMAIL_LINK_TTL_HOURS`, `PUBLIC_API_URL`, `EMAIL_FALLBACK_MODE`, `EMAIL_NOTIFICATIONS_ENABLED`, `EMAIL_WORKER_ENABLED`, `EMAIL_WORKER_INTERVAL_MS`, `EMAIL_TIMEZONE`, `EMAIL_ALLOW_PRIVATE_SMTP` (só dev) e `SMTP_*` da plataforma. Ver `apps/api/.env.example`.
 
 Perder a `EMAIL_SECRETS_KEY` não afecta mais nada, mas cada tenant tem de voltar a introduzir a password ou a chave de e-mail.
 
@@ -163,7 +177,8 @@ Perder a `EMAIL_SECRETS_KEY` não afecta mais nada, mas cada tenant tem de volta
 
 ## 10. Testes
 
-- `src/__tests__/email-notifications.test.ts`: 24 testes unitários (encriptação/AAD, links de download e de assinatura, SSRF, escape nos templates, aviso genérico, política de tentativas, preferências). Incluído no CI.
+- `src/__tests__/email-notifications.test.ts`: 26 testes unitários (encriptação/AAD, links de download, de assinatura e de aprovação, SSRF, escape nos templates, aviso genérico, política de tentativas, preferências). Incluído no CI.
+- `src/__tests__/email-provider-events.test.ts`: mapeamento dos eventos do Resend e do SendGrid e protecção do webhook (503 sem segredo, 401 com segredo errado, eventos ignorados). Incluído no CI.
 - `src/__tests__/attention-emails.integration.test.ts`: com PostgreSQL real, destinatários de cada aviso (administradores, excepto o autor), preferências, aviso de password obrigatório e dedupe.
 - `src/__tests__/phase3-4.integration.test.ts`: os fluxos de partilha, pedido de acesso e recusa correm com os novos avisos na mesma transacção.
 - Teste ponta-a-ponta feito em 23/11/2026 com PostgreSQL 17 real, papel sem BYPASSRLS, e dois servidores SMTP de teste: **25/25 verificações**. Cobre a configuração e a encriptação na BD, o e-mail de teste pelo SMTP do tenant (com as credenciais dele), a partilha com e-mail e um link que descarrega, o link adulterado recusado, a partilha pendente sem e-mail, a aprovação com aprovador, data/hora e observações, os membros do sector a receber depois da aprovação, a ausência de duplicados, o 451 a voltar à fila, o 550 a ficar `failed`, o fallback da plataforma para o tenant sem configuração, e o isolamento entre tenants (histórico, configuração, reenvio e RLS directo na BD).

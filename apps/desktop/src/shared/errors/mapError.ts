@@ -33,6 +33,8 @@ const STATUS_LABELS: Record<string, string> = {
   applying: "A aplicar", applied: "Aplicado", done: "Concluído", failed: "Falhado",
   conflict: "Conflito", queued: "Na fila", uploading: "A enviar", uploaded: "Enviado",
   synced: "Sincronizado", exhausted: "Esgotado", remote_released: "Libertado",
+  sending: "A enviar", sent: "Enviado", skipped: "Ignorado",
+  delivered: "Entregue", bounced: "Devolvido", complained: "Marcado como spam",
 };
 
 const LICENSE_STATE_LABELS: Record<string, string> = {

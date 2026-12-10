@@ -864,7 +864,8 @@ export const EMAIL_EVENT_TYPES = [
   "signature_requested", "signature_completed", "signature_declined",
 ] as const;
 export type EmailEventType = (typeof EMAIL_EVENT_TYPES)[number];
-export type EmailStatus = "queued" | "sending" | "sent" | "failed" | "skipped";
+// delivered/bounced/complained (0062): estado real de entrega, vindo do webhook do fornecedor.
+export type EmailStatus = "queued" | "sending" | "sent" | "failed" | "skipped" | "delivered" | "bounced" | "complained";
 
 /** Histórico de envios e fila de saída (outbox) de e-mails. */
 /** Fila de saída do WhatsApp (migração 0043; services/whatsapp/). */
@@ -900,7 +901,7 @@ export const emailLogs = pgTable("email_logs", {
   documentId: uuid("document_id").references(() => documents.id),
   subject: text("subject").notNull(),
   templateData: jsonb("template_data").notNull().default({}),
-  status: text("status", { enum: ["queued", "sending", "sent", "failed", "skipped"] }).notNull().default("queued"),
+  status: text("status", { enum: ["queued", "sending", "sent", "failed", "skipped", "delivered", "bounced", "complained"] }).notNull().default("queued"),
   attempts: integer("attempts").notNull().default(0),
   maxAttempts: integer("max_attempts").notNull().default(5),
   nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
