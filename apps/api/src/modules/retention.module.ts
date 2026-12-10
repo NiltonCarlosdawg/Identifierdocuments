@@ -112,6 +112,6 @@ export const retentionModule = new (Elysia as any)()
     if ("error" in r) { set.status = r.httpStatus; return { error: r.error }; }
     return { data: r };
   }, {
-    params: t.Object({ id: t.String() }),
+    params: t.Object({ param: t.String() }),
     detail: { summary: "Bloqueios e revisões de um documento", tags: ["Retenção"] },
   });

@@ -421,6 +421,13 @@
       "when": 1799000000000,
       "tag": "0059_assistant_history",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1799100000000,
+      "tag": "0060_backup_read_policy_all_tables",
+      "breakpoints": true
     }
   ]
 }

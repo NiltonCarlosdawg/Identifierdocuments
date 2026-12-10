@@ -32,7 +32,7 @@ export const signaturesModule = new (Elysia as any)()
       return { error: { code: "SIGNATURE_ERROR", message: safeError(err) } };
     }
   }, {
-    params: t.Object({ id: t.String() }),
+    params: t.Object({ param: t.String() }),
     body: t.Object({
       title: t.String({ minLength: 1, maxLength: 200 }),
       message: t.Optional(t.String({ maxLength: 1000 })),
@@ -48,7 +48,7 @@ export const signaturesModule = new (Elysia as any)()
     if (!Array.isArray(result)) { set.status = (result as any).httpStatus; return { error: (result as any).error }; }
     return { data: result };
   }, {
-    params: t.Object({ id: t.String() }),
+    params: t.Object({ param: t.String() }),
     detail: { summary: "Pedidos de assinatura do documento", tags: ["Assinaturas"] },
   })
 
