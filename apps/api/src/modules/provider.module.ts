@@ -37,15 +37,18 @@ const planFields = {
   features: t.Optional(t.Array(t.String({ maxLength: 40 }), { maxItems: 50 })),
   /** Identificadores por utilizador e por mês; null = sem limite por utilizador. */
   monthlyIdentifiersPerUser: t.Optional(t.Union([t.Integer({ minimum: 1 }), t.Null()])),
+  /** E-mails por mês da organização; null = sem limite. */
+  monthlyEmails: t.Optional(t.Union([t.Integer({ minimum: 1 }), t.Null()])),
 };
 
 /** Campos do plano a gravar, a partir do corpo validado por planFields. */
 function planValues(body: any) {
-  const { name, price, maxUsers, monthlyOnlineIdentifiers, offlineBudgetPerMachine, features, monthlyIdentifiersPerUser } = body;
+  const { name, price, maxUsers, monthlyOnlineIdentifiers, offlineBudgetPerMachine, features, monthlyIdentifiersPerUser, monthlyEmails } = body;
   return {
     name, price, maxUsers, monthlyOnlineIdentifiers, offlineBudgetPerMachine,
     ...(features === undefined ? {} : { features: cleanFeatures(features) }),
     ...(monthlyIdentifiersPerUser === undefined ? {} : { monthlyIdentifiersPerUser }),
+    ...(monthlyEmails === undefined ? {} : { monthlyEmails }),
   };
 }
 

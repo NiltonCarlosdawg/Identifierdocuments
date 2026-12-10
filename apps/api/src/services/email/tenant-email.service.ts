@@ -1,7 +1,7 @@
-import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import type { DB } from "../../db";
 import {
-  documents, documentVersions, emailLogs, organizations, roles, sectors, signatureRequests, signatureSigners,
+  documents, documentVersions, emailLogs, organizations, plans, roles, sectors, signatureRequests, signatureSigners,
   tenantEmailSettings, userRoles, users, type EmailEventType,
 } from "../../db/schema";
 import { decryptSecret } from "../../lib/secret-box";
@@ -117,8 +117,36 @@ interface EnqueueInput {
   dedupeKey?: string | null;
 }
 
-/** Insere o e-mail na fila dentro da transacção do evento (commit/rollback juntos). */
+/**
+ * E-mails que a organização ainda pode pôr na fila este mês (0067). `null` = plano sem limite.
+ * Conta todos os e-mails do mês, incluindo os que falharam: a quota é do volume pedido.
+ */
+export async function emailQuotaLeft(tx: DB, tenantId: string): Promise<number | null> {
+  const [row] = await tx.select({ limit: plans.monthlyEmails })
+    .from(organizations)
+    .innerJoin(plans, eq(organizations.planId, plans.id))
+    .where(eq(organizations.id, tenantId))
+    .limit(1);
+  if (!row || row.limit == null) return null;
+  const [used] = await tx.select({ n: sql<number>`count(*)::int` })
+    .from(emailLogs)
+    .where(and(
+      eq(emailLogs.tenantId, tenantId),
+      gte(emailLogs.createdAt, sql`date_trunc('month', now())`),
+    ));
+  return Math.max(0, row.limit - used.n);
+}
+
+/**
+ * Insere o e-mail na fila dentro da transacção do evento (commit/rollback juntos).
+ * Com a quota do plano esgotada, o e-mail não entra na fila. Os avisos obrigatórios
+ * (password alterada, licença) saem sempre.
+ */
 export async function enqueueEmail(tx: DB, input: EnqueueInput): Promise<void> {
+  if (!MANDATORY_EMAIL_EVENTS.has(input.eventType)) {
+    const left = await emailQuotaLeft(tx, input.tenantId);
+    if (left !== null && left <= 0) return;
+  }
   await tx.insert(emailLogs).values({
     tenantId: input.tenantId,
     eventType: input.eventType,

@@ -12,6 +12,8 @@ export const plans = pgTable("plans", {
   features: text("features").array().notNull().default([]),
   /** Identificadores por utilizador e por mês (0052); null = só conta o limite da organização. */
   monthlyIdentifiersPerUser: integer("monthly_identifiers_per_user"),
+  /** E-mails por mês da organização (0067); null = sem limite. */
+  monthlyEmails: integer("monthly_emails"),
   isFree: boolean("is_free").notNull().default(false),
   active: boolean("active").notNull().default(true),
   createdAt: timestamp("created_at").notNull().defaultNow(),

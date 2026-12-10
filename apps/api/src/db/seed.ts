@@ -90,7 +90,7 @@ async function seed() {
   if (existingFree.length === 0) {
     await db.insert(plans).values({
       name: "Free", price: 0, maxUsers: 1, monthlyOnlineIdentifiers: 10,
-      offlineBudgetPerMachine: 10, isFree: true, active: true,
+      offlineBudgetPerMachine: 10, isFree: true, active: true, monthlyEmails: 30,
       // Como a migração 0052 deixou os planos existentes; a provedora ajusta-o no painel.
       features: [...PLAN_FEATURE_KEYS],
     });

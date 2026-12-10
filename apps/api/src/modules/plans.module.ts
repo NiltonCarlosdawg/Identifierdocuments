@@ -15,6 +15,7 @@ export const plansModule = new (Elysia as any)({ prefix: "/plans" })
       monthlyOnlineIdentifiers: plans.monthlyOnlineIdentifiers,
       offlineBudgetPerMachine: plans.offlineBudgetPerMachine,
       monthlyIdentifiersPerUser: plans.monthlyIdentifiersPerUser,
+      monthlyEmails: plans.monthlyEmails,
       features: plans.features,
     }).from(plans).where(eq(plans.active, true));
     return { plans: rows, features: PLAN_FEATURE_KEYS.map(key => ({ key, name: PLAN_FEATURES[key].name })) };

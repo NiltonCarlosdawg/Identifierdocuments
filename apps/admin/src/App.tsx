@@ -87,7 +87,7 @@ function Orders() {
 
 const EMPTY_PLAN: PlanDraft = {
   name: "", price: 0, maxUsers: 5, monthlyOnlineIdentifiers: 100, monthlyIdentifiersPerUser: null,
-  offlineBudgetPerMachine: 100, features: [],
+  monthlyEmails: null, offlineBudgetPerMachine: 100, features: [],
 };
 const kz = (n: number) => n === 0 ? "Gratuito" : `${n.toLocaleString("pt-PT")} Kz`;
 
@@ -112,6 +112,7 @@ function Plans() {
     setForm({
       name: p.name, price: p.price, maxUsers: p.maxUsers, monthlyOnlineIdentifiers: p.monthlyOnlineIdentifiers,
       monthlyIdentifiersPerUser: p.monthlyIdentifiersPerUser, offlineBudgetPerMachine: p.offlineBudgetPerMachine,
+      monthlyEmails: p.monthlyEmails ?? null,
       features: p.features ?? [],
     });
   };
@@ -127,7 +128,7 @@ function Plans() {
       await api.savePlan({
         id: p.id, name: p.name, price: p.price, maxUsers: p.maxUsers, monthlyOnlineIdentifiers: p.monthlyOnlineIdentifiers,
         monthlyIdentifiersPerUser: p.monthlyIdentifiersPerUser, offlineBudgetPerMachine: p.offlineBudgetPerMachine,
-        features: p.features ?? [], active,
+        monthlyEmails: p.monthlyEmails ?? null, features: p.features ?? [], active,
       });
       refresh();
     } catch (e) { alert(friendlyError(e)); }
@@ -160,6 +161,11 @@ function Plans() {
               onChange={e => setForm(f => ({ ...f, monthlyIdentifiersPerUser: e.target.value === "" ? null : Number(e.target.value) }))} />
           </label>
           <label>Números offline por máquina<input type="number" min={1} value={form.offlineBudgetPerMachine} onChange={num("offlineBudgetPerMachine")} /></label>
+          <label>E-mails por mês
+            <input data-testid="plan-emails-month" type="number" min={1} placeholder="Sem limite"
+              value={form.monthlyEmails ?? ""}
+              onChange={e => setForm(f => ({ ...f, monthlyEmails: e.target.value === "" ? null : Number(e.target.value) }))} />
+          </label>
         </div>
         <h4>Funcionalidades extra</h4>
         <div className="feature-list">
@@ -179,7 +185,7 @@ function Plans() {
       <div className="table-scroll">
         <table data-testid="plans-matrix">
           <thead><tr>
-            <th>Plano</th><th>Preço</th><th>Utilizadores</th><th>Ident./mês</th><th>Por utilizador</th>
+            <th>Plano</th><th>Preço</th><th>Utilizadores</th><th>Ident./mês</th><th>Por utilizador</th><th>E-mails/mês</th>
             {features.map(f => <th key={f.key}>{f.name}</th>)}
             <th>Estado</th><th></th>
           </tr></thead>
@@ -190,6 +196,7 @@ function Plans() {
               <td>{p.maxUsers}</td>
               <td>{p.monthlyOnlineIdentifiers}</td>
               <td>{p.monthlyIdentifiersPerUser ?? "—"}</td>
+              <td>{p.monthlyEmails ?? "—"}</td>
               {features.map(f => <td key={f.key} className="check">{(p.features ?? []).includes(f.key) ? "✓" : "—"}</td>)}
               <td>{p.active ? "Activo" : "Inactivo"}</td>
               <td className="row-actions">

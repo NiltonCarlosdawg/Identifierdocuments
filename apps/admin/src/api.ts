@@ -17,6 +17,8 @@ export type Plan = {
   monthlyOnlineIdentifiers: number; offlineBudgetPerMachine: number;
   /** Identificadores por utilizador e por mês; null = sem limite por utilizador. */
   monthlyIdentifiersPerUser: number | null;
+  /** E-mails por mês da organização; null = sem limite. */
+  monthlyEmails: number | null;
   /** Funcionalidades incluídas (catálogo em GET /provider/plan-features). */
   features: string[];
   isFree: boolean; active: boolean;
@@ -24,7 +26,7 @@ export type Plan = {
 
 export type PlanFeatureInfo = { key: string; name: string; description: string };
 
-export type PlanDraft = Pick<Plan, "name" | "price" | "maxUsers" | "monthlyOnlineIdentifiers" | "offlineBudgetPerMachine" | "monthlyIdentifiersPerUser" | "features"> & { id?: string; active?: boolean };
+export type PlanDraft = Pick<Plan, "name" | "price" | "maxUsers" | "monthlyOnlineIdentifiers" | "offlineBudgetPerMachine" | "monthlyIdentifiersPerUser" | "monthlyEmails" | "features"> & { id?: string; active?: boolean };
 
 export type Order = {
   id: string; tenantId: string | null; planId: string; paymentMethod: string;

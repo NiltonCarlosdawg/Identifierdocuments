@@ -122,6 +122,15 @@ O aviso chega em `POST /webhooks/email-events/resend` ou `/sendgrid`, com o segr
 
 Na verificação diária (08:00 UTC), cada pessoa com trabalho à espera recebe **um** e-mail com as aprovações pendentes e os pedidos de assinatura que já pode assinar (jobs/daily-digest.ts). Não sai e-mail a quem não tem nada. A dedupe `daily-digest:<dia>` garante um só e-mail por pessoa e por dia. Preferência: `email_daily_digest`.
 
+### Quota de e-mails por plano (desde 10/12/2026, migração `0067_email_quota.sql`)
+
+Cada plano tem `monthly_emails`: o número de e-mails que uma organização pode pedir por mês. O plano gratuito fica com **30**; nos outros planos a provedora define o valor no painel (Planos › E-mails por mês). Um valor vazio no painel significa **sem limite**.
+
+- A quota conta todos os e-mails do mês em `email_logs`, incluindo os que falharam, porque mede o volume pedido.
+- A verificação corre dentro da transacção do evento (`emailQuotaLeft`), antes de inserir na fila. Com a quota esgotada, o e-mail não entra na fila.
+- Os avisos obrigatórios (`password_changed` e `license_alert`) não contam para a quota e saem sempre.
+- A quota repõe-se no primeiro dia do mês (UTC), como a dos identificadores.
+
 ## 3. Modelo de dados (migração `0025_email_notifications.sql`)
 
 **`tenant_email_settings`** (1 linha por tenant, PK = `tenant_id`): `provider` (`smtp` | `resend` | `sendgrid`), `from_email`, `from_name`, `reply_to`, `smtp_host`, `smtp_port`, `smtp_security` (`ssl` | `starttls` | `none`), `smtp_user`, `secret_encrypted`, `enabled`, `verified_at`, `last_test_at`, `last_test_error`, `updated_by`, datas.

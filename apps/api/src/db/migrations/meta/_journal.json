@@ -470,6 +470,13 @@
       "when": 1799700000000,
       "tag": "0066_email_branding",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1799800000000,
+      "tag": "0067_email_quota",
+      "breakpoints": true
     }
   ]
 }
