@@ -9,8 +9,16 @@
  *   por isso uma correcção ao template aplica-se também aos e-mails ainda na fila.
  */
 
+/** Marca da organização (0066), carregada pelo worker e injectada em cada e-mail. */
+export interface EmailBranding {
+  logoUrl?: string | null;
+  accentColor?: string | null;
+  footerNote?: string | null;
+}
+
 export interface DocumentApprovedData {
   tenantName: string;
+  branding?: EmailBranding | null;
   recipientName: string;
   documentIdentifier: string;
   documentTitle: string;
@@ -22,6 +30,7 @@ export interface DocumentApprovedData {
 
 export interface DocumentSharedData {
   tenantName: string;
+  branding?: EmailBranding | null;
   recipientName: string;
   senderName: string;
   documentIdentifier: string;
@@ -34,6 +43,7 @@ export interface DocumentSharedData {
 
 export interface TestEmailData {
   tenantName: string;
+  branding?: EmailBranding | null;
   sender: string;
 }
 
@@ -44,6 +54,7 @@ export interface TestEmailData {
  */
 export interface AttentionData {
   tenantName: string;
+  branding?: EmailBranding | null;
   recipientName: string;
   /** Título no corpo do e-mail. */
   title: string;
@@ -140,17 +151,26 @@ function row(label: string, value: string): string {
   </tr>`;
 }
 
-function button(url: string, label: string): string {
+/** Cor principal da marca; qualquer valor fora de #RRGGBB cai na cor do DocID. */
+export function accentOf(branding?: EmailBranding | null): string {
+  return branding?.accentColor && /^#[0-9a-fA-F]{6}$/.test(branding.accentColor) ? branding.accentColor : COLORS.primary;
+}
+
+function button(url: string, label: string, accent = COLORS.primary): string {
   return `<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:24px 0 8px;">
-    <tr><td style="border-radius:6px;background:${COLORS.primary};">
+    <tr><td style="border-radius:6px;background:${esc(accent)};">
       <a href="${esc(url)}" target="_blank" rel="noopener"
          style="display:inline-block;padding:12px 22px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:6px;">${esc(label)}</a>
     </td></tr>
   </table>`;
 }
 
-function layout(opts: { preheader: string; tenantName: string; badge?: string; tone?: { fg: string; bg: string }; title: string; body: string }): string {
+function layout(opts: {
+  preheader: string; tenantName: string; badge?: string; tone?: { fg: string; bg: string }; title: string; body: string;
+  branding?: EmailBranding | null;
+}): string {
   const tone = opts.tone ?? { fg: COLORS.success, bg: COLORS.successBg };
+  const logo = safeUrl(opts.branding?.logoUrl);
   const badge = opts.badge
     ? `<div style="display:inline-block;padding:4px 10px;border-radius:999px;background:${tone.bg};color:${tone.fg};font-size:12px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;margin-bottom:12px;">${esc(opts.badge)}</div>`
     : "";
@@ -170,6 +190,7 @@ function layout(opts: { preheader: string; tenantName: string; badge?: string; t
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:${COLORS.bg};">
   <tr><td align="center" style="padding:24px 12px;">
     <table role="presentation" class="container" width="600" cellspacing="0" cellpadding="0" border="0" style="width:600px;max-width:600px;">
+      ${logo ? `<tr><td class="px" style="padding:0 32px 12px;"><img src="${esc(logo)}" alt="${esc(opts.tenantName)}" height="32" style="height:32px;max-width:180px;display:block;border:0;"></td></tr>` : ""}
       <tr><td class="px" style="padding:0 32px 16px;color:${COLORS.muted};font-size:13px;font-weight:600;">${esc(opts.tenantName)}</td></tr>
       <tr><td class="px" style="background:${COLORS.card};border:1px solid ${COLORS.border};border-radius:10px;padding:32px;">
         ${badge}
@@ -178,6 +199,7 @@ function layout(opts: { preheader: string; tenantName: string; badge?: string; t
       </td></tr>
       <tr><td class="px" style="padding:16px 32px;color:${COLORS.muted};font-size:12px;line-height:1.5;">
         Mensagem automática enviada por ${esc(opts.tenantName)} através do DocID. Não responda a este e-mail se não for necessário.
+        ${opts.branding?.footerNote ? `<div style="margin-top:6px;color:${COLORS.text};">${esc(opts.branding.footerNote)}</div>` : ""}
       </td></tr>
     </table>
   </td></tr>
@@ -189,6 +211,7 @@ function layout(opts: { preheader: string; tenantName: string; badge?: string; t
 export function renderDocumentApproved(d: DocumentApprovedData): RenderedEmail {
   const when = formatDateTime(d.approvedAt);
   const link = safeUrl(d.link);
+  const accent = accentOf(d.branding);
   const subject = cleanSubject(`Documento aprovado: ${d.documentIdentifier} — ${d.documentTitle}`);
   const notes = d.notes?.trim()
     ? `<div style="margin-top:16px;padding:12px 14px;border-left:3px solid ${COLORS.border};color:${COLORS.text};font-size:14px;line-height:1.5;">
@@ -205,7 +228,7 @@ export function renderDocumentApproved(d: DocumentApprovedData): RenderedEmail {
       ${row("Data e hora", esc(when))}
     </table>
     ${notes}
-    ${link ? button(link, "Ver documento") : ""}
+    ${link ? button(link, "Ver documento", accent) : ""}
     ${link ? `<p style="margin:8px 0 0;font-size:12px;color:${COLORS.muted};">O link é pessoal e expira. Também pode abrir o documento na aplicação DocID.</p>` : ""}`;
   const text = [
     `Olá ${d.recipientName},`,
@@ -223,13 +246,14 @@ export function renderDocumentApproved(d: DocumentApprovedData): RenderedEmail {
   return {
     subject,
     text,
-    html: layout({ preheader: `${d.approverName} aprovou ${d.documentIdentifier}.`, tenantName: d.tenantName, badge: "Aprovado", title: "Documento aprovado", body }),
+    html: layout({ preheader: `${d.approverName} aprovou ${d.documentIdentifier}.`, tenantName: d.tenantName, badge: "Aprovado", title: "Documento aprovado", body, branding: d.branding }),
   };
 }
 
 export function renderDocumentShared(d: DocumentSharedData): RenderedEmail {
   const when = formatDateTime(d.sharedAt);
   const link = safeUrl(d.link);
+  const accent = accentOf(d.branding);
   const subject = cleanSubject(`${d.senderName} enviou-lhe um documento: ${d.documentTitle}`);
   const target = d.sectorName ? ` com o sector <strong>${esc(d.sectorName)}</strong>` : " consigo";
   const summary = d.summary?.trim()
@@ -245,7 +269,7 @@ export function renderDocumentShared(d: DocumentSharedData): RenderedEmail {
       ${row("Data e hora", esc(when))}
     </table>
     ${summary}
-    ${link ? button(link, "Abrir documento") : ""}
+    ${link ? button(link, "Abrir documento", accent) : ""}
     ${link ? `<p style="margin:8px 0 0;font-size:12px;color:${COLORS.muted};">O link é pessoal, expira e só funciona enquanto tiver acesso ao documento.</p>` : `<p style="margin:16px 0 0;font-size:14px;color:${COLORS.muted};">Abra a aplicação DocID para consultar o documento.</p>`}`;
   const text = [
     `Olá ${d.recipientName},`,
@@ -264,7 +288,7 @@ export function renderDocumentShared(d: DocumentSharedData): RenderedEmail {
   return {
     subject,
     text,
-    html: layout({ preheader: `${d.senderName} enviou-lhe ${d.documentIdentifier}.`, tenantName: d.tenantName, title: "Recebeu um documento", body }),
+    html: layout({ preheader: `${d.senderName} enviou-lhe ${d.documentIdentifier}.`, tenantName: d.tenantName, title: "Recebeu um documento", body, branding: d.branding }),
   };
 }
 
@@ -273,7 +297,7 @@ export function renderTestEmail(d: TestEmailData): RenderedEmail {
   return {
     subject: cleanSubject(`Teste de envio — ${d.tenantName}`),
     text: `Este é um e-mail de teste. Se o recebeu, o envio a partir de ${d.sender} está a funcionar.\n\n— ${d.tenantName} (DocID)`,
-    html: layout({ preheader: "Teste de configuração de e-mail.", tenantName: d.tenantName, title: "Configuração de e-mail OK", body }),
+    html: layout({ preheader: "Teste de configuração de e-mail.", tenantName: d.tenantName, title: "Configuração de e-mail OK", body, branding: d.branding }),
   };
 }
 
@@ -300,7 +324,7 @@ export function renderAttention(d: AttentionData): RenderedEmail {
     ${table}
     ${note}
     ${action}
-    ${link ? button(link, d.linkLabel || "Abrir documento") : ""}
+    ${link ? button(link, d.linkLabel || "Abrir documento", accentOf(d.branding)) : ""}
     ${link ? `<p style="margin:8px 0 0;font-size:12px;color:${COLORS.muted};">${esc(d.linkNote || "O link é pessoal, expira e só funciona enquanto tiver acesso ao documento.")}</p>` : ""}`;
   const text = [
     `Olá ${d.recipientName},`,
@@ -316,7 +340,7 @@ export function renderAttention(d: AttentionData): RenderedEmail {
   return {
     subject: cleanSubject(d.subject),
     text,
-    html: layout({ preheader: d.intro[0] ?? d.title, tenantName: d.tenantName, badge: d.badge ?? undefined, tone, title: d.title, body }),
+    html: layout({ preheader: d.intro[0] ?? d.title, tenantName: d.tenantName, badge: d.badge ?? undefined, tone, title: d.title, body, branding: d.branding }),
   };
 }
 

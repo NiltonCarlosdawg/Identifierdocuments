@@ -463,6 +463,13 @@
       "when": 1799600000000,
       "tag": "0065_email_delivery_function",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1799700000000,
+      "tag": "0066_email_branding",
+      "breakpoints": true
     }
   ]
 }

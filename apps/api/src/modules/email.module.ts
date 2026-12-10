@@ -41,6 +41,10 @@ const settingsBody = t.Object({
   /** Password SMTP ou chave de API. Omitir para manter o segredo já guardado. */
   secret: t.Optional(t.String({ maxLength: 2048 })),
   enabled: t.Optional(t.Boolean()),
+  /** Marca nos e-mails (0066). */
+  logoUrl: t.Optional(t.Union([t.String({ maxLength: 500 }), t.Null()])),
+  accentColor: t.Optional(t.Union([t.String({ maxLength: 7 }), t.Null()])),
+  footerNote: t.Optional(t.Union([t.String({ maxLength: 200 }), t.Null()])),
 });
 
 const fail = (set: any, status: number, code: string, message: string) => {
@@ -52,6 +56,17 @@ const fail = (set: any, status: number, code: string, message: string) => {
 async function saveSettings({ tenantId, auth, body, set, request }: any) {
   if (!isValidEmail(body.fromEmail)) return fail(set, 422, "VALIDATION_ERROR", "E-mail do remetente inválido.");
   if (body.replyTo && !isValidEmail(body.replyTo)) return fail(set, 422, "VALIDATION_ERROR", "E-mail de resposta inválido.");
+  if (body.logoUrl) {
+    try {
+      const u = new URL(body.logoUrl);
+      if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error("protocolo");
+    } catch {
+      return fail(set, 422, "VALIDATION_ERROR", "O endereço do logótipo tem de começar por https:// ou http://.");
+    }
+  }
+  if (body.accentColor && !/^#[0-9a-fA-F]{6}$/.test(body.accentColor)) {
+    return fail(set, 422, "VALIDATION_ERROR", "A cor tem de ter o formato #RRGGBB.");
+  }
 
   if (body.provider === "smtp") {
     if (!body.smtpHost || !body.smtpPort || !body.smtpSecurity) {
@@ -92,6 +107,9 @@ async function saveSettings({ tenantId, auth, body, set, request }: any) {
         smtpPort: body.provider === "smtp" ? body.smtpPort : null,
         smtpSecurity: body.provider === "smtp" ? body.smtpSecurity : null,
         smtpUser: body.provider === "smtp" ? (body.smtpUser?.trim() || null) : null,
+        logoUrl: body.logoUrl?.trim() || null,
+        accentColor: body.accentColor?.trim() || null,
+        footerNote: body.footerNote?.trim().slice(0, 200) || null,
         secretEncrypted,
         enabled: body.enabled ?? existing?.enabled ?? true,
         verifiedAt: null, // qualquer alteração exige novo teste
@@ -105,7 +123,10 @@ async function saveSettings({ tenantId, auth, body, set, request }: any) {
       await tx.insert(auditLogs).values({
         tenantId, userId: auth.userId, action: "EMAIL_SETTINGS_UPDATED", resource: "tenant_email_settings",
         resourceId: tenantId, ip: getClientIp(request),
-        metadata: JSON.stringify({ provider: body.provider, fromEmail: values.fromEmail, secretChanged: body.secret !== undefined }),
+        metadata: JSON.stringify({
+          provider: body.provider, fromEmail: values.fromEmail, secretChanged: body.secret !== undefined,
+          brandingChanged: Boolean(body.logoUrl !== undefined || body.accentColor !== undefined || body.footerNote !== undefined),
+        }),
       });
       return { data: publicSettings(saved) };
     });
@@ -121,13 +142,17 @@ async function sendTestEmail({ tenantId, auth, body, set }: any) {
   }
   const prep = await withTenant(tenantId, async (tx) => {
     const org = await tx.query.organizations.findFirst({ where: eq(organizations.id, tenantId) });
-    return { resolution: await resolveSender(tx, tenantId), tenantName: org?.name ?? "DocID" };
+    const cfg = await tx.query.tenantEmailSettings.findFirst({
+      where: eq(tenantEmailSettings.tenantId, tenantId),
+      columns: { logoUrl: true, accentColor: true, footerNote: true },
+    });
+    return { resolution: await resolveSender(tx, tenantId), tenantName: org?.name ?? "DocID", branding: cfg ?? null };
   });
   const res0 = prep.resolution;
   if (res0.ok === false) return fail(set, 422, res0.reason, res0.message);
   const sender = res0.sender;
   const senderLabel = formatAddress(sender.fromName, sender.fromEmail);
-  const rendered = renderTestEmail({ tenantName: prep.tenantName, sender: senderLabel });
+  const rendered = renderTestEmail({ tenantName: prep.tenantName, sender: senderLabel, branding: prep.branding });
 
   let error: string | null = null;
   let messageId: string | null = null;

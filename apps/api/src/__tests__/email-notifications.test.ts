@@ -155,6 +155,27 @@ describe("templates", () => {
     const noLink = tpl.renderDocumentShared({ ...shared, link: null });
     expect(noLink.html).toContain("Abra a aplicação DocID");
   });
+  const dig = {
+    tenantName: "Empresa A", recipientName: "Ana", title: "O que tem por fazer hoje", subject: "Resumo do dia",
+    badge: "Resumo diário", tone: "info" as const, intro: ["Uma aprovação à espera."],
+    rows: [["X-1", "aprovação"]] as Array<[string, string]>, action: "Abra a aplicação DocID.",
+    at: "2026-12-10T08:00:00Z", link: "https://api.exemplo.ao/x", linkLabel: "Abrir",
+  };
+  it("usa a marca da organização no logótipo, botão e rodapé", () => {
+    const r = tpl.renderAttention({
+      ...dig, branding: { logoUrl: "https://empresa.ao/logo.png", accentColor: "#0f766e", footerNote: "Apoio: apoio@empresa.ao" },
+    });
+    expect(r.html).toContain("https://empresa.ao/logo.png");
+    expect(r.html).toContain("#0f766e");
+    expect(r.html).toContain("Apoio: apoio@empresa.ao");
+  });
+
+  it("ignora cor e logótipo inválidos", () => {
+    const r = tpl.renderAttention({ ...dig, branding: { logoUrl: "javascript:alert(1)", accentColor: "vermelho" } });
+    expect(r.html).not.toContain("javascript:");
+    expect(r.html).toContain("#1d4ed8");
+  });
+
   it("rejeita links javascript: e quebras de linha no assunto", () => {
     const r = tpl.renderDocumentApproved({ ...base, link: "javascript:alert(1)", documentTitle: "A\r\nBcc: x@y.z" });
     expect(r.html).not.toContain("javascript:");

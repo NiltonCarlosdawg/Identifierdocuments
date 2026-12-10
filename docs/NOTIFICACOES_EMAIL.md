@@ -44,6 +44,18 @@ O link de assinatura é pessoal (tenant + pedido + assinante), expira com `EMAIL
 
 Os e-mails de **aprovação pendente** e **pedido de acesso** (secção anterior) também levam um link pessoal (`/email-links/approval`) para aprovar ou recusar com observações. O servidor confirma a conta activa e que o pedido continua atribuído a essa pessoa: depois de encaminhado, o link antigo deixa de funcionar.
 
+### Marca da organização (desde 10/12/2026, migração `0066_email_branding.sql`)
+
+Cada organização pode pôr a sua marca nos e-mails que saem pelo DocID:
+
+| Campo | Regra |
+|---|---|
+| `logoUrl` | Endereço público `http(s)` de uma imagem. Vai no topo do e-mail |
+| `accentColor` | `#RRGGBB`. Usado no botão de acção |
+| `footerNote` | Até 200 caracteres. Aparece no rodapé |
+
+Os valores são validados na API e por um `CHECK` na base. Um valor inválido antigo (ex.: imagem que deixou de existir) não parte o e-mail: o template ignora a cor fora do formato e o logótipo que não seja `http(s)`. O worker carrega a marca dentro de `withTenant` e injecta-a no template no momento do envio, por isso uma alteração aplica-se também aos e-mails que já estão na fila.
+
 ### Preferências
 
 O utilizador escolhe em Configurações › Notificações › "Avisos por e-mail" (separador visível a todos os utilizadores, não só aos administradores). Na API ficam em `notification_preferences`: `email: false` desliga tudo, e `email_<evento>: false` desliga um tipo (ex.: `email_approval_requested`). `password_changed` ignora as preferências. As chaves aceites estão em `NOTIFICATION_PREFERENCE_KEYS` (`auth.module.ts`); chaves desconhecidas são descartadas.

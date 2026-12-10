@@ -844,6 +844,10 @@ export const tenantEmailSettings = pgTable("tenant_email_settings", {
   smtpUser: text("smtp_user"),
   /** Password SMTP ou chave de API, encriptada (ver lib/secret-box.ts). Nunca devolver na API. */
   secretEncrypted: text("secret_encrypted"),
+  /** Marca nos e-mails (0066): logótipo público, cor #RRGGBB e nota curta do rodapé. */
+  logoUrl: text("logo_url"),
+  accentColor: text("accent_color"),
+  footerNote: text("footer_note"),
   enabled: boolean("enabled").notNull().default(true),
   verifiedAt: timestamp("verified_at", { withTimezone: true }),
   lastTestAt: timestamp("last_test_at", { withTimezone: true }),

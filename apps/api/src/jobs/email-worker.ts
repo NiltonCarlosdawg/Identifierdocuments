@@ -1,7 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "../db";
 import { withTenant } from "../db/withTenant";
-import { emailLogs } from "../db/schema";
+import { emailLogs, tenantEmailSettings } from "../db/schema";
 import { logger } from "../lib/logger";
 import { buildApprovalUrl, buildDownloadUrl, buildSignatureUrl, unsubscribeHeaders } from "../lib/signed-link";
 import { isSuppressed } from "../services/email/suppression.service";
@@ -44,10 +44,14 @@ async function processOne(id: string, tenantId: string): Promise<void> {
     if (!row || row.status !== "sending") return null;
     const resolution = await resolveSender(tx, tenantId);
     const suppressed = await isSuppressed(tx, tenantId, row.recipientEmail);
-    return { row, resolution, suppressed };
+    const cfg = await tx.query.tenantEmailSettings.findFirst({
+      where: eq(tenantEmailSettings.tenantId, tenantId),
+      columns: { logoUrl: true, accentColor: true, footerNote: true },
+    });
+    return { row, resolution, suppressed, branding: cfg ?? null };
   });
   if (!prepared) return;
-  const { row, resolution, suppressed } = prepared;
+  const { row, resolution, suppressed, branding } = prepared;
 
   if (suppressed) {
     await withTenant(tenantId, (tx) => tx.update(emailLogs).set({
@@ -69,6 +73,7 @@ async function processOne(id: string, tenantId: string): Promise<void> {
   const sender = resolution.sender;
   try {
     const data = { ...(row.templateData as Record<string, unknown>) };
+    if (branding) data.branding = branding;
     if (data.withLink && row.recipientUserId && row.documentId) {
       data.link = data.linkKind === "sign" && typeof data.requestId === "string"
         ? buildSignatureUrl({ t: tenantId, r: data.requestId, u: row.recipientUserId })

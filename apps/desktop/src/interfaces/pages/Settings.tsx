@@ -1000,6 +1000,7 @@ export type EmailForm = {
   fromEmail: string; fromName: string; replyTo: string;
   smtpHost: string; smtpPort: string; smtpSecurity: "ssl" | "starttls" | "none"; smtpUser: string;
   secret: string; enabled: boolean;
+  logoUrl?: string; accentColor?: string; footerNote?: string;
 };
 
 export function emailSettingsPayload(f: EmailForm) {
@@ -1009,6 +1010,9 @@ export function emailSettingsPayload(f: EmailForm) {
     fromName: f.fromName.trim() || null,
     replyTo: f.replyTo.trim() || null,
     enabled: f.enabled,
+    ...(f.logoUrl !== undefined ? { logoUrl: f.logoUrl.trim() || null } : {}),
+    ...(f.accentColor !== undefined ? { accentColor: f.accentColor.trim() || null } : {}),
+    ...(f.footerNote !== undefined ? { footerNote: f.footerNote.trim() || null } : {}),
   };
   const secret = f.secret ? { secret: f.secret } : {};
   if (f.provider === "smtp") {
@@ -1022,6 +1026,7 @@ type EmailSettingsView = {
   fromEmail: string; fromName: string | null; replyTo: string | null;
   smtpHost: string | null; smtpPort: number | null; smtpSecurity: "ssl" | "starttls" | "none" | null;
   smtpUser: string | null; enabled: boolean; hasSecret: boolean;
+  logoUrl: string | null; accentColor: string | null; footerNote: string | null;
   verifiedAt: string | null; lastTestAt: string | null; lastTestError: string | null;
 };
 
@@ -1043,7 +1048,7 @@ const SUPPRESSION_LABELS: Record<EmailSuppression["reason"], string> = {
 const emptyEmailForm: EmailForm = {
   provider: "smtp", fromEmail: "", fromName: "", replyTo: "",
   smtpHost: "", smtpPort: "587", smtpSecurity: "starttls", smtpUser: "",
-  secret: "", enabled: true,
+  secret: "", enabled: true, logoUrl: "", accentColor: "", footerNote: "",
 };
 
 type QuickResult = {
@@ -1081,6 +1086,7 @@ function EmailTab() {
           provider: v.provider, fromEmail: v.fromEmail, fromName: v.fromName ?? "", replyTo: v.replyTo ?? "",
           smtpHost: v.smtpHost ?? "", smtpPort: String(v.smtpPort ?? 587), smtpSecurity: v.smtpSecurity ?? "starttls",
           smtpUser: v.smtpUser ?? "", secret: "", enabled: v.enabled,
+          logoUrl: v.logoUrl ?? "", accentColor: v.accentColor ?? "", footerNote: v.footerNote ?? "",
         });
       }
     } catch (err: any) { setError(mapError(err, "Não foi possível carregar a configuração de e-mail.")); }
@@ -1171,6 +1177,15 @@ function EmailTab() {
           </label>
           <label className="text-xs text-docid-muted">Responder a
             <input className="docid-input mt-1 w-full" value={form.replyTo} onChange={e => set("replyTo", e.target.value)} />
+          </label>
+          <label className="text-xs text-docid-muted">Logótipo (endereço público da imagem)
+            <input data-testid="email-logo" className="docid-input mt-1 w-full" value={form.logoUrl ?? ""} onChange={e => set("logoUrl", e.target.value)} placeholder="https://empresa.ao/logo.png" />
+          </label>
+          <label className="text-xs text-docid-muted">Cor principal
+            <input data-testid="email-accent" className="docid-input mt-1 w-full" value={form.accentColor ?? ""} onChange={e => set("accentColor", e.target.value)} placeholder="#1d4ed8" maxLength={7} />
+          </label>
+          <label className="text-xs text-docid-muted">Nota do rodapé
+            <input data-testid="email-footer" className="docid-input mt-1 w-full" value={form.footerNote ?? ""} onChange={e => set("footerNote", e.target.value)} placeholder="Apoio: apoio@empresa.ao" maxLength={200} />
           </label>
         </div>
 
