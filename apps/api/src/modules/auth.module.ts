@@ -1,6 +1,6 @@
 import Elysia from "elysia";
 import { Type as t } from "@sinclair/typebox";
-import { login, getMe, changePassword, refreshToken, forgotPassword, resetPassword, completeMfaLogin, requestLoginCode, verifyLoginCode, requestEmailMfa, enableEmailMfa, disableEmailMfa } from "../services/auth.service";
+import { login, getMe, changePassword, updateLanguage, refreshToken, forgotPassword, resetPassword, completeMfaLogin, requestLoginCode, verifyLoginCode, requestEmailMfa, enableEmailMfa, disableEmailMfa } from "../services/auth.service";
 import { disableMfa, enableMfa, MfaError, mfaStatus, startMfaSetup } from "../services/mfa.service";
 import { createHash } from "node:crypto";
 import { WEB_CLIENT_ID_PATTERN } from "../services/web-device.service";
@@ -301,4 +301,14 @@ export const authModule = new (Elysia as any)({ prefix: "/auth" })
     // Só chaves conhecidas (as outras eram descartadas em silêncio e a escolha perdia-se).
     body: t.Object(Object.fromEntries(NOTIFICATION_PREFERENCE_KEYS.map((k) => [k, t.Optional(t.Boolean())]))),
     detail: { summary: "Actualizar preferências de notificação", tags: ["Autenticação"] },
+  })
+
+  .use(requireAuth())
+  .patch("/me/language", async (ctx: any) => {
+    const { auth, body, set } = ctx;
+    try { return { data: await updateLanguage(auth!, body.language) }; }
+    catch (err: any) { set.status = 400; return { error: { code: "LANGUAGE_ERROR", message: safeError(err) } }; }
+  }, {
+    body: t.Object({ language: t.String({ minLength: 2, maxLength: 5 }) }),
+    detail: { summary: "Actualizar idioma dos e-mails", tags: ["Autenticação"] },
   });

@@ -170,9 +170,18 @@ export async function getMe(auth: AuthPayload) {
     organization: user.organization?.name ?? null,
     organizationSlug: user.organization?.slug ?? null,
     notificationPreferences: user.notificationPreferences,
+    language: user.language ?? "pt",
     roles,
     createdAt: user.createdAt,
   };
+}
+
+export async function updateLanguage(auth: AuthPayload, language: string) {
+  if (language !== "pt" && language !== "en") throw new Error("Idioma não suportado.");
+  return withTenant(auth.tenantId, async (tx) => {
+    const [row] = await tx.update(users).set({ language }).where(eq(users.id, auth.userId)).returning({ id: users.id, language: users.language });
+    return row;
+  });
 }
 
 export async function changePassword(auth: AuthPayload, currentPassword: string, newPassword: string) {

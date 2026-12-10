@@ -512,6 +512,13 @@
       "when": 1800300000000,
       "tag": "0072_email_capture_v2",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1800400000000,
+      "tag": "0073_email_i18n",
+      "breakpoints": true
     }
   ]
 }

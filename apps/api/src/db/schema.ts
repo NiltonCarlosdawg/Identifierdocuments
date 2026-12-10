@@ -119,6 +119,7 @@ export const users = pgTable("users", {
   fullName: text("full_name").notNull(),
   isActive: boolean("is_active").notNull().default(true),
   notificationPreferences: jsonb("notification_preferences").notNull().default("{}"),
+  language: text("language").notNull().default("pt"),
   // WhatsApp (migração 0043): número com consentimento e confirmado por código.
   whatsappPhone: text("whatsapp_phone"),
   whatsappOptInAt: timestamp("whatsapp_opt_in_at", { withTimezone: true }),
@@ -959,6 +960,7 @@ export const emailLogs = pgTable("email_logs", {
   messageId: text("message_id"),
   lastError: text("last_error"),
   dedupeKey: text("dedupe_key"),
+  language: text("language").notNull().default("pt"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   sentAt: timestamp("sent_at", { withTimezone: true }),

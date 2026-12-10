@@ -120,14 +120,17 @@ function cleanSubject(s: string): string {
   return s.replace(/[\r\n]+/g, " ").trim().slice(0, 200);
 }
 
-export function formatDateTime(iso: string, timeZone = process.env.EMAIL_TIMEZONE || "Africa/Luanda"): string {
+export function formatDateTime(iso: string, timeZone = process.env.EMAIL_TIMEZONE || "Africa/Luanda", lang: string = "pt"): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  const parts = new Intl.DateTimeFormat("pt-PT", {
+  const locale = lang === "en" ? "en-GB" : "pt-PT";
+  const parts = new Intl.DateTimeFormat(locale, {
     timeZone, day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false,
   }).formatToParts(d);
   const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
-  return `${get("day")}/${get("month")}/${get("year")} às ${get("hour")}h${get("minute")}`;
+  return lang === "en"
+    ? `${get("day")}/${get("month")}/${get("year")} at ${get("hour")}:${get("minute")}`
+    : `${get("day")}/${get("month")}/${get("year")} às ${get("hour")}h${get("minute")}`;
 }
 
 const COLORS = {
@@ -172,14 +175,16 @@ function button(url: string, label: string, accent = COLORS.primary): string {
 function layout(opts: {
   preheader: string; tenantName: string; badge?: string; tone?: { fg: string; bg: string }; title: string; body: string;
   branding?: EmailBranding | null;
+  lang?: string;
 }): string {
   const tone = opts.tone ?? { fg: COLORS.success, bg: COLORS.successBg };
+  const lang = opts.lang ?? "pt";
   const logo = safeUrl(opts.branding?.logoUrl);
   const badge = opts.badge
     ? `<div style="display:inline-block;padding:4px 10px;border-radius:999px;background:${tone.bg};color:${tone.fg};font-size:12px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;margin-bottom:12px;">${esc(opts.badge)}</div>`
     : "";
   return `<!doctype html>
-<html lang="pt">
+<html lang="${lang === "en" ? "en" : "pt"}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -202,7 +207,7 @@ function layout(opts: {
         ${opts.body}
       </td></tr>
       <tr><td class="px" style="padding:16px 32px;color:${COLORS.muted};font-size:12px;line-height:1.5;">
-        Mensagem automática enviada por ${esc(opts.tenantName)} através do DocID. Não responda a este e-mail se não for necessário.
+        ${lang === "en" ? "Automatic message sent by " + esc(opts.tenantName) + " via DocID. You do not need to reply to this email." : "Mensagem automática enviada por " + esc(opts.tenantName) + " através do DocID. Não responda a este e-mail se não for necessário."}
         ${opts.branding?.footerNote ? `<div style="margin-top:6px;color:${COLORS.text};">${esc(opts.branding.footerNote)}</div>` : ""}
       </td></tr>
     </table>
@@ -212,11 +217,11 @@ function layout(opts: {
 </html>`;
 }
 
-export function renderDocumentApproved(d: DocumentApprovedData): RenderedEmail {
-  const when = formatDateTime(d.approvedAt);
+export function renderDocumentApproved(d: DocumentApprovedData, lang: string = "pt"): RenderedEmail {
+  const when = formatDateTime(d.approvedAt, undefined, lang);
   const link = safeUrl(d.link);
   const accent = accentOf(d.branding);
-  const subject = cleanSubject(`Documento aprovado: ${d.documentIdentifier} — ${d.documentTitle}`);
+  const subject = cleanSubject(lang === "en" ? `Document approved: ${d.documentIdentifier} — ${d.documentTitle}` : `Documento aprovado: ${d.documentIdentifier} — ${d.documentTitle}`);
   const notes = d.notes?.trim()
     ? `<div style="margin-top:16px;padding:12px 14px;border-left:3px solid ${COLORS.border};color:${COLORS.text};font-size:14px;line-height:1.5;">
          <div style="color:${COLORS.muted};font-size:12px;margin-bottom:4px;">Observações de ${esc(d.approverName)}</div>${esc(d.notes.trim())}
@@ -250,12 +255,12 @@ export function renderDocumentApproved(d: DocumentApprovedData): RenderedEmail {
   return {
     subject,
     text,
-    html: layout({ preheader: `${d.approverName} aprovou ${d.documentIdentifier}.`, tenantName: d.tenantName, badge: "Aprovado", title: "Documento aprovado", body, branding: d.branding }),
+    html: layout({ preheader: lang === "en" ? `${d.approverName} approved ${d.documentIdentifier}.` : `${d.approverName} aprovou ${d.documentIdentifier}.`, tenantName: d.tenantName, badge: lang === "en" ? "Approved" : "Aprovado", title: lang === "en" ? "Document approved" : "Documento aprovado", body, branding: d.branding, lang }),
   };
 }
 
-export function renderDocumentShared(d: DocumentSharedData): RenderedEmail {
-  const when = formatDateTime(d.sharedAt);
+export function renderDocumentShared(d: DocumentSharedData, lang: string = "pt"): RenderedEmail {
+  const when = formatDateTime(d.sharedAt, undefined, lang);
   const link = safeUrl(d.link);
   const accent = accentOf(d.branding);
   const subject = cleanSubject(`${d.senderName} enviou-lhe um documento: ${d.documentTitle}`);
@@ -294,24 +299,24 @@ export function renderDocumentShared(d: DocumentSharedData): RenderedEmail {
   return {
     subject,
     text,
-    html: layout({ preheader: `${d.senderName} enviou-lhe ${d.documentIdentifier}.`, tenantName: d.tenantName, title: "Recebeu um documento", body, branding: d.branding }),
+    html: layout({ preheader: lang === "en" ? `${d.senderName} sent you ${d.documentIdentifier}.` : `${d.senderName} enviou-lhe ${d.documentIdentifier}.`, tenantName: d.tenantName, title: lang === "en" ? "You received a document" : "Recebeu um documento", body, branding: d.branding, lang }),
   };
 }
 
-export function renderTestEmail(d: TestEmailData): RenderedEmail {
+export function renderTestEmail(d: TestEmailData, lang: string = "pt"): RenderedEmail {
   const body = `<p style="margin:0;font-size:15px;line-height:1.6;color:${COLORS.text};">Este é um e-mail de teste. Se o recebeu, o envio a partir de <strong>${esc(d.sender)}</strong> está a funcionar.</p>`;
   return {
     subject: cleanSubject(`Teste de envio — ${d.tenantName}`),
     text: `Este é um e-mail de teste. Se o recebeu, o envio a partir de ${d.sender} está a funcionar.\n\n— ${d.tenantName} (DocID)`,
-    html: layout({ preheader: "Teste de configuração de e-mail.", tenantName: d.tenantName, title: "Configuração de e-mail OK", body, branding: d.branding }),
+    html: layout({ preheader: lang === "en" ? "Email configuration test." : "Teste de configuração de e-mail.", tenantName: d.tenantName, title: lang === "en" ? "Email configuration OK" : "Configuração de e-mail OK", body, branding: d.branding, lang }),
   };
 }
 
-export function renderAttention(d: AttentionData): RenderedEmail {
+export function renderAttention(d: AttentionData, lang: string = "pt"): RenderedEmail {
   const link = safeUrl(d.link);
   const tone = TONES[d.tone ?? "info"] ?? TONES.info;
   const rows = [...(d.rows ?? [])];
-  if (d.at) rows.push(["Data e hora", formatDateTime(d.at)]);
+  if (d.at) rows.push([lang === "en" ? "Date and time" : "Data e hora", formatDateTime(d.at, undefined, lang)]);
   const p = (t: string) => `<p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:${COLORS.text};">${esc(t)}</p>`;
   const table = rows.length
     ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-top:1px solid ${COLORS.border};border-bottom:1px solid ${COLORS.border};margin:8px 0;">
@@ -346,15 +351,15 @@ export function renderAttention(d: AttentionData): RenderedEmail {
   return {
     subject: cleanSubject(d.subject),
     text,
-    html: layout({ preheader: d.intro[0] ?? d.title, tenantName: d.tenantName, badge: d.badge ?? undefined, tone, title: d.title, body, branding: d.branding }),
+    html: layout({ preheader: d.intro[0] ?? d.title, tenantName: d.tenantName, badge: d.badge ?? undefined, tone, title: d.title, body, branding: d.branding, lang }),
   };
 }
 
-export function renderEmail(eventType: string, data: Record<string, unknown>): RenderedEmail {
+export function renderEmail(eventType: string, data: Record<string, unknown>, lang: string = "pt"): RenderedEmail {
   switch (eventType) {
-    case "document_approved": return renderDocumentApproved(data as unknown as DocumentApprovedData);
-    case "document_shared": return renderDocumentShared(data as unknown as DocumentSharedData);
-    case "test": return renderTestEmail(data as unknown as TestEmailData);
+    case "document_approved": return renderDocumentApproved(data as unknown as DocumentApprovedData, lang);
+    case "document_shared": return renderDocumentShared(data as unknown as DocumentSharedData, lang);
+    case "test": return renderTestEmail(data as unknown as TestEmailData, lang);
     case "approval_requested":
     case "access_requested":
     case "document_rejected":
@@ -371,7 +376,7 @@ export function renderEmail(eventType: string, data: Record<string, unknown>): R
     case "delivery_alert":
     case "report_ready":
     case "document_commented":
-      return renderAttention(data as unknown as AttentionData);
+      return renderAttention(data as unknown as AttentionData, lang);
     default: throw new Error(`Template desconhecido: ${eventType}`);
   }
 }
