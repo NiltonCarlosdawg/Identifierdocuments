@@ -62,10 +62,12 @@ export interface AttentionData {
   at?: string | null;
   /** Para documentos: o worker gera um link de download assinado no envio. */
   withLink?: boolean;
-  /** `sign`: o link abre o formulário de assinatura; `download` (defeito): abre o documento. */
-  linkKind?: "sign" | "download";
+  /** `sign`: formulário de assinatura; `approval`: aprovar/recusar; `download` (defeito): documento. */
+  linkKind?: "sign" | "approval" | "download";
   /** Pedido de assinatura, usado para gerar o link do e-mail. */
   requestId?: string | null;
+  /** Pedido de aprovação, usado para gerar o link do e-mail. */
+  approvalId?: string | null;
   link?: string | null;
   linkLabel?: string | null;
   /** Texto pequeno debaixo do botão (defeito: aviso do link pessoal). */

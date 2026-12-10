@@ -3,16 +3,17 @@ import Elysia from "elysia";
 import { Type as t } from "@sinclair/typebox";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { withTenant } from "../db/withTenant";
-import { auditLogs, EMAIL_EVENT_TYPES, emailLogs, organizations, signatureRequests, tenantEmailSettings, users } from "../db/schema";
+import { approvals, auditLogs, EMAIL_EVENT_TYPES, emailLogs, organizations, signatureRequests, tenantEmailSettings, users } from "../db/schema";
 import { getFreshRoles, requireRole, type AuthPayload } from "../middleware/auth";
 import { checkRateLimit } from "../middleware/rateLimit";
 import { getClientIp } from "../lib/ip";
 import { safeError } from "../lib/errors";
 import { encryptSecret, isSecretBoxConfigured } from "../lib/secret-box";
-import { verifyDownloadToken, verifySignatureToken } from "../lib/signed-link";
+import { verifyApprovalToken, verifyDownloadToken, verifySignatureToken } from "../lib/signed-link";
 import { resolveSafeSmtpHost, SmtpHostError } from "../lib/smtp-guard";
 import { downloadDocument } from "../services/attachment.service";
 import { declineSignature, signSignature, signatureExpired } from "../services/signature.service";
+import { resolveApproval } from "../services/approval.service";
 import { fallbackMode, resolveSender } from "../services/email/tenant-email.service";
 import { detectSmtp } from "../services/email/smtp-autodetect";
 import { renderTestEmail } from "../services/email/templates";
@@ -323,6 +324,38 @@ function signFormPage(d: {
 </div></body></html>`;
 }
 
+function approvalFormPage(d: {
+  token: string; tenantName: string; kind: string; documentIdentifier: string; documentTitle: string;
+  requesterName: string; sectorName: string | null; requestedAt: string;
+}): string {
+  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
+  const when = new Intl.DateTimeFormat("pt-PT", {
+    timeZone: process.env.EMAIL_TIMEZONE || "Africa/Luanda", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
+  }).format(new Date(d.requestedAt));
+  const label = "display:block;font-size:13px;font-weight:600;color:#374151;margin:16px 0 6px;";
+  return `<!doctype html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Decidir pedido</title></head>
+<body style="font-family:Segoe UI,Roboto,Arial,sans-serif;background:#f3f4f6;margin:0;padding:32px 16px;">
+<div style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:28px;">
+<p style="margin:0 0 4px;color:#6b7280;font-size:13px;font-weight:600;">${esc(d.tenantName)}</p>
+<h1 style="font-size:20px;margin:0 0 6px;color:#1f2937;">${esc(d.kind)}</h1>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-top:1px solid #e5e7eb;border-bottom:1px solid #e5e7eb;margin:12px 0;">
+<tr><td style="padding:8px 0;color:#6b7280;font-size:14px;width:38%;">Documento</td><td style="padding:8px 0;color:#1f2937;font-size:14px;font-weight:600;">${esc(d.documentTitle)}</td></tr>
+${d.documentIdentifier ? `<tr><td style="padding:8px 0;color:#6b7280;font-size:14px;">Identificador</td><td style="padding:8px 0;color:#1f2937;font-size:14px;font-weight:600;">${esc(d.documentIdentifier)}</td></tr>` : ""}
+<tr><td style="padding:8px 0;color:#6b7280;font-size:14px;">Pedido por</td><td style="padding:8px 0;color:#1f2937;font-size:14px;font-weight:600;">${esc(d.requesterName)}</td></tr>
+${d.sectorName ? `<tr><td style="padding:8px 0;color:#6b7280;font-size:14px;">Sector</td><td style="padding:8px 0;color:#1f2937;font-size:14px;font-weight:600;">${esc(d.sectorName)}</td></tr>` : ""}
+<tr><td style="padding:8px 0;color:#6b7280;font-size:14px;">Pedido em</td><td style="padding:8px 0;color:#1f2937;font-size:14px;font-weight:600;">${esc(when)}</td></tr>
+</table>
+<form method="post" action="/email-links/approval">
+<input type="hidden" name="token" value="${esc(d.token)}">
+<label style="${label}" for="notes">Observações (opcional; o motivo é enviado a quem pediu)</label>
+<textarea id="notes" name="notes" maxlength="500" rows="3" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #d1d5db;border-radius:6px;font-size:15px;color:#1f2937;"></textarea>
+<button type="submit" name="action" value="approve" style="display:inline-block;margin-top:16px;padding:12px 22px;font-size:15px;font-weight:600;color:#fff;background:#047857;border:0;border-radius:6px;cursor:pointer;">Aprovar</button>
+<button type="submit" name="action" value="reject" style="display:inline-block;margin-top:16px;margin-left:8px;padding:10px 18px;font-size:14px;font-weight:600;color:#b91c1c;background:#fef2f2;border:1px solid #fca5a5;border-radius:6px;cursor:pointer;">Recusar</button>
+</form>
+<p style="margin:20px 0 0;color:#6b7280;font-size:12px;line-height:1.5;">O link é pessoal. Se este pedido passar para outra pessoa, este link deixa de funcionar.</p>
+</div></body></html>`;
+}
+
 export const emailLinksModule = new (Elysia as any)({ prefix: "/email-links" })
   .get("/download", async ({ query, set, request }: any) => {
     const ip = getClientIp(request);
@@ -491,4 +524,107 @@ export const emailLinksModule = new (Elysia as any)({ prefix: "/email-links" })
       consent: t.Optional(t.String({ maxLength: 10 })),
     }),
     detail: { summary: "Assinar ou recusar por link de e-mail", tags: ["E-mail"] },
+  })
+
+  /** Página pública para aprovar ou recusar um pedido de aprovação, a partir do e-mail. */
+  .get("/approval", async ({ query, set, request }: any) => {
+    const ip = getClientIp(request);
+    const send = (status: number, title: string, message: string) => {
+      set.status = status;
+      set.headers["Content-Type"] = "text/html; charset=utf-8";
+      set.headers["Referrer-Policy"] = "no-referrer";
+      set.headers["X-Robots-Tag"] = "noindex";
+      return htmlPage(title, message);
+    };
+    if (!(await checkRateLimit(`email-approval:${ip}`, 30, 60_000))) {
+      return send(429, "Demasiados pedidos", "Aguarde um minuto e tente novamente.");
+    }
+    const claims = typeof query.token === "string" ? verifyApprovalToken(query.token) : null;
+    if (!claims) return send(410, "Link inválido ou expirado", "Abra a aplicação DocID, em Aprovações, para decidir este pedido.");
+
+    const view = await withTenant(claims.t, async (tx) => {
+      const user = await tx.query.users.findFirst({ where: and(eq(users.id, claims.u), eq(users.tenantId, claims.t)) });
+      if (!user || !user.isActive) return { error: "USER" as const };
+      const approval = await tx.query.approvals.findFirst({
+        where: and(eq(approvals.id, claims.a), eq(approvals.tenantId, claims.t)),
+        with: { document: { with: { identifier: true } }, sector: true },
+      });
+      if (!approval) return { error: "APPROVAL" as const };
+      if (approval.supervisorId !== user.id) return { error: "SUPERVISOR" as const };
+      const requester = await tx.query.users.findFirst({ where: eq(users.id, approval.requesterId), columns: { fullName: true } });
+      return { user, approval, requester };
+    });
+
+    if ("error" in view) {
+      const msg = view.error === "USER"
+        ? "A conta deste link não está activa. Peça ajuda a um administrador da organização."
+        : view.error === "APPROVAL"
+          ? "O pedido já não existe. Abra a aplicação DocID, em Aprovações."
+          : "Este pedido foi encaminhado para outra pessoa decidir. Abra a aplicação DocID, em Aprovações.";
+      return send(403, "Sem acesso a este pedido", msg);
+    }
+    const { approval, requester } = view;
+    if (approval.status !== "pending") return send(409, "Pedido já decidido", "Este pedido já foi aprovado ou recusado. Pode ver o resultado na aplicação DocID.");
+
+    const org = await withTenant(claims.t, (tx) => tx.query.organizations.findFirst({ where: eq(organizations.id, claims.t), columns: { name: true } }));
+    set.headers["Content-Type"] = "text/html; charset=utf-8";
+    set.headers["Referrer-Policy"] = "no-referrer";
+    set.headers["X-Robots-Tag"] = "noindex";
+    return approvalFormPage({
+      token: String(query.token),
+      tenantName: org?.name ?? "DocID",
+      kind: approval.type === "access_request" ? "Pedido de acesso" : "Partilha para outro sector",
+      documentIdentifier: approval.document?.identifier?.identifier ?? "",
+      documentTitle: approval.document?.label?.trim() || approval.document?.identifier?.identifier || "Documento",
+      requesterName: requester?.fullName ?? "Um colega",
+      sectorName: approval.sector?.name ?? null,
+      requestedAt: approval.requestedAt.toISOString(),
+    });
+  }, {
+    query: t.Object({ token: t.Optional(t.String({ maxLength: 2048 })) }),
+    detail: { summary: "Formulário público para aprovar por link de e-mail", tags: ["E-mail"] },
+  })
+
+  .post("/approval", async ({ body, set, request }: any) => {
+    const ip = getClientIp(request);
+    const send = (status: number, title: string, message: string) => {
+      set.status = status;
+      set.headers["Content-Type"] = "text/html; charset=utf-8";
+      set.headers["Referrer-Policy"] = "no-referrer";
+      set.headers["X-Robots-Tag"] = "noindex";
+      return htmlPage(title, message);
+    };
+    if (!(await checkRateLimit(`email-approval-post:${ip}`, 20, 60_000))) {
+      return send(429, "Demasiados pedidos", "Aguarde um minuto e tente novamente.");
+    }
+    const claims = verifyApprovalToken(body.token);
+    if (!claims) return send(410, "Link inválido ou expirado", "Abra a aplicação DocID, em Aprovações, para decidir este pedido.");
+
+    const result = await withTenant(claims.t, async (tx) => {
+      const user = await tx.query.users.findFirst({ where: and(eq(users.id, claims.u), eq(users.tenantId, claims.t)) });
+      if (!user || !user.isActive) return { httpStatus: 403, error: { code: "USER_INACTIVE", message: "A conta deste link não está activa." } };
+      const approval = await tx.query.approvals.findFirst({ where: and(eq(approvals.id, claims.a), eq(approvals.tenantId, claims.t)) });
+      if (!approval) return { httpStatus: 404, error: { code: "NOT_FOUND", message: "O pedido já não existe." } };
+      if (approval.supervisorId !== user.id) return { httpStatus: 403, error: { code: "FORWARDED", message: "Este pedido foi encaminhado para outra pessoa." } };
+      const auth: AuthPayload = {
+        userId: user.id, tenantId: claims.t, sectorId: user.sectorId,
+        roles: await getFreshRoles(user.id, claims.t, tx),
+      };
+      return resolveApproval(tx, auth, claims.t, claims.a, body.action === "reject" ? "rejected" : "approved", body.notes?.trim() || undefined, ip);
+    });
+
+    if ("error" in result) {
+      return send(result.httpStatus ?? 400, "Não foi possível decidir", result.error.message);
+    }
+    const approved = body.action !== "reject";
+    return send(200, approved ? "Pedido aprovado" : "Pedido recusado", approved
+      ? "A partilha ou o acesso ficou activo e os interessados foram avisados por e-mail."
+      : "O pedido foi recusado e quem pediu foi avisado por e-mail.");
+  }, {
+    body: t.Object({
+      token: t.String({ maxLength: 2048 }),
+      action: t.Union([t.Literal("approve"), t.Literal("reject")]),
+      notes: t.Optional(t.String({ maxLength: 500 })),
+    }),
+    detail: { summary: "Aprovar ou recusar por link de e-mail", tags: ["E-mail"] },
   });

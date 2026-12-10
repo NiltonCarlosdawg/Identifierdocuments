@@ -413,7 +413,14 @@ export async function onApprovalRequested(tx: DB, e: {
         ...(target ? [["Destino", target] as [string, string]] : []),
       ],
       at: (e.at ?? new Date()).toISOString(),
-      action: "Abra a aplicação DocID, em Aprovações, para aprovar ou recusar.",
+      action: share
+        ? "Pode aprovar ou recusar no botão abaixo, sem abrir a aplicação. A partilha só fica activa depois da sua decisão."
+        : "Pode aprovar ou recusar no botão abaixo, sem abrir a aplicação.",
+      withLink: true,
+      linkKind: "approval",
+      approvalId: e.approvalId,
+      linkLabel: "Aprovar ou recusar",
+      linkNote: "O link é pessoal e expira. Também pode decidir na aplicação DocID, em Aprovações.",
     },
   });
 }

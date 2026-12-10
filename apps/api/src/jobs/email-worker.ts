@@ -3,7 +3,7 @@ import { db } from "../db";
 import { withTenant } from "../db/withTenant";
 import { emailLogs } from "../db/schema";
 import { logger } from "../lib/logger";
-import { buildDownloadUrl, buildSignatureUrl } from "../lib/signed-link";
+import { buildApprovalUrl, buildDownloadUrl, buildSignatureUrl } from "../lib/signed-link";
 import { renderEmail } from "../services/email/templates";
 import { EmailSendError, sendEmail, formatAddress } from "../services/email/transport";
 import { onEmailEnqueued, resolveSender } from "../services/email/tenant-email.service";
@@ -62,7 +62,9 @@ async function processOne(id: string, tenantId: string): Promise<void> {
     if (data.withLink && row.recipientUserId && row.documentId) {
       data.link = data.linkKind === "sign" && typeof data.requestId === "string"
         ? buildSignatureUrl({ t: tenantId, r: data.requestId, u: row.recipientUserId })
-        : buildDownloadUrl({ t: tenantId, d: row.documentId, u: row.recipientUserId });
+        : data.linkKind === "approval" && typeof data.approvalId === "string"
+          ? buildApprovalUrl({ t: tenantId, a: data.approvalId, u: row.recipientUserId })
+          : buildDownloadUrl({ t: tenantId, d: row.documentId, u: row.recipientUserId });
     }
     const rendered = renderEmail(row.eventType, data);
     const messageId = await sendEmail(sender, { ...rendered, to: row.recipientEmail });

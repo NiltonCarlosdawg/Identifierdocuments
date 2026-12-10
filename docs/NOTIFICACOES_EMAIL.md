@@ -40,6 +40,8 @@ O Redis de produção corre num socket privado (`apps/api/scripts/redis.sh`), ma
 
 O link de assinatura é pessoal (tenant + pedido + assinante), expira com `EMAIL_LINK_TTL_HOURS` e não dá acesso por si: o servidor confirma a conta activa, o pedido aberto e a vez do assinante. Os avisos respeitam as preferências `email_signature_requested`, `email_signature_completed` e `email_signature_declined`.
 
+Os e-mails de **aprovação pendente** e **pedido de acesso** (secção anterior) também levam um link pessoal (`/email-links/approval`) para aprovar ou recusar com observações. O servidor confirma a conta activa e que o pedido continua atribuído a essa pessoa: depois de encaminhado, o link antigo deixa de funcionar.
+
 ### Preferências
 
 O utilizador escolhe em Configurações › Notificações › "Avisos por e-mail" (separador visível a todos os utilizadores, não só aos administradores). Na API ficam em `notification_preferences`: `email: false` desliga tudo, e `email_<evento>: false` desliga um tipo (ex.: `email_approval_requested`). `password_changed` ignora as preferências. As chaves aceites estão em `NOTIFICATION_PREFERENCE_KEYS` (`auth.module.ts`); chaves desconhecidas são descartadas.
@@ -115,6 +117,8 @@ Verificado com PostgreSQL real (papel sem BYPASSRLS): com o contexto do tenant B
 | GET | `/email-links/download?token=` | Público, link assinado dos e-mails |
 | GET | `/email-links/sign?token=` | Público, formulário para assinar ou recusar um pedido |
 | POST | `/email-links/sign` | Público, regista a assinatura escrita ou a recusa |
+| GET | `/email-links/approval?token=` | Público, formulário para aprovar ou recusar um pedido |
+| POST | `/email-links/approval` | Público, decide o pedido com observações |
 
 Exemplo SMTP:
 ```json

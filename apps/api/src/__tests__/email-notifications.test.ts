@@ -80,6 +80,22 @@ describe("links de assinatura assinados", () => {
   });
 });
 
+describe("links de aprovação assinados", () => {
+  const claims = { t: TENANT_A, a: "ap-1", u: "supervisor-1" };
+  it("token válido devolve os dados", () => {
+    expect(link.verifyApprovalToken(link.createApprovalToken(claims))).toMatchObject(claims);
+  });
+  it("token expirado, alterado ou de outro tipo é rejeitado", () => {
+    expect(link.verifyApprovalToken(link.createApprovalToken(claims, 1000))).toBeNull();
+    const tok = link.createApprovalToken(claims);
+    const [, sig] = tok.split(".");
+    const forged = Buffer.from(JSON.stringify({ ...claims, a: "ap-2", e: 9_999_999_999 })).toString("base64url");
+    expect(link.verifyApprovalToken(`${forged}.${sig}`)).toBeNull();
+    const signature = link.createSignatureToken({ t: TENANT_A, r: "ap-1", u: "user-1" });
+    expect(link.verifyApprovalToken(signature)).toBeNull();
+  });
+});
+
 describe("protecção SSRF do SMTP do tenant", () => {
   it("bloqueia endereços internos e reservados", () => {
     for (const ip of ["127.0.0.1", "10.1.2.3", "172.20.0.1", "192.168.1.10", "169.254.169.254", "0.0.0.0", "::1", "fd00::1", "::ffff:127.0.0.1"]) {
