@@ -63,6 +63,23 @@ describe("links de download assinados", () => {
   });
 });
 
+describe("links de assinatura assinados", () => {
+  const claims = { t: TENANT_A, r: "req-1", u: "user-1" };
+  it("token válido devolve os dados", () => {
+    expect(link.verifySignatureToken(link.createSignatureToken(claims))).toMatchObject(claims);
+  });
+  it("token expirado, alterado ou de outro tipo é rejeitado", () => {
+    const old = link.createSignatureToken(claims, 1000);
+    expect(link.verifySignatureToken(old)).toBeNull();
+    const tok = link.createSignatureToken(claims);
+    const [, sig] = tok.split(".");
+    const forged = Buffer.from(JSON.stringify({ ...claims, u: "outro", e: 9_999_999_999 })).toString("base64url");
+    expect(link.verifySignatureToken(`${forged}.${sig}`)).toBeNull();
+    const download = link.createDownloadToken({ t: TENANT_A, d: "req-1", u: "user-1" });
+    expect(link.verifySignatureToken(download)).toBeNull();
+  });
+});
+
 describe("protecção SSRF do SMTP do tenant", () => {
   it("bloqueia endereços internos e reservados", () => {
     for (const ip of ["127.0.0.1", "10.1.2.3", "172.20.0.1", "192.168.1.10", "169.254.169.254", "0.0.0.0", "::1", "fd00::1", "::ffff:127.0.0.1"]) {
@@ -165,7 +182,8 @@ describe("avisos de acções que pedem atenção", () => {
 
   it("todos os novos tipos usam o template genérico", () => {
     for (const ev of ["approval_requested", "access_requested", "document_rejected", "password_changed",
-      "role_granted", "device_registered", "identifier_cancelled"]) {
+      "role_granted", "device_registered", "identifier_cancelled",
+      "signature_requested", "signature_completed", "signature_declined"]) {
       const r = tpl.renderEmail(ev, base as unknown as Record<string, unknown>);
       expect(r.html).toContain("Um documento aguarda a sua aprovação");
     }
@@ -185,6 +203,15 @@ describe("avisos de acções que pedem atenção", () => {
   it("só mostra o botão com um link http(s)", () => {
     expect(tpl.renderAttention({ ...base, link: "javascript:alert(1)" }).html).not.toContain("javascript:");
     expect(tpl.renderAttention({ ...base, link: "https://api.exemplo.ao/x" }).html).toContain("https://api.exemplo.ao/x");
+  });
+
+  it("o botão de assinatura usa o texto próprio do link", () => {
+    const r = tpl.renderAttention({
+      ...base, link: "https://api.exemplo.ao/email-links/sign?token=x",
+      linkLabel: "Assinar ou recusar", linkNote: "O link é pessoal e expira.",
+    });
+    expect(r.html).toContain("Assinar ou recusar");
+    expect(r.html).toContain("O link é pessoal e expira.");
   });
 
   it("o aviso de password alterada sai mesmo com os e-mails desligados", () => {

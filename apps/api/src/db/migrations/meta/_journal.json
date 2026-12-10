@@ -428,6 +428,13 @@
       "when": 1799100000000,
       "tag": "0060_backup_read_policy_all_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1799200000000,
+      "tag": "0061_signature_emails",
+      "breakpoints": true
     }
   ]
 }

@@ -23,6 +23,7 @@ import { getFreshRoles } from "../middleware/auth";
 import { canAccessDocument } from "./attachment.service";
 import { isTenantAdmin } from "./access-decision.service";
 import { notify } from "./notification.service";
+import { onSignatureCompleted, onSignatureDeclined, onSignatureRequested } from "./email/tenant-email.service";
 import { textPdf } from "../lib/simple-pdf";
 
 export const MAX_SIGNERS = 10;
@@ -175,6 +176,10 @@ export async function createSignatureRequest(
     });
   }
 
+  // A assinatura é em sequência: só o primeiro assinante recebe o e-mail agora.
+  const first = signers.find((s) => s.orderIndex === 0);
+  if (first) await onSignatureRequested(tx, { tenantId, requestId: request.id, signerUserId: first.userId });
+
   return { ...request, signers };
 }
 
@@ -279,6 +284,11 @@ export async function signSignature(
   const allSigned = request.signers.every((s) => (s.id === mine.id ? true : s.status === "signed"));
   if (!allSigned) {
     await tx.update(signatureRequests).set({ updatedAt: now }).where(eq(signatureRequests.id, request.id));
+    // A vez passa ao assinante seguinte: é ele que recebe o e-mail agora.
+    const next = request.signers
+      .filter((s) => s.id !== mine.id && s.status === "pending")
+      .sort((a, b) => a.orderIndex - b.orderIndex)[0];
+    if (next) await onSignatureRequested(tx, { tenantId, requestId: request.id, signerUserId: next.userId });
     return { requestId: request.id, recordHash, completed: false };
   }
 
@@ -304,6 +314,7 @@ export async function signSignature(
     tenantId, userId: request.createdBy, type: "signature_completed",
     payload: { requestId: request.id, documentId: request.documentId, title: request.title },
   });
+  await onSignatureCompleted(tx, { tenantId, requestId: request.id });
   return { requestId: request.id, recordHash, completed: true };
 }
 
@@ -333,6 +344,7 @@ export async function declineSignature(
     tenantId, userId: request.createdBy, type: "signature_declined",
     payload: { requestId: request.id, documentId: request.documentId, title: request.title, by: mine.name },
   });
+  await onSignatureDeclined(tx, { tenantId, requestId: request.id, signerUserId: mine.userId, reason });
   return { requestId: request.id, status: "declined" };
 }
 

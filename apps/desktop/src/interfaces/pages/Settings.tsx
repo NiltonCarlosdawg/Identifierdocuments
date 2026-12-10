@@ -734,6 +734,9 @@ export const EMAIL_PREFERENCES: Array<{ key: string; label: string; desc: string
   { key: "email_device_registered", label: "Novo computador", desc: "Um computador novo é registado na organização", adminOnly: true },
   { key: "email_identifier_cancelled", label: "Identificador anulado", desc: "Alguém anula um identificador (incluindo facturas)", adminOnly: true },
   { key: "email_document_expiring", label: "Documento a expirar", desc: "Um documento seu ou do seu setor está a expirar (com a antecedência definida pela organização), a 7 dias, ou expirou; e o resumo de segunda-feira" },
+  { key: "email_signature_requested", label: "Assinatura pedida", desc: "Pedem-lhe para assinar um documento; o e-mail tem um link para assinar ou recusar" },
+  { key: "email_signature_completed", label: "Assinatura concluída", desc: "Todas as pessoas assinaram um pedido em que participa" },
+  { key: "email_signature_declined", label: "Assinatura recusada", desc: "Alguém recusou assinar um documento que pediu" },
 ];
 
 function NotificationsTab({ isAdmin = false }: { isAdmin?: boolean }) {

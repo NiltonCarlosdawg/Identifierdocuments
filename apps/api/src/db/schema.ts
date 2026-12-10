@@ -860,6 +860,8 @@ export const EMAIL_EVENT_TYPES = [
   "password_changed", "role_granted", "device_registered", "identifier_cancelled",
   "license_alert", // 0032: licença a terminar / tolerância / só consulta (aos administradores)
   "document_expiring", // 0041: documento a expirar (30 dias, 7 dias, expirado)
+  // 0061: assinatura electrónica por e-mail (pedido, conclusão e recusa).
+  "signature_requested", "signature_completed", "signature_declined",
 ] as const;
 export type EmailEventType = (typeof EMAIL_EVENT_TYPES)[number];
 export type EmailStatus = "queued" | "sending" | "sent" | "failed" | "skipped";

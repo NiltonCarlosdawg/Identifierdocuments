@@ -1,17 +1,18 @@
 import fs from "node:fs";
 import Elysia from "elysia";
 import { Type as t } from "@sinclair/typebox";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { withTenant } from "../db/withTenant";
-import { auditLogs, EMAIL_EVENT_TYPES, emailLogs, organizations, tenantEmailSettings, users } from "../db/schema";
+import { auditLogs, EMAIL_EVENT_TYPES, emailLogs, organizations, signatureRequests, tenantEmailSettings, users } from "../db/schema";
 import { getFreshRoles, requireRole, type AuthPayload } from "../middleware/auth";
 import { checkRateLimit } from "../middleware/rateLimit";
 import { getClientIp } from "../lib/ip";
 import { safeError } from "../lib/errors";
 import { encryptSecret, isSecretBoxConfigured } from "../lib/secret-box";
-import { verifyDownloadToken } from "../lib/signed-link";
+import { verifyDownloadToken, verifySignatureToken } from "../lib/signed-link";
 import { resolveSafeSmtpHost, SmtpHostError } from "../lib/smtp-guard";
 import { downloadDocument } from "../services/attachment.service";
+import { declineSignature, signSignature, signatureExpired } from "../services/signature.service";
 import { fallbackMode, resolveSender } from "../services/email/tenant-email.service";
 import { detectSmtp } from "../services/email/smtp-autodetect";
 import { renderTestEmail } from "../services/email/templates";
@@ -291,6 +292,37 @@ function htmlPage(title: string, message: string): string {
 <h1 style="font-size:18px;margin:0 0 12px;color:#1f2937;">${esc(title)}</h1><p style="margin:0;color:#4b5563;line-height:1.6;">${esc(message)}</p></div></body></html>`;
 }
 
+function signFormPage(d: {
+  token: string; tenantName: string; requestTitle: string; documentIdentifier: string;
+  expiresAt: string; consent: string; signerName: string;
+}): string {
+  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
+  const until = new Intl.DateTimeFormat("pt-PT", { timeZone: process.env.EMAIL_TIMEZONE || "Africa/Luanda", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(d.expiresAt));
+  const label = "display:block;font-size:13px;font-weight:600;color:#374151;margin:16px 0 6px;";
+  const field = "width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #d1d5db;border-radius:6px;font-size:15px;color:#1f2937;";
+  return `<!doctype html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Assinar documento</title></head>
+<body style="font-family:Segoe UI,Roboto,Arial,sans-serif;background:#f3f4f6;margin:0;padding:32px 16px;">
+<div style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:28px;">
+<p style="margin:0 0 4px;color:#6b7280;font-size:13px;font-weight:600;">${esc(d.tenantName)}</p>
+<h1 style="font-size:20px;margin:0 0 6px;color:#1f2937;">Assinar documento</h1>
+<p style="margin:0 0 16px;color:#4b5563;font-size:14px;line-height:1.6;">Pedido: <strong>${esc(d.requestTitle)}</strong>${d.documentIdentifier ? ` · ${esc(d.documentIdentifier)}` : ""}<br>Prazo: ${esc(until)}</p>
+<form method="post" action="/email-links/sign">
+<input type="hidden" name="token" value="${esc(d.token)}">
+<p style="margin:0 0 8px;padding:12px 14px;border-left:3px solid #1d4ed8;background:#eff6ff;color:#1f2937;font-size:13px;line-height:1.6;">${esc(d.consent)}</p>
+<label style="${label}" for="name">Escreva o seu nome completo, igual ao do perfil (${esc(d.signerName)})</label>
+<input id="name" name="name" required maxlength="200" autocomplete="name" style="${field}">
+<label style="display:flex;gap:8px;align-items:flex-start;margin:16px 0;font-size:14px;color:#1f2937;line-height:1.5;">
+<input type="checkbox" name="consent" value="sim" required style="margin-top:3px;"> Confirme que leu o documento e aceita o texto de consentimento acima.
+</label>
+<button type="submit" name="action" value="sign" style="display:inline-block;padding:12px 22px;font-size:15px;font-weight:600;color:#fff;background:#1d4ed8;border:0;border-radius:6px;cursor:pointer;">Assinar</button>
+<label style="${label}" for="reason">Se não puder assinar, escreva o motivo e recuse</label>
+<textarea id="reason" name="reason" maxlength="500" rows="3" style="${field}"></textarea>
+<button type="submit" name="action" value="decline" style="display:inline-block;margin-top:12px;padding:10px 18px;font-size:14px;font-weight:600;color:#b91c1c;background:#fef2f2;border:1px solid #fca5a5;border-radius:6px;cursor:pointer;">Recusar assinatura</button>
+</form>
+<p style="margin:20px 0 0;color:#6b7280;font-size:12px;line-height:1.5;">O link é pessoal. Não o reencaminhe. A assinatura guarda o seu nome, a hora e o endereço IP.</p>
+</div></body></html>`;
+}
+
 export const emailLinksModule = new (Elysia as any)({ prefix: "/email-links" })
   .get("/download", async ({ query, set, request }: any) => {
     const ip = getClientIp(request);
@@ -338,4 +370,125 @@ export const emailLinksModule = new (Elysia as any)({ prefix: "/email-links" })
   }, {
     query: t.Object({ token: t.Optional(t.String({ maxLength: 2048 })) }),
     detail: { summary: "Download por link assinado enviado por e-mail", tags: ["E-mail"] },
+  })
+
+  /**
+   * Página pública para assinar ou recusar um pedido de assinatura, a partir do e-mail.
+   * O token liga o pedido ao assinante; cada pedido volta a ser confirmado no servidor.
+   */
+  .get("/sign", async ({ query, set, request }: any) => {
+    const ip = getClientIp(request);
+    const send = (status: number, title: string, message: string) => {
+      set.status = status;
+      set.headers["Content-Type"] = "text/html; charset=utf-8";
+      set.headers["Referrer-Policy"] = "no-referrer";
+      set.headers["X-Robots-Tag"] = "noindex";
+      return htmlPage(title, message);
+    };
+    if (!(await checkRateLimit(`email-sign:${ip}`, 30, 60_000))) {
+      return send(429, "Demasiados pedidos", "Aguarde um minuto e tente novamente.");
+    }
+    const claims = typeof query.token === "string" ? verifySignatureToken(query.token) : null;
+    if (!claims) return send(410, "Link inválido ou expirado", "Peça a quem enviou o pedido para o voltar a enviar, ou abra a aplicação DocID.");
+
+    const view = await withTenant(claims.t, async (tx) => {
+      const user = await tx.query.users.findFirst({ where: and(eq(users.id, claims.u), eq(users.tenantId, claims.t)) });
+      if (!user || !user.isActive) return { error: "USER" as const };
+      const req = await tx.query.signatureRequests.findFirst({
+        where: and(eq(signatureRequests.id, claims.r), eq(signatureRequests.tenantId, claims.t)),
+        with: { signers: { orderBy: (s: any) => [asc(s.orderIndex)] }, document: { with: { identifier: true } } },
+      });
+      if (!req) return { error: "REQUEST" as const };
+      const mine = req.signers.find((s: any) => s.userId === user.id);
+      if (!mine) return { error: "SIGNER" as const };
+      const missing = req.signers.filter((s: any) => s.orderIndex < mine.orderIndex && s.status !== "signed");
+      return { user, req, mine, missing };
+    });
+
+    if ("error" in view) {
+      const msg = view.error === "USER"
+        ? "A conta deste link não está activa. Peça ajuda a um administrador da organização."
+        : view.error === "REQUEST"
+          ? "O pedido já não existe. Abra a aplicação DocID para ver os pedidos à sua espera."
+          : "Este pedido não é para a sua conta. Abra a aplicação DocID, em Assinaturas.";
+      return send(403, "Sem acesso a este pedido", msg);
+    }
+    const { req, mine, missing } = view;
+    if (req.status !== "pending") return send(409, "Pedido fechado", "Este pedido já não está aberto. Pode ver o estado na aplicação DocID.");
+    if (signatureExpired(req.expiresAt)) return send(409, "Pedido expirado", "O prazo deste pedido já passou. Peça a quem o criou para enviar outro.");
+    if (mine.status !== "pending") return send(409, "Já respondeu", "Já assinou ou recusou este pedido. Não é necessário fazer mais nada.");
+    if (missing.length > 0) {
+      const names = missing.map((s: any) => s.name).join(", ");
+      return send(409, "Ainda não é a sua vez", `Falta a assinatura de: ${names}. Receberá um e-mail quando for a sua vez.`);
+    }
+
+    set.headers["Content-Type"] = "text/html; charset=utf-8";
+    set.headers["Referrer-Policy"] = "no-referrer";
+    set.headers["X-Robots-Tag"] = "noindex";
+    const org = await withTenant(claims.t, (tx) => tx.query.organizations.findFirst({ where: eq(organizations.id, claims.t), columns: { name: true } }));
+    return signFormPage({
+      token: String(query.token),
+      tenantName: org?.name ?? "DocID",
+      requestTitle: req.title,
+      documentIdentifier: req.document?.identifier?.identifier ?? "",
+      expiresAt: req.expiresAt.toISOString(),
+      consent: mine.consentText,
+      signerName: mine.name,
+    });
+  }, {
+    query: t.Object({ token: t.Optional(t.String({ maxLength: 2048 })) }),
+    detail: { summary: "Formulário público para assinar por link de e-mail", tags: ["E-mail"] },
+  })
+
+  .post("/sign", async ({ body, set, request }: any) => {
+    const ip = getClientIp(request);
+    const ua = request?.headers?.get?.("user-agent") ?? null;
+    const send = (status: number, title: string, message: string) => {
+      set.status = status;
+      set.headers["Content-Type"] = "text/html; charset=utf-8";
+      set.headers["Referrer-Policy"] = "no-referrer";
+      set.headers["X-Robots-Tag"] = "noindex";
+      return htmlPage(title, message);
+    };
+    if (!(await checkRateLimit(`email-sign-post:${ip}`, 20, 60_000))) {
+      return send(429, "Demasiados pedidos", "Aguarde um minuto e tente novamente.");
+    }
+    const claims = verifySignatureToken(body.token);
+    if (!claims) return send(410, "Link inválido ou expirado", "Peça a quem enviou o pedido para o voltar a enviar.");
+
+    const result = await withTenant(claims.t, async (tx) => {
+      const user = await tx.query.users.findFirst({ where: and(eq(users.id, claims.u), eq(users.tenantId, claims.t)) });
+      if (!user || !user.isActive) return { error: { code: "USER_INACTIVE", message: "A conta deste link não está activa." }, httpStatus: 403 };
+      const auth: AuthPayload = {
+        userId: user.id, tenantId: claims.t, sectorId: user.sectorId,
+        roles: await getFreshRoles(user.id, claims.t, tx),
+      };
+      if (body.action === "decline") {
+        return declineSignature(tx, auth, claims.t, claims.r, body.reason, ip);
+      }
+      const consent = body.consent === "on" || body.consent === "sim" || body.consent === "true";
+      return signSignature(tx, auth, claims.t, claims.r, {
+        kind: "typed", signatureData: (body.name ?? "").trim(), consent,
+      }, ip, ua);
+    });
+
+    if ("error" in result) {
+      return send((result as any).httpStatus ?? 400, "Não foi possível concluir", (result as any).error?.message ?? "Tente novamente.");
+    }
+    if (body.action === "decline") {
+      return send(200, "Recusa registada", "O pedido foi fechado e quem o criou foi avisado. Não é necessário fazer mais nada.");
+    }
+    const done = (result as any).completed === true;
+    return send(200, "Assinatura registada", done
+      ? "Assinou este documento e o pedido ficou concluído. Todos os participantes foram avisados; o certificado está na aplicação DocID."
+      : "Assinou este documento. A pessoa seguinte foi avisada por e-mail.");
+  }, {
+    body: t.Object({
+      token: t.String({ maxLength: 2048 }),
+      action: t.Union([t.Literal("sign"), t.Literal("decline")]),
+      name: t.Optional(t.String({ maxLength: 200 })),
+      reason: t.Optional(t.String({ maxLength: 500 })),
+      consent: t.Optional(t.String({ maxLength: 10 })),
+    }),
+    detail: { summary: "Assinar ou recusar por link de e-mail", tags: ["E-mail"] },
   });

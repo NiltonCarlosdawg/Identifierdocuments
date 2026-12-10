@@ -1,8 +1,8 @@
 import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
 import type { DB } from "../../db";
 import {
-  documents, documentVersions, emailLogs, organizations, roles, sectors, tenantEmailSettings, userRoles, users,
-  type EmailEventType,
+  documents, documentVersions, emailLogs, organizations, roles, sectors, signatureRequests, signatureSigners,
+  tenantEmailSettings, userRoles, users, type EmailEventType,
 } from "../../db/schema";
 import { decryptSecret } from "../../lib/secret-box";
 import { resolveSafeSmtpHost } from "../../lib/smtp-guard";
@@ -480,6 +480,138 @@ export async function onDocumentRejected(tx: DB, e: {
       rows: [["Documento", info.title], ["Identificador", info.identifier], ["Recusado por", who]],
       note: e.notes?.trim() ? { label: `Motivo indicado por ${who}`, text: e.notes } : null,
       at: (e.at ?? new Date()).toISOString(),
+    },
+  });
+}
+
+/* ─────────────────────────── Assinatura electrónica (0061) ─────────────────────────── */
+
+/**
+ * Pedido de assinatura: só o assinante da vez recebe o e-mail (a assinatura é em sequência).
+ * O botão abre o formulário público, com um link assinado que expira.
+ */
+export async function onSignatureRequested(tx: DB, e: {
+  tenantId: string;
+  requestId: string;
+  signerUserId: string;
+}): Promise<number> {
+  if (!emailNotificationsEnabled()) return 0;
+  const request = await tx.query.signatureRequests.findFirst({
+    where: and(eq(signatureRequests.id, e.requestId), eq(signatureRequests.tenantId, e.tenantId)),
+    with: { document: { with: { identifier: true } }, creator: true },
+  });
+  if (!request || request.status !== "pending") return 0;
+  const info = await loadDocumentInfo(tx, e.tenantId, request.documentId);
+  if (!info) return 0;
+  const who = request.creator?.fullName ?? "Um colega";
+  return enqueueAttention(tx, {
+    tenantId: e.tenantId,
+    event: "signature_requested",
+    recipientIds: [e.signerUserId],
+    documentId: request.documentId,
+    dedupe: `signature-req:${request.id}:${new Date().toISOString().slice(0, 10)}`,
+    build: {
+      subject: `Assinatura pedida: ${info.identifier} — ${request.title}`,
+      title: "Pediu-se a sua assinatura",
+      badge: "Assinatura",
+      tone: "info",
+      intro: [`${who} pediu a sua assinatura em "${request.title}". Pode assinar ou recusar no botão abaixo, sem abrir a aplicação.`],
+      rows: [
+        ["Documento", info.title],
+        ["Identificador", info.identifier],
+        ["Pedido", request.title],
+        ["Pedido por", who],
+        ["Prazo", shortDate(request.expiresAt)],
+      ],
+      note: request.message?.trim() ? { label: `Mensagem de ${who}`, text: request.message } : null,
+      action: "Leia o documento na aplicação DocID antes de assinar. O registo da assinatura guarda o seu nome, a hora e o endereço IP.",
+      withLink: true,
+      linkKind: "sign",
+      requestId: request.id,
+      linkLabel: "Assinar ou recusar",
+      linkNote: "O link é pessoal e expira. Também pode responder na aplicação DocID, em Assinaturas.",
+      at: new Date().toISOString(),
+    },
+  });
+}
+
+/** Todas as assinaturas recolhidas: aviso a quem pediu e a todos os assinantes. */
+export async function onSignatureCompleted(tx: DB, e: {
+  tenantId: string;
+  requestId: string;
+}): Promise<number> {
+  if (!emailNotificationsEnabled()) return 0;
+  const request = await tx.query.signatureRequests.findFirst({
+    where: and(eq(signatureRequests.id, e.requestId), eq(signatureRequests.tenantId, e.tenantId)),
+  });
+  if (!request) return 0;
+  const info = await loadDocumentInfo(tx, e.tenantId, request.documentId);
+  if (!info) return 0;
+  const signers = await tx.select({ userId: signatureSigners.userId }).from(signatureSigners)
+    .where(and(eq(signatureSigners.requestId, request.id), eq(signatureSigners.tenantId, e.tenantId)));
+  return enqueueAttention(tx, {
+    tenantId: e.tenantId,
+    event: "signature_completed",
+    recipientIds: [request.createdBy, ...signers.map((s) => s.userId)],
+    documentId: request.documentId,
+    dedupe: `signature-done:${request.id}`,
+    build: {
+      subject: `Assinaturas concluídas: ${info.identifier} — ${request.title}`,
+      title: "O pedido de assinatura está concluído",
+      badge: "Assinatura",
+      tone: "success",
+      intro: ["Todas as pessoas assinaram este pedido. O certificado com os hashes de cada assinatura fica na aplicação DocID."],
+      rows: [
+        ["Documento", info.title],
+        ["Identificador", info.identifier],
+        ["Pedido", request.title],
+        ["Assinantes", String(signers.length)],
+      ],
+      action: "Abra o documento na aplicação DocID, em Assinaturas, para descarregar o certificado.",
+      withLink: true,
+      requestId: request.id,
+      linkLabel: "Ver documento",
+      at: new Date().toISOString(),
+    },
+  });
+}
+
+/** Um assinante recusou: aviso a quem criou o pedido, com o motivo. */
+export async function onSignatureDeclined(tx: DB, e: {
+  tenantId: string;
+  requestId: string;
+  signerUserId: string;
+  reason?: string | null;
+}): Promise<number> {
+  if (!emailNotificationsEnabled()) return 0;
+  const request = await tx.query.signatureRequests.findFirst({
+    where: and(eq(signatureRequests.id, e.requestId), eq(signatureRequests.tenantId, e.tenantId)),
+    with: { creator: true },
+  });
+  if (!request) return 0;
+  const info = await loadDocumentInfo(tx, e.tenantId, request.documentId);
+  if (!info) return 0;
+  const who = await userName(tx, e.signerUserId);
+  return enqueueAttention(tx, {
+    tenantId: e.tenantId,
+    event: "signature_declined",
+    recipientIds: [request.createdBy],
+    documentId: request.documentId,
+    dedupe: `signature-declined:${request.id}`,
+    build: {
+      subject: `Assinatura recusada: ${info.identifier} — ${request.title}`,
+      title: "Uma assinatura foi recusada",
+      badge: "Recusado",
+      tone: "danger",
+      intro: [`${who} recusou assinar "${request.title}". O pedido fica fechado; crie um novo se ainda precisar das assinaturas.`],
+      rows: [
+        ["Documento", info.title],
+        ["Identificador", info.identifier],
+        ["Pedido", request.title],
+        ["Recusado por", who],
+      ],
+      note: e.reason?.trim() ? { label: `Motivo indicado por ${who}`, text: e.reason } : null,
+      at: new Date().toISOString(),
     },
   });
 }

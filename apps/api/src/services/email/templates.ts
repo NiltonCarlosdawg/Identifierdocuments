@@ -62,8 +62,14 @@ export interface AttentionData {
   at?: string | null;
   /** Para documentos: o worker gera um link de download assinado no envio. */
   withLink?: boolean;
+  /** `sign`: o link abre o formulário de assinatura; `download` (defeito): abre o documento. */
+  linkKind?: "sign" | "download";
+  /** Pedido de assinatura, usado para gerar o link do e-mail. */
+  requestId?: string | null;
   link?: string | null;
   linkLabel?: string | null;
+  /** Texto pequeno debaixo do botão (defeito: aviso do link pessoal). */
+  linkNote?: string | null;
 }
 
 export interface RenderedEmail {
@@ -293,7 +299,7 @@ export function renderAttention(d: AttentionData): RenderedEmail {
     ${note}
     ${action}
     ${link ? button(link, d.linkLabel || "Abrir documento") : ""}
-    ${link ? `<p style="margin:8px 0 0;font-size:12px;color:${COLORS.muted};">O link é pessoal, expira e só funciona enquanto tiver acesso ao documento.</p>` : ""}`;
+    ${link ? `<p style="margin:8px 0 0;font-size:12px;color:${COLORS.muted};">${esc(d.linkNote || "O link é pessoal, expira e só funciona enquanto tiver acesso ao documento.")}</p>` : ""}`;
   const text = [
     `Olá ${d.recipientName},`,
     ``,
@@ -326,6 +332,9 @@ export function renderEmail(eventType: string, data: Record<string, unknown>): R
     case "identifier_cancelled":
     case "license_alert":
     case "document_expiring":
+    case "signature_requested":
+    case "signature_completed":
+    case "signature_declined":
       return renderAttention(data as unknown as AttentionData);
     default: throw new Error(`Template desconhecido: ${eventType}`);
   }

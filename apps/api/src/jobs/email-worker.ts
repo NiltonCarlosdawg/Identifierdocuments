@@ -3,7 +3,7 @@ import { db } from "../db";
 import { withTenant } from "../db/withTenant";
 import { emailLogs } from "../db/schema";
 import { logger } from "../lib/logger";
-import { buildDownloadUrl } from "../lib/signed-link";
+import { buildDownloadUrl, buildSignatureUrl } from "../lib/signed-link";
 import { renderEmail } from "../services/email/templates";
 import { EmailSendError, sendEmail, formatAddress } from "../services/email/transport";
 import { onEmailEnqueued, resolveSender } from "../services/email/tenant-email.service";
@@ -60,7 +60,9 @@ async function processOne(id: string, tenantId: string): Promise<void> {
   try {
     const data = { ...(row.templateData as Record<string, unknown>) };
     if (data.withLink && row.recipientUserId && row.documentId) {
-      data.link = buildDownloadUrl({ t: tenantId, d: row.documentId, u: row.recipientUserId });
+      data.link = data.linkKind === "sign" && typeof data.requestId === "string"
+        ? buildSignatureUrl({ t: tenantId, r: data.requestId, u: row.recipientUserId })
+        : buildDownloadUrl({ t: tenantId, d: row.documentId, u: row.recipientUserId });
     }
     const rendered = renderEmail(row.eventType, data);
     const messageId = await sendEmail(sender, { ...rendered, to: row.recipientEmail });

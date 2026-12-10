@@ -30,6 +30,16 @@ Usam um template genérico (`renderAttention`): título, etiqueta colorida, resu
 
 O Redis de produção corre num socket privado (`apps/api/scripts/redis.sh`), mantido pelo `run.sh`.
 
+### Assinatura electrónica (desde 10/12/2026, migração `0061_signature_emails.sql`)
+
+| Evento | Quando dispara | Quem recebe |
+|---|---|---|
+| **Assinatura pedida** (`signature_requested`) | `POST /documents/:param/signatures`, e quando o assinante anterior assina | Só o assinante da vez: a assinatura é em sequência. O botão abre o formulário público (`/email-links/sign`), onde assina com o nome escrito ou recusa com motivo. |
+| **Assinatura concluída** (`signature_completed`) | Última assinatura do pedido | Quem criou o pedido e todos os assinantes |
+| **Assinatura recusada** (`signature_declined`) | Assinante recusa, na aplicação ou pelo link | Quem criou o pedido, com o motivo |
+
+O link de assinatura é pessoal (tenant + pedido + assinante), expira com `EMAIL_LINK_TTL_HOURS` e não dá acesso por si: o servidor confirma a conta activa, o pedido aberto e a vez do assinante. Os avisos respeitam as preferências `email_signature_requested`, `email_signature_completed` e `email_signature_declined`.
+
 ### Preferências
 
 O utilizador escolhe em Configurações › Notificações › "Avisos por e-mail" (separador visível a todos os utilizadores, não só aos administradores). Na API ficam em `notification_preferences`: `email: false` desliga tudo, e `email_<evento>: false` desliga um tipo (ex.: `email_approval_requested`). `password_changed` ignora as preferências. As chaves aceites estão em `NOTIFICATION_PREFERENCE_KEYS` (`auth.module.ts`); chaves desconhecidas são descartadas.
@@ -86,6 +96,7 @@ Verificado com PostgreSQL real (papel sem BYPASSRLS): com o contexto do tenant B
 
 - **SSRF:** o host SMTP é escolhido pelo tenant. Só são aceites as portas 25, 465, 587 e 2525, e só endereços públicos (bloqueia 127/8, 10/8, 172.16/12, 192.168/16, 169.254/16, IPv6 privado...). A ligação é feita ao IP já validado, com SNI para o nome original, o que evita DNS rebinding. `EMAIL_ALLOW_PRIVATE_SMTP=true` só em desenvolvimento.
 - **Templates:** todas as variáveis passam por escape HTML, links só `http(s)` e assunto sem quebras de linha (evita injecção de cabeçalhos).
+- **Links de assinatura:** token HMAC com etiqueta de domínio própria (`docid:email-signature-link:v1`), por isso um token de download não serve para assinar. Liga tenant, pedido e assinante; limite de 30 leituras e 20 submissões por minuto e IP. Cada submissão volta a confirmar a conta, o estado do pedido e a ordem dos assinantes.
 - **Links de download:** token HMAC (`EMAIL_LINK_SECRET`, ou derivado do `JWT_SECRET`) que liga tenant, documento e destinatário, válido `EMAIL_LINK_TTL_HOURS` (72 h). O token é gerado só no envio e nunca é guardado na BD. Em `GET /email-links/download` o servidor volta a confirmar que o utilizador está activo e tem acesso (partilha revogada = link morto), regista `DOWNLOAD_EMAIL_LINK` na auditoria e aplica um limite de 30 pedidos/min por IP.
   - Limite assumido: quem tiver acesso à caixa de correio do destinatário consegue descarregar o ficheiro durante o prazo. Para documentos sensíveis, reduzir `EMAIL_LINK_TTL_HOURS`.
 - O ficheiro **não** vai em anexo, de propósito: o acesso é revogável e não cria cópias fora do sistema.
@@ -102,6 +113,8 @@ Verificado com PostgreSQL real (papel sem BYPASSRLS): com o contexto do tenant B
 | GET | `/email/logs?status=&eventType=&page=&limit=` | Histórico (sem `template_data`) |
 | POST | `/email/logs/:id/retry` | Repor na fila um e-mail `failed`/`skipped` |
 | GET | `/email-links/download?token=` | Público, link assinado dos e-mails |
+| GET | `/email-links/sign?token=` | Público, formulário para assinar ou recusar um pedido |
+| POST | `/email-links/sign` | Público, regista a assinatura escrita ou a recusa |
 
 Exemplo SMTP:
 ```json
@@ -146,7 +159,7 @@ Perder a `EMAIL_SECRETS_KEY` não afecta mais nada, mas cada tenant tem de volta
 
 ## 10. Testes
 
-- `src/__tests__/email-notifications.test.ts`: 21 testes unitários (encriptação/AAD, links, SSRF, escape nos templates, aviso genérico, política de tentativas, preferências). Incluído no CI.
+- `src/__tests__/email-notifications.test.ts`: 24 testes unitários (encriptação/AAD, links de download e de assinatura, SSRF, escape nos templates, aviso genérico, política de tentativas, preferências). Incluído no CI.
 - `src/__tests__/attention-emails.integration.test.ts`: com PostgreSQL real, destinatários de cada aviso (administradores, excepto o autor), preferências, aviso de password obrigatório e dedupe.
 - `src/__tests__/phase3-4.integration.test.ts`: os fluxos de partilha, pedido de acesso e recusa correm com os novos avisos na mesma transacção.
 - Teste ponta-a-ponta feito em 23/11/2026 com PostgreSQL 17 real, papel sem BYPASSRLS, e dois servidores SMTP de teste: **25/25 verificações**. Cobre a configuração e a encriptação na BD, o e-mail de teste pelo SMTP do tenant (com as credenciais dele), a partilha com e-mail e um link que descarrega, o link adulterado recusado, a partilha pendente sem e-mail, a aprovação com aprovador, data/hora e observações, os membros do sector a receber depois da aprovação, a ausência de duplicados, o 451 a voltar à fila, o 550 a ficar `failed`, o fallback da plataforma para o tenant sem configuração, e o isolamento entre tenants (histórico, configuração, reenvio e RLS directo na BD).
